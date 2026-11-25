@@ -18,6 +18,10 @@ htmlcov
 .tox
 .mypy_cache
 .ruff_cache
+.tools
+.tools-sdk
+.test-tmp
+pytest-of-Administrator
 dist
 build
 *.egg-info
