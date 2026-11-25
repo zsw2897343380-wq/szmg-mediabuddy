@@ -1,4 +1,6 @@
-# MediaBuddy PostgreSQL / Kubernetes 迁移升级指南
+# MediaBuddy PostgreSQL / Kubernetes 迁移升级指南（历史备选，不用于本次上线）
+
+> 2026-11-25 决定更新：用户选择全新开始，旧库自行导出保留。本次请使用 [全新部署指南](mediabuddy-fresh-deploy.md)，不执行本文的旧库转换、快照迁移或恢复步骤。以下内容仅保留为历史备选资料。
 
 核对日期：2026-11-25。目标分支：`szmg-mediabuddy-workbuddy-new`；main 基线：`30f4aecd2e14e7eeee639b8c6c33c9f404463df8`；旧分支参考：`szmg-mediabuddy-workbuddy-bak`。
 
