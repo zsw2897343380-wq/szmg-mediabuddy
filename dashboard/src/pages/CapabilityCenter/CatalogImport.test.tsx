@@ -68,7 +68,13 @@ vi.mock("../Agent/Skills/components/SkillImportModal", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.listWritable.mockResolvedValue([
-    { id: "p1", name: "Writable package" },
+    {
+      id: "p1",
+      name: "Writable package",
+      shared: true,
+      visibility: "all",
+      copy_policy: "snapshot",
+    },
   ]);
   mocks.importSkill.mockResolvedValue({});
   mocks.createSkill.mockResolvedValue({});
@@ -113,7 +119,17 @@ describe("database skill import", () => {
     );
   });
   it("does not allow continuing when there are no writable packages", async () => {
-    mocks.listWritable.mockResolvedValue([]);
+    mocks.listWritable.mockResolvedValue([
+      { id: "private", name: "Private", shared: false },
+      { id: "group", name: "Group", shared: true, visibility: "groups" },
+      {
+        id: "denied",
+        name: "Denied",
+        shared: true,
+        visibility: "all",
+        copy_policy: "deny",
+      },
+    ]);
     render(
       <MemoryRouter>
         <CatalogImport open onClose={() => {}} onImported={mocks.imported} />

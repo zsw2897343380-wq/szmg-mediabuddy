@@ -14,9 +14,11 @@ import type {
 export const skillPackagesApi = {
   list: () => request<SkillPackage[]>("/skill-packages"),
 
-  // Summaries come from main's native package store, which hydrates files from PG.
+  // The company catalog contains only packages explicitly shared with everyone.
   catalog: async (): Promise<SkillPackageDetail[]> => {
-    const packages = await skillPackagesApi.list();
+    const packages = (await skillPackagesApi.list()).filter(
+      (pack) => pack.shared && (pack.visibility ?? "all") === "all",
+    );
     const details: SkillPackageDetail[] = [];
     for (let offset = 0; offset < packages.length; offset += 6) {
       const batch = await Promise.all(
@@ -32,6 +34,12 @@ export const skillPackagesApi = {
 
   listWritable: () =>
     request<SkillPackage[]>("/skill-packages?writable_only=true"),
+
+  listAgentSkills: (agentId: string) =>
+    request<Array<{ slug?: string; name: string; kind?: string }>>(
+      `/agents/${encodeURIComponent(agentId)}/skills`,
+      { cache: "no-store" },
+    ),
 
   listMounted: (agentId: string) =>
     request<{ package_ids: string[] }>(`/agents/${agentId}/skill-packages`),

@@ -36,7 +36,15 @@ export default function CatalogImport({
     skillPackagesApi
       .listWritable()
       .then((rows) => {
-        if (!cancelled) setPackages(rows);
+        if (!cancelled)
+          setPackages(
+            rows.filter(
+              (pack) =>
+                pack.shared &&
+                (pack.visibility ?? "all") === "all" &&
+                pack.copy_policy !== "deny",
+            ),
+          );
       })
       .catch((err) => {
         if (!cancelled)

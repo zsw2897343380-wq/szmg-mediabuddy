@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from tests.support.auth import create_agent, create_user
+
 PACKAGE_SKILL = """---
 name: pdf-reader
 description: Read PDF documents
@@ -150,3 +152,71 @@ async def test_package_only_skill_rejects_push_until_copied(env_with_agent: Any)
     )
     assert pushed.status_code == 200, pushed.text
     assert pushed.json() == {"package_id": target_id, "slug": "pdf-reader"}
+
+
+async def test_company_catalog_single_skill_install_is_user_scoped(env_with_provider: Any) -> None:
+    client, _server, admin_auth = env_with_provider
+    alice_auth = await create_user(client, admin_auth, username="alice")
+    bob_auth = await create_user(client, admin_auth, username="bob")
+    package_id = await _create_package_with_skill(client, admin_auth)
+    sibling = await client.post(
+        f"/api/skill-packages/{package_id}/skills",
+        headers=admin_auth,
+        json={"name": "writer", "content": "---\nname: writer\n---\n# Writer"},
+    )
+    assert sibling.status_code == 200, sibling.text
+    shared = await client.patch(
+        f"/api/skill-packages/{package_id}",
+        headers=admin_auth,
+        json={"shared": True, "visibility": "all", "group_ids": [], "copy_policy": "snapshot"},
+    )
+    assert shared.status_code == 200, shared.text
+
+    # Newly logged-in regular users see the same source before owning any expert.
+    for auth in (alice_auth, bob_auth):
+        catalog = await client.get("/api/skill-packages", headers=auth)
+        assert catalog.status_code == 200, catalog.text
+        row = next(row for row in catalog.json() if row["id"] == package_id)
+        assert row["shared"] is True
+        assert row["can_copy"] is True
+        assert row["can_write"] is False
+        detail = await client.get(f"/api/skill-packages/{package_id}", headers=auth)
+        assert {skill["slug"] for skill in detail.json()["skills"]} == {"pdf-reader", "writer"}
+
+    alice_agent = await create_agent(client, alice_auth, name="Alice installer")
+    bob_agent = await create_agent(client, bob_auth, name="Bob installer")
+    copied = await client.post(
+        f"/api/agents/{alice_agent}/skill-packages/{package_id}/copy",
+        headers=alice_auth,
+        json={"skill_slugs": ["pdf-reader"], "overwrite": False},
+    )
+    assert copied.status_code == 200, copied.text
+    assert copied.json() == {"copied": ["pdf-reader"]}
+    alice_skills = (
+        await client.get(f"/api/agents/{alice_agent}/skills", headers=alice_auth)
+    ).json()
+    assert any(
+        row.get("slug") == "pdf-reader" and row["kind"] == "workspace" for row in alice_skills
+    )
+    assert not any(row.get("slug") == "writer" for row in alice_skills)
+    bob_skills = (await client.get(f"/api/agents/{bob_agent}/skills", headers=bob_auth)).json()
+    assert not any(row.get("slug") in {"pdf-reader", "writer"} for row in bob_skills)
+
+    foreign = await client.post(
+        f"/api/agents/{alice_agent}/skill-packages/{package_id}/copy",
+        headers=bob_auth,
+        json={"skill_slugs": ["writer"], "overwrite": False},
+    )
+    assert foreign.status_code == 403, foreign.text
+    source_write = await client.put(
+        f"/api/skill-packages/{package_id}/skills/pdf-reader",
+        headers=alice_auth,
+        json={"content": "# Modified"},
+    )
+    assert source_write.status_code == 403, source_write.text
+    repeated = await client.post(
+        f"/api/agents/{alice_agent}/skill-packages/{package_id}/copy",
+        headers=alice_auth,
+        json={"skill_slugs": ["pdf-reader"], "overwrite": False},
+    )
+    assert repeated.status_code == 409, repeated.text

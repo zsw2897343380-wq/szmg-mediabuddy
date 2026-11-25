@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -11,17 +12,26 @@ import SkillCatalog from "./SkillCatalog";
 
 const mocks = vi.hoisted(() => ({
   catalog: vi.fn(),
-  listMounted: vi.fn(),
-  replaceMounted: vi.fn(),
+  listAgentSkills: vi.fn(),
+  copyToWorkspace: vi.fn(),
   getSkill: vi.fn(),
   market: vi.fn(),
+  success: vi.fn(),
+  agents: [{ agent_id: "a", name: "My expert", is_owner: true, config: {} }],
 }));
 vi.mock("../../api/modules/skillPackages", () => ({ skillPackagesApi: mocks }));
 vi.mock("../../context/AgentContext", () => ({
-  useAgent: () => ({ agents: [{ agent_id: "a", config: {} }] }),
+  useAgent: () => ({ agents: mocks.agents }),
 }));
 vi.mock("../../hooks/useCurrentUser", () => ({
-  useCurrentUser: () => ({ role: "admin" }),
+  useCurrentUser: () => ({
+    id: 2,
+    role: "user",
+    permissions: ["skill_packages", "skill_market"],
+  }),
+}));
+vi.mock("../../utils/antdMessage", () => ({
+  message: { success: mocks.success },
 }));
 vi.mock("react-i18next", () => {
   const t = (key: string) => key;
@@ -47,48 +57,62 @@ vi.mock("../Agent/Skills/components/SkillHubTab", () => ({
 const pack = (id: string, title: string) => ({
   id,
   name: `Package ${id}`,
-  skills: [{ slug: "writer", name: title, description: "Description" }],
+  shared: true,
+  visibility: "all",
+  can_copy: true,
+  skills: [
+    { slug: title.toLowerCase(), name: title, description: "Description" },
+  ],
 });
-function catalog(agentId: string | null = null) {
-  return render(
+function view(agentId: string | null = null) {
+  return (
     <MemoryRouter>
       <SkillCatalog agentId={agentId} />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
+function installButton() {
+  return within(screen.getByRole("dialog")).getByRole("button", {
+    name: "skills.install",
+  });
+}
+async function openWriter() {
+  fireEvent.click(await screen.findByRole("button", { name: "Writer" }));
+  await screen.findByText("Database body");
+}
 beforeEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  mocks.agents = [
+    { agent_id: "a", name: "My expert", is_owner: true, config: {} },
+  ];
   mocks.catalog.mockResolvedValue([
     pack("p1", "Writer"),
     pack("p2", "Reviewer"),
   ]);
-  mocks.listMounted.mockResolvedValue({ package_ids: [] });
-  mocks.replaceMounted.mockResolvedValue({ package_ids: ["p1"] });
+  mocks.listAgentSkills.mockResolvedValue([]);
+  mocks.copyToWorkspace.mockResolvedValue({ copied: ["writer"] });
   mocks.getSkill.mockResolvedValue({ body: "Database body" });
 });
-describe("database skill catalog", () => {
-  it("defaults to package skills without an agent or remote market request", async () => {
-    catalog();
-    expect(
-      await screen.findByRole("button", { name: "Writer" }),
-    ).toBeInTheDocument();
+describe("company skill catalog", () => {
+  it("lets regular users browse without an expert and offers an expert entry point", async () => {
+    render(view());
+    await openWriter();
     expect(
       screen.getByRole("button", { name: "Reviewer" }),
     ).toBeInTheDocument();
-    expect(mocks.listMounted).not.toHaveBeenCalled();
-    expect(mocks.market).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Writer" }));
-    expect(await screen.findByText("Database body")).toBeInTheDocument();
+    expect(installButton()).toBeDisabled();
     expect(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "skills.mountPackage",
-      }),
-    ).toBeDisabled();
+      screen.getByRole("button", { name: "capabilityCenter.manageExperts" }),
+    ).toBeInTheDocument();
+    expect(mocks.listAgentSkills).not.toHaveBeenCalled();
+    expect(mocks.market).not.toHaveBeenCalled();
   });
-  it("filters by package, search and mounted state, then reads new skills on refresh", async () => {
-    mocks.listMounted.mockResolvedValue({ package_ids: ["p1"] });
-    catalog("a");
-    await screen.findByRole("button", { name: "Writer" });
+  it("filters by workspace skill, category and search, and reloads on refresh", async () => {
+    mocks.listAgentSkills.mockResolvedValue([
+      { slug: "writer", name: "Writer", kind: "workspace" },
+    ]);
+    render(view("a"));
+    await screen.findByLabelText("skills.installed");
     fireEvent.click(
       screen.getByRole("checkbox", { name: "capabilityCenter.hideInstalled" }),
     );
@@ -106,39 +130,144 @@ describe("database skill catalog", () => {
       await screen.findByRole("button", { name: "Review new" }),
     ).toBeInTheDocument();
   });
-  it("keeps the catalog readable if agent mounts fail", async () => {
-    mocks.listMounted.mockRejectedValue(new Error("Agent offline"));
-    catalog("a");
-    expect(
-      await screen.findByRole("button", { name: "Writer" }),
-    ).toBeInTheDocument();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Agent offline");
-  });
-  it("retains other packages when mounting the selected skill's package", async () => {
-    catalog("a");
-    fireEvent.click(await screen.findByRole("button", { name: "Writer" }));
-    await screen.findByText("Database body");
-    mocks.listMounted.mockResolvedValue({ package_ids: ["other"] });
-    fireEvent.click(
-      within(screen.getByRole("dialog")).getByRole("button", {
-        name: "skills.mountPackage",
+  it("copies only the chosen skill without overwriting or installing its siblings", async () => {
+    const source = pack("p1", "Writer");
+    source.skills.push({
+      slug: "reviewer",
+      name: "Reviewer",
+      description: "Review",
+    });
+    mocks.catalog.mockResolvedValue([source]);
+    render(view("a"));
+    await openWriter();
+    await waitFor(() => expect(installButton()).toBeEnabled());
+    fireEvent.click(installButton());
+    await waitFor(() =>
+      expect(mocks.copyToWorkspace).toHaveBeenCalledWith("a", "p1", {
+        skill_slugs: ["writer"],
+        overwrite: false,
       }),
     );
+    expect(
+      await screen.findByRole("button", { name: "skills.installed" }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "capabilityCenter.hideInstalled" }),
+    );
+    expect(screen.queryByRole("button", { name: "Writer" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Reviewer" }),
+    ).toBeInTheDocument();
+  });
+  it("does not confuse mounted package skills with personal installs", async () => {
+    mocks.listAgentSkills.mockResolvedValue([
+      { slug: "writer", name: "Writer", kind: "package" },
+    ]);
+    render(view("a"));
+    await openWriter();
+    await waitFor(() => expect(installButton()).toBeEnabled());
+  });
+  it("keeps browsing available but disables installation when status cannot be read", async () => {
+    mocks.listAgentSkills.mockRejectedValue(new Error("Agent offline"));
+    render(view("a"));
+    await openWriter();
+    expect(installButton()).toBeDisabled();
+    expect(
+      within(screen.getByRole("dialog")).getByRole("alert"),
+    ).toHaveTextContent("Agent offline");
+  });
+  it("honors the package copy policy", async () => {
+    mocks.catalog.mockResolvedValue([
+      { ...pack("p1", "Writer"), can_copy: false },
+    ]);
+    render(view("a"));
+    await openWriter();
+    expect(installButton()).toBeDisabled();
+    expect(screen.getByText("skills.copyDenied")).toBeInTheDocument();
+  });
+  it.each(["bridge:remote", "someone-else"])(
+    "does not install into an unowned or bridge expert: %s",
+    async (agentId) => {
+      mocks.agents.push({
+        agent_id: agentId,
+        name: "Other",
+        is_owner: false,
+        config: {},
+      });
+      render(view(agentId));
+      await openWriter();
+      expect(installButton()).toBeDisabled();
+      expect(mocks.listAgentSkills).not.toHaveBeenCalled();
+    },
+  );
+  it("uses workspace copying for remote storage too", async () => {
+    mocks.agents[0].config = { backend: { type: "postgresql" } };
+    render(view("a"));
+    await openWriter();
+    await waitFor(() => expect(installButton()).toBeEnabled());
+    fireEvent.click(installButton());
+    await waitFor(() => expect(mocks.copyToWorkspace).toHaveBeenCalledOnce());
+  });
+  it("does not carry installed state into a different expert", async () => {
+    mocks.agents.push({
+      agent_id: "b",
+      name: "Second",
+      is_owner: true,
+      config: {},
+    });
+    mocks.listAgentSkills.mockResolvedValueOnce([
+      { slug: "writer", name: "Writer", kind: "workspace" },
+    ]);
+    const page = render(view("a"));
+    await openWriter();
+    expect(
+      await screen.findByRole("button", { name: "skills.installed" }),
+    ).toBeDisabled();
+    page.rerender(view("b"));
+    await waitFor(() => expect(installButton()).toBeEnabled());
+    fireEvent.click(installButton());
     await waitFor(() =>
-      expect(mocks.replaceMounted).toHaveBeenCalledWith("a", ["other", "p1"]),
+      expect(mocks.copyToWorkspace).toHaveBeenCalledWith("b", "p1", {
+        skill_slugs: ["writer"],
+        overwrite: false,
+      }),
     );
   });
-  it("does not mount or query bridge agent packages", async () => {
-    catalog("bridge:remote");
-    fireEvent.click(await screen.findByRole("button", { name: "Writer" }));
-    await screen.findByText("Database body");
-    expect(
-      screen.getByRole("button", { name: "skills.mountPackage" }),
-    ).toBeDisabled();
-    expect(mocks.listMounted).not.toHaveBeenCalled();
-    fireEvent.click(
-      screen.getByRole("button", { name: "capabilityCenter.skillMarket" }),
+  it("ignores a stale status response after switching experts", async () => {
+    let resolveOld!: (value: unknown[]) => void;
+    mocks.listAgentSkills.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveOld = resolve;
+      }),
     );
-    expect(mocks.market).toHaveBeenCalled();
+    mocks.agents.push({
+      agent_id: "b",
+      name: "Second",
+      is_owner: true,
+      config: {},
+    });
+    const page = render(view("a"));
+    await openWriter();
+    page.rerender(view("b"));
+    await waitFor(() => expect(installButton()).toBeEnabled());
+    await act(async () =>
+      resolveOld([{ slug: "writer", name: "Writer", kind: "workspace" }]),
+    );
+    expect(installButton()).toBeEnabled();
+  });
+  it("shows installation errors and permits retry without a false success", async () => {
+    mocks.copyToWorkspace.mockRejectedValueOnce(new Error("Copy failed"));
+    render(view("a"));
+    await openWriter();
+    await waitFor(() => expect(installButton()).toBeEnabled());
+    fireEvent.click(installButton());
+    expect(await screen.findByText("Copy failed")).toBeInTheDocument();
+    expect(mocks.success).not.toHaveBeenCalled();
+    await waitFor(() => expect(installButton()).toBeEnabled());
+    fireEvent.click(installButton());
+    expect(
+      await screen.findByRole("button", { name: "skills.installed" }),
+    ).toBeDisabled();
   });
 });

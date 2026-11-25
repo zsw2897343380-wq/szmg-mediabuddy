@@ -11,10 +11,12 @@ beforeEach(() => {
 });
 
 describe("skillPackagesApi", () => {
-  it("reads skills from each visible package without losing list permissions", async () => {
+  it("reads only company-wide shared packages without losing list permissions", async () => {
     request.mockResolvedValueOnce([
-      { id: "one", can_write: true },
-      { id: "two", can_write: false },
+      { id: "one", can_write: true, shared: true, visibility: "all" },
+      { id: "two", can_write: false, shared: true, visibility: "all" },
+      { id: "private", shared: false, visibility: "owner" },
+      { id: "group", shared: true, visibility: "groups" },
     ]);
     request.mockResolvedValueOnce({
       id: "one",
@@ -25,14 +27,32 @@ describe("skillPackagesApi", () => {
       skills: [{ slug: "shared-name" }],
     });
     expect(await skillPackagesApi.catalog()).toEqual([
-      { id: "one", can_write: true, skills: [{ slug: "shared-name" }] },
-      { id: "two", can_write: false, skills: [{ slug: "shared-name" }] },
+      {
+        id: "one",
+        can_write: true,
+        shared: true,
+        visibility: "all",
+        skills: [{ slug: "shared-name" }],
+      },
+      {
+        id: "two",
+        can_write: false,
+        shared: true,
+        visibility: "all",
+        skills: [{ slug: "shared-name" }],
+      },
     ]);
     expect(request.mock.calls.map(([path]) => path)).toEqual([
       "/skill-packages",
       "/skill-packages/one",
       "/skill-packages/two",
     ]);
+  });
+  it("reads fresh per-expert install status with an encoded agent id", () => {
+    skillPackagesApi.listAgentSkills("agent/name");
+    expect(request).toHaveBeenCalledWith("/agents/agent%2Fname/skills", {
+      cache: "no-store",
+    });
   });
   it("uses the agent package mount endpoints", () => {
     skillPackagesApi.listMounted("agent-1");

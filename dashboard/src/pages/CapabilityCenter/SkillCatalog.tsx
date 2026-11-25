@@ -3,6 +3,7 @@ import { Alert, Button, Checkbox, Empty, Input, Modal, Spin } from "antd";
 import { Check, FileCode2, Plus, RefreshCw, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { message } from "@/utils/antdMessage";
 import { skillPackagesApi } from "../../api/modules/skillPackages";
 import type {
   SkillPackageDetail,
@@ -18,7 +19,6 @@ import SkillsTabs from "../Agent/Skills/components/SkillsTabs";
 import InstalledSkillsTab from "../Agent/Skills/components/InstalledSkillsTab";
 import { useSkills } from "../Agent/Skills/useSkills";
 import SkillHubTab from "../Agent/Skills/components/SkillHubTab";
-import { supportsHostSkillPackagesFromConfig } from "../Experts/components/agentBackendForm";
 import { CapabilityHeaderActions } from "./HeaderActions";
 import CatalogImport from "./CatalogImport";
 import styles from "./SkillCatalog.module.less";
@@ -52,17 +52,21 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   const canBuiltin = userCan(user, "skill_builtin");
   const agent = agents.find((item) => item.agent_id === agentId);
   const localAgent = agentId && !agentId.startsWith("bridge:") ? agentId : null;
-  const canMount =
+  const canInstall =
     !!localAgent &&
     !!agent &&
-    supportsHostSkillPackagesFromConfig(agent.config);
+    !!user &&
+    (agent.is_owner ?? agent.user_id === user?.id);
   const [section, setSection] = useState<Section>(
     canPackages ? "recommended" : canMarket ? "market" : "builtin",
   );
   const [personal, setPersonal] = useState(false);
   const [packages, setPackages] = useState<SkillPackageDetail[]>([]);
-  const [mounted, setMounted] = useState<string[]>([]);
-  const [mountError, setMountError] = useState("");
+  const [installation, setInstallation] = useState<{
+    agentId: string | null;
+    slugs: string[];
+  }>({ agentId: null, slugs: [] });
+  const [installStatusError, setInstallStatusError] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
@@ -73,14 +77,18 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   const [detail, setDetail] = useState<SkillPackageSkillDetail | null>(null);
   const [detailError, setDetailError] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
-  const [mounting, setMounting] = useState(false);
+  const [installing, setInstalling] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const detailGeneration = useRef(0);
+  const installationGeneration = useRef(0);
+  const installed =
+    installation.agentId === localAgent ? installation.slugs : [];
+  const installStatusReady =
+    !!localAgent && installation.agentId === localAgent;
 
   useEffect(() => {
     if (!canPackages) {
       setPackages([]);
-      setMounted([]);
       return;
     }
     let cancelled = false;
@@ -109,26 +117,33 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   }, [canPackages, refresh, t]);
 
   useEffect(() => {
-    let cancelled = false;
-    setMounted([]);
-    setMountError("");
-    if (canPackages && canMount && localAgent) {
+    const generation = ++installationGeneration.current;
+    setInstallation({ agentId: null, slugs: [] });
+    setInstallStatusError("");
+    if (canPackages && canInstall && localAgent) {
       skillPackagesApi
-        .listMounted(localAgent)
-        .then((result) => {
-          if (!cancelled) setMounted(result.package_ids);
+        .listAgentSkills(localAgent)
+        .then((rows) => {
+          if (generation === installationGeneration.current)
+            setInstallation({
+              agentId: localAgent,
+              // Mounted packages are available at runtime, not personal installs.
+              slugs: rows
+                .filter((row) => !row.kind || row.kind === "workspace")
+                .map((row) => row.slug ?? row.name),
+            });
         })
         .catch((err) => {
-          if (!cancelled)
-            setMountError(
-              apiErrorMessage(err, t("skills.packagesLoadFailed"), t),
+          if (generation === installationGeneration.current)
+            setInstallStatusError(
+              apiErrorMessage(err, t("skills.loadFailed"), t),
             );
         });
     }
     return () => {
-      cancelled = true;
+      installationGeneration.current += 1;
     };
-  }, [canPackages, canMount, localAgent, refresh, t]);
+  }, [canPackages, canInstall, localAgent, refresh, t]);
 
   useEffect(
     () => () => {
@@ -145,7 +160,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   const visible = entries.filter(
     ({ pack, skill }) =>
       (!category || pack.id === category) &&
-      (!hideInstalled || !mounted.includes(pack.id)) &&
+      (!hideInstalled || !installed.includes(skill.slug)) &&
       (!needle ||
         [pack.name, skill.name, skill.slug, skill.description].some((text) =>
           text.toLocaleLowerCase().includes(needle),
@@ -197,24 +212,43 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     detailGeneration.current += 1;
     setSelected(null);
   };
-  const mountPackage = async () => {
-    if (!selected || !localAgent || !canMount || mounting) return;
+  const installSkill = async () => {
+    if (
+      !selected ||
+      !localAgent ||
+      !canInstall ||
+      !installStatusReady ||
+      selected.pack.can_copy === false ||
+      installed.includes(selected.skill.slug) ||
+      installing
+    )
+      return;
     const targetAgent = localAgent;
-    setMounting(true);
+    const entry = selected;
+    const generation = installationGeneration.current;
+    const detailVersion = detailGeneration.current;
+    setInstalling(true);
     setDetailError("");
     try {
-      // Re-read immediately before replacing so other mounted packages are retained.
-      const current = await skillPackagesApi.listMounted(targetAgent);
-      await skillPackagesApi.replaceMounted(
-        targetAgent,
-        Array.from(new Set([...current.package_ids, selected.pack.id])),
-      );
-      setRefresh((value) => value + 1);
-      closeDetail();
+      await skillPackagesApi.copyToWorkspace(targetAgent, entry.pack.id, {
+        skill_slugs: [entry.skill.slug],
+        overwrite: false,
+      });
+      if (generation === installationGeneration.current) {
+        setInstallation((current) => ({
+          agentId: targetAgent,
+          slugs: [...new Set([...current.slugs, entry.skill.slug])],
+        }));
+        message.success(t("skills.installSuccess"));
+      }
     } catch (err) {
-      setDetailError(apiErrorMessage(err, t("skills.packagesUpdateFailed"), t));
+      if (
+        generation === installationGeneration.current &&
+        detailVersion === detailGeneration.current
+      )
+        setDetailError(apiErrorMessage(err, t("skills.installFailed"), t));
     } finally {
-      setMounting(false);
+      setInstalling(false);
     }
   };
   const onImported = useCallback(() => {
@@ -302,8 +336,9 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
           <div className={styles.scroll}>
             {active === "recommended" ? (
               <>
-                {mountError && (
-                  <Alert type="warning" showIcon message={mountError} />
+                <p>{t("capabilityCenter.companyCatalogHint")}</p>
+                {installStatusError && (
+                  <Alert type="warning" showIcon message={installStatusError} />
                 )}
                 <div
                   className={styles.categories}
@@ -357,7 +392,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
                                 t("skills.noDescription")}
                             </span>
                           </span>
-                          {mounted.includes(entry.pack.id) && (
+                          {installed.includes(entry.skill.slug) && (
                             <Check
                               size={16}
                               className={styles.installed}
@@ -398,26 +433,31 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
       )}
       <Modal
         title={selected?.skill.name}
+        centered
+        width={760}
+        styles={{ body: { maxHeight: "65vh", overflowY: "auto" } }}
         open={!!selected}
         onCancel={closeDetail}
         footer={
           selected ? (
             <Button
               type="primary"
-              loading={mounting}
+              loading={installing}
               disabled={
-                !canMount ||
+                !canInstall ||
+                !installStatusReady ||
+                selected.pack.can_copy === false ||
                 loading ||
                 detailLoading ||
                 !detail ||
-                mounted.includes(selected.pack.id)
+                installed.includes(selected.skill.slug)
               }
-              onClick={() => void mountPackage()}
+              onClick={() => void installSkill()}
             >
               {t(
-                mounted.includes(selected.pack.id)
+                installed.includes(selected.skill.slug)
                   ? "skills.installed"
-                  : "skills.mountPackage",
+                  : "skills.install",
               )}
             </Button>
           ) : null
@@ -431,15 +471,24 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
             })}
           </p>
         )}
-        {!canMount && (
+        {!canInstall ? (
           <Alert
             type="info"
-            message={t(
-              localAgent
-                ? "skills.skillPackagesUnsupportedHint"
-                : "skills.noAgentSelected",
-            )}
+            message={t("capabilityCenter.chooseOwnExpert")}
+            action={
+              <Button onClick={() => navigate("/experts")}>
+                {t("capabilityCenter.manageExperts")}
+              </Button>
+            }
           />
+        ) : (
+          <p>{t("capabilityCenter.installTarget", { name: agent?.name })}</p>
+        )}
+        {selected?.pack.can_copy === false && (
+          <Alert type="warning" message={t("skills.copyDenied")} />
+        )}
+        {installStatusError && (
+          <Alert type="warning" message={installStatusError} />
         )}
         {detailError && <Alert type="error" message={detailError} />}
         {detailLoading ? (
