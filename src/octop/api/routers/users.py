@@ -146,6 +146,7 @@ def _row_to_dict(
     return {
         "id": r.id,
         "username": r.username,
+        "registration_source": getattr(r, "registration_source", None),
         "role": r.role,
         "display_name": r.display_name,
         "email": r.email,

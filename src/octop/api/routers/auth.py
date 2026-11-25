@@ -51,6 +51,7 @@ def me_payload(user: Any, server: Any) -> dict[str, Any]:
     payload["sso_linked"] = bool(identities)
     payload["sso_kind"] = identities[0]["kind"] if identities else None
     payload["has_password"] = row.password_hash is not None
+    payload["registration_source"] = row.registration_source
     from octop.infra.users.profile_avatar import profile_avatar_url
 
     payload["avatar_icon"] = row.avatar_icon

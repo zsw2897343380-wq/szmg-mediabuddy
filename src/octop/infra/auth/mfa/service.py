@@ -25,7 +25,7 @@ from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 
 MfaMethod = Literal["totp", "webauthn", "recovery"]
-Amr = Literal["password", "ldap"]
+Amr = Literal["password", "ldap", "dyxz"]
 
 MFA_MAX_ATTEMPTS = 5
 MFA_LOCKOUT_SECONDS = 900

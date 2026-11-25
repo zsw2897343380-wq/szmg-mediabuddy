@@ -69,6 +69,7 @@ class UserRow:
     role_name: str | None = None
     avatar_icon: str | None = None
     last_login_at: int | None = None
+    registration_source: str | None = None
 
     @classmethod
     def from_row(cls, r: DbRow) -> UserRow:
@@ -102,6 +103,7 @@ class UserRow:
             last_login_at=(
                 int(r["last_login_at"]) if "last_login_at" in keys and r["last_login_at"] else None
             ),
+            registration_source=r["registration_source"] if "registration_source" in keys else None,
         )
 
 
@@ -122,15 +124,16 @@ class UserRepo:
         sso_subject: str | None = None,
         permissions: builtins.list[str] | None = None,
         role_name: str | None = None,
+        registration_source: str | None = None,
     ) -> int:
         perms_json = json.dumps(permissions or [], ensure_ascii=False)
         with self._db.transaction() as conn:
-            return insert_returning_id(
+            user_id = insert_returning_id(
                 conn,
                 "INSERT INTO users(username, password_hash, role, display_name, locale, "
                 "email, sso_provider_id, sso_subject, disabled, created_at, permissions, "
-                "role_name) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)",
+                "role_name, registration_source) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)",
                 (
                     username,
                     password_hash,
@@ -143,8 +146,36 @@ class UserRepo:
                     now_ts(),
                     perms_json,
                     role_name,
+                    registration_source,
                 ),
             )
+            if sso_provider_id is not None and sso_subject is not None:
+                conn.execute(
+                    "INSERT INTO user_sso_identities(user_id, provider_id, subject, created_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (user_id, sso_provider_id, sso_subject, now_ts()),
+                )
+            return user_id
+
+    def link_sso_identity_if_unbound(self, user_id: int, *, provider_id: int, subject: str) -> bool:
+        """Insert a link without replacing a concurrently bound identity."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO user_sso_identities(user_id, provider_id, subject, created_at) "
+                "VALUES (?, ?, ?, ?) ON CONFLICT(user_id, provider_id) DO NOTHING",
+                (user_id, provider_id, subject, now_ts()),
+            )
+            row = conn.execute(
+                "SELECT subject FROM user_sso_identities WHERE user_id = ? AND provider_id = ?",
+                (user_id, provider_id),
+            ).fetchone()
+            if row is None or row["subject"] != subject:
+                return False
+            conn.execute(
+                "UPDATE users SET sso_provider_id = ?, sso_subject = ? WHERE id = ?",
+                (provider_id, subject, user_id),
+            )
+            return True
 
     def get(self, user_id: int) -> UserRow | None:
         with self._db.connect() as conn:

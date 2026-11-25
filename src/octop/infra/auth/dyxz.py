@@ -1,0 +1,189 @@
+"""First Scene SDK credential verification and Octop account provisioning.
+
+The member profile endpoint and HMAC contract match SDK Lite 2.0.0.
+Never use SDK localStorage or a caller-supplied phone as identity evidence.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import hashlib
+import hmac
+import os
+import re
+import secrets
+from dataclasses import dataclass, field
+from email.utils import formatdate
+
+import httpx
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
+from octop.infra.db.services import SharedServices
+from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.users.identity import User
+from octop.infra.users.manager import UserManager
+
+PROFILE_HOST = "memberrestysz.mp.sztv.com.cn"
+PROFILE_PATH = "/memberapi/api/users/profile"
+PROFILE_URL = f"https://{PROFILE_HOST}{PROFILE_PATH}"
+_MOBILE = re.compile(r"1[2-9][0-9]{9}")
+
+
+@dataclass(frozen=True)
+class DyxzConfig:
+    enabled: bool = False
+    hmac_secret: str = field(default="", repr=False)
+    member_key: str = field(default="", repr=False)
+    sm4_key: str = field(default="", repr=False)
+
+    @classmethod
+    def from_env(cls) -> DyxzConfig:
+        return cls(
+            enabled=os.environ.get("OCTOP_DYXZ_ENABLED", "").lower() in {"1", "true"},
+            hmac_secret=os.environ.get("OCTOP_DYXZ_HMAC_SECRET", ""),
+            member_key=os.environ.get("OCTOP_DYXZ_MEMBER_KEY", ""),
+            sm4_key=os.environ.get("OCTOP_DYXZ_SM4_KEY", ""),
+        )
+
+    @property
+    def configured(self) -> bool:
+        return bool(
+            self.enabled
+            and self.hmac_secret
+            and self.member_key
+            and len(self.sm4_key.encode()) == 16
+        )
+
+
+@dataclass(frozen=True)
+class DyxzIdentity:
+    subject: str
+    mobile: str
+    display_name: str | None
+
+
+def _invalid() -> OctopError:
+    return OctopError.localized(ErrorCode.DYXZ_INVALID_CREDENTIALS)
+
+
+def _mobile(value: object, key: str) -> str:
+    if not isinstance(value, str):
+        raise _invalid()
+    if _MOBILE.fullmatch(value):
+        return value
+    # The profile API encrypts mobile with SM4 ECB / PKCS#7 (hex or Base64).
+    for encoding in ("hex", "base64"):
+        try:
+            raw = (
+                bytes.fromhex(value)
+                if encoding == "hex"
+                else base64.b64decode(value, validate=True)
+            )
+            decryptor = Cipher(algorithms.SM4(key.encode()), modes.ECB()).decryptor()
+            padded = decryptor.update(raw) + decryptor.finalize()
+            unpadder = padding.PKCS7(128).unpadder()
+            phone = (unpadder.update(padded) + unpadder.finalize()).decode()
+        except (ValueError, UnicodeError, binascii.Error):
+            continue
+        if _MOBILE.fullmatch(phone):
+            return phone
+    raise _invalid()
+
+
+class DyxzService:
+    def __init__(
+        self, services: SharedServices, users: UserManager, config: DyxzConfig | None = None
+    ) -> None:
+        self._services = services
+        self._users = users
+        self._config = config if config is not None else DyxzConfig.from_env()
+
+    @property
+    def enabled(self) -> bool:
+        return self._config.configured and self._users.count() > 0
+
+    async def verify(self, *, token: str, uid: str) -> DyxzIdentity:
+        if not self.enabled:
+            raise OctopError.localized(ErrorCode.DYXZ_NOT_CONFIGURED)
+        date = formatdate(usegmt=True)
+        nonce = secrets.token_hex(16)
+        signed = f"x-date: {date}\n@request-target: get {PROFILE_PATH}\nhost: {PROFILE_HOST}\nnonce: {nonce}"
+        signature = base64.b64encode(
+            hmac.digest(self._config.hmac_secret.encode(), signed.encode(), hashlib.sha512)
+        ).decode()
+        headers = {
+            "yszmember": self._config.member_key,
+            "x-date": date,
+            "Nonce": nonce,
+            "Authorization": (
+                'hmac username="yszmember", algorithm="hmac-sha512", '
+                'headers="x-date @request-target host nonce", '
+                f'signature="{signature}"'
+            ),
+        }
+        try:
+            async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
+                response = await client.get(
+                    PROFILE_URL,
+                    params={"tenantId": "ysz", "token": token, "uid": uid, "source": "h5"},
+                    headers=headers,
+                )
+            if response.status_code in {401, 403}:
+                raise _invalid()
+            response.raise_for_status()
+            payload = response.json()
+        except httpx.HTTPError:
+            # Do not log HTTP exception URLs: this upstream API puts tokens in the query.
+            raise OctopError.localized(ErrorCode.DYXZ_UNAVAILABLE) from None
+        except ValueError:
+            raise _invalid() from None
+        if not isinstance(payload, dict) or payload.get("code") != "0000":
+            raise _invalid()
+        profile = payload.get("data")
+        if not isinstance(profile, dict):
+            raise _invalid()
+        member_id = profile.get("userid")
+        if (
+            isinstance(member_id, bool)
+            or not isinstance(member_id, (str, int))
+            or not str(member_id).strip()
+        ):
+            raise _invalid()
+        # The profile must belong to the credential requested, not another lookup result.
+        if uid not in {
+            str(profile.get("uid", "")),
+            str(profile.get("username", "")),
+            str(member_id),
+        }:
+            raise _invalid()
+        mobile = _mobile(profile.get("mobile"), self._config.sm4_key)
+        name = profile.get("nickname")
+        return DyxzIdentity(str(member_id), mobile, name if isinstance(name, str) else None)
+
+    async def authenticate(self, *, token: str, uid: str) -> User:
+        identity = await self.verify(token=token, uid=uid)
+        provider = self._services.sso_repo.get_by_kind("dyxz")
+        if provider is None:
+            provider = self._services.sso_repo.upsert_by_kind(
+                "dyxz",
+                enabled=True,
+                display_name="",
+                issuer="",
+                client_id="",
+                client_secret_enc=None,
+                scopes="",
+                dashboard_origin=None,
+            )
+        user = await self._users.resolve_or_create_dyxz_user(
+            provider_id=provider.id,
+            subject=identity.subject,
+            mobile=identity.mobile,
+            display_name=identity.display_name,
+        )
+        self._services.user_repo.touch_last_login(user.id)
+        self._services.audit_repo.write(
+            actor=user.username, action="auth.dyxz_login", target=user.username
+        )
+        return user

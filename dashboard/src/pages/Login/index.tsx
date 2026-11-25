@@ -50,6 +50,8 @@ import wecomIcon from "../../assets/channels/wecom.svg";
 import googleIcon from "../../assets/providers/google.svg";
 import CaptchaField, { type CaptchaFieldHandle } from "./CaptchaField";
 import ForgotPasswordModal from "./ForgotPasswordModal";
+import DyxzLogin from "./DyxzLogin";
+import { dyxzApi } from "../../api/modules/dyxz";
 import { type PublicCaptchaConfig } from "./captchaAdapters";
 import {
   desktopLocalAutoLoginHeld,
@@ -131,6 +133,7 @@ export default function LoginPage() {
   const [remember, setRemember] = useState(true);
   const [loading, setLoading] = useState(false);
   const [providers, setProviders] = useState<OauthProviderStatus[]>([]);
+  const [dyxzEnabled, setDyxzEnabled] = useState(false);
   const [ldap, setLdap] = useState<LdapStatus | null>(null);
   const [ssoLoadingKind, setSsoLoadingKind] = useState<string | null>(null);
   const [captchaReady, setCaptchaReady] = useState(false);
@@ -213,6 +216,12 @@ export default function LoginPage() {
           setLocalAccountExists(status.local_account);
         }
         // Only probe OIDC / captcha after setup is done — otherwise lockdown 503s.
+        void dyxzApi
+          .status()
+          .then((next) => {
+            if (!cancelled) setDyxzEnabled(next.enabled);
+          })
+          .catch(() => {});
         authApi
           .getOauthStatus()
           .then((next) => {
@@ -910,7 +919,7 @@ export default function LoginPage() {
           )
         ) : null}
 
-        {(showCreateLocal || providers.length > 0) && (
+        {(showCreateLocal || providers.length > 0 || dyxzEnabled) && (
           <div
             style={{
               width: "100%",
@@ -954,6 +963,22 @@ export default function LoginPage() {
                 : "login.createLocalAccount",
             )}
           </Button>
+        )}
+
+        {dyxzEnabled && (
+          <DyxzLogin
+            onLogin={async (result) => {
+              if (isMfaChallenge(result)) {
+                conditionalAbortRef.current?.abort();
+                setMfaChallenge(result);
+                setMfaMode(defaultMfaMode(result.methods));
+                setMfaCode("");
+                setPassword("");
+              } else {
+                await finishLogin(result.access_token, result.user.locale);
+              }
+            }}
+          />
         )}
 
         {providers.length > 0 && (

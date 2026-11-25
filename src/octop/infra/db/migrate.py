@@ -1718,6 +1718,7 @@ def _ensure_user_mfa_schema(db: DatabasePool) -> None:
     _ensure_column(db, "users", "mfa_failed_count", "INTEGER NOT NULL DEFAULT 0")
     _ensure_column(db, "users", "mfa_locked_until", "INTEGER NOT NULL DEFAULT 0")
     _ensure_column(db, "users", "password_version", "INTEGER NOT NULL DEFAULT 0")
+    _ensure_column(db, "users", "registration_source", "TEXT")
     if db.dialect == "postgresql":
         with db.connect() as conn, conn.transaction():
             conn.execute(

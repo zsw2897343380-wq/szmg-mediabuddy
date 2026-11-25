@@ -7,6 +7,7 @@ import builtins
 import hashlib
 import logging
 import re
+import secrets
 import shutil
 import sqlite3
 import time
@@ -250,6 +251,79 @@ class UserManager:
         return self._services.user_repo.count()
 
     # ----- auth -----
+
+    async def resolve_or_create_dyxz_user(
+        self, *, provider_id: int, subject: str, mobile: str, display_name: str | None
+    ) -> User:
+        """Resolve a verified member; only new rows get the registration marker."""
+        from octop.infra.db.repos.user_roles import seeded_user_role_assignment
+
+        async with self._lock:
+            for attempt in range(3):
+                row = self._services.user_repo.get_by_sso(provider_id, subject)
+                if row is None:
+                    row = self._services.user_repo.get_by_username(mobile)
+                if row is not None:
+                    if row.disabled:
+                        raise OctopError.localized(ErrorCode.USER_DISABLED)
+                    try:
+                        linked = self._services.user_repo.link_sso_identity_if_unbound(
+                            row.id, provider_id=provider_id, subject=subject
+                        )
+                    except Exception as exc:
+                        if not _is_unique_violation(exc):
+                            raise
+                        raise OctopError.localized(ErrorCode.SSO_IDENTITY_TAKEN) from exc
+                    if not linked:
+                        raise OctopError.localized(ErrorCode.SSO_IDENTITY_TAKEN)
+                    user = User(
+                        id=row.id,
+                        username=row.username,
+                        role=str(row.role),
+                        display_name=row.display_name,
+                        locale=normalize_locale(row.locale),
+                        permissions=list(row.permissions),
+                    )
+                    self._users[row.username] = user
+                    return user
+                assignment = seeded_user_role_assignment(self._services.db)
+                role = assignment[0] if assignment else Role.USER
+                role_name = assignment[1] if assignment else None
+                permissions = list(assignment[2]) if assignment else []
+                password_hash = await asyncio.get_running_loop().run_in_executor(
+                    None, hash_password, "Dyxz9_" + secrets.token_urlsafe(32)
+                )
+                try:
+                    uid = self._services.user_repo.create(
+                        username=mobile,
+                        password_hash=password_hash,
+                        role=role,
+                        display_name=display_name,
+                        sso_provider_id=provider_id,
+                        sso_subject=subject,
+                        permissions=permissions,
+                        role_name=role_name,
+                        registration_source="dyxz",
+                    )
+                except Exception as exc:
+                    if not _is_unique_violation(exc) or attempt == 2:
+                        raise
+                    continue
+                if assignment and assignment[3]:
+                    self._services.user_policy_repo.merge(uid, dict(assignment[3]))
+                user = User(
+                    id=uid,
+                    username=mobile,
+                    role=str(role),
+                    display_name=display_name,
+                    permissions=permissions,
+                )
+                self._users[mobile] = user
+                self._services.audit_repo.write(
+                    actor=mobile, action="user.dyxz_create", target=mobile
+                )
+                return user
+        raise RuntimeError("First Scene identity resolution exhausted retries")
 
     async def resolve_or_create_sso_user(
         self,

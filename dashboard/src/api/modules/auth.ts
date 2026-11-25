@@ -60,6 +60,7 @@ export interface SsoIdentity {
 export interface OctopUser {
   id: number;
   username: string;
+  registration_source?: string | null;
   /** Role-template public id: admin | user | custom ULID. */
   role: string;
   display_name: string | null;

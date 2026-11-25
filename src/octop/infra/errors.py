@@ -12,6 +12,9 @@ from octop.infra.utils.locale import Locale, normalize_locale
 
 class ErrorCode(StrEnum):
     AUTH_FAILED = "AUTH_FAILED"
+    DYXZ_NOT_CONFIGURED = "DYXZ_NOT_CONFIGURED"
+    DYXZ_INVALID_CREDENTIALS = "DYXZ_INVALID_CREDENTIALS"
+    DYXZ_UNAVAILABLE = "DYXZ_UNAVAILABLE"
     TOKEN_EXPIRED = "TOKEN_EXPIRED"
     SETUP_REQUIRED = "SETUP_REQUIRED"
     DATABASE_NOT_EMPTY = "DATABASE_NOT_EMPTY"
@@ -183,6 +186,9 @@ class ErrorCode(StrEnum):
 
 
 _DEFAULT_STATUS: dict[ErrorCode, int] = {
+    ErrorCode.DYXZ_NOT_CONFIGURED: 503,
+    ErrorCode.DYXZ_INVALID_CREDENTIALS: 401,
+    ErrorCode.DYXZ_UNAVAILABLE: 502,
     ErrorCode.AUTH_FAILED: 401,
     ErrorCode.TOKEN_EXPIRED: 401,
     ErrorCode.SETUP_REQUIRED: 409,

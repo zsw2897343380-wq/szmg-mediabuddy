@@ -273,7 +273,10 @@
     "MFA_LAST_FACTOR": "Cannot remove the last MFA factor.",
     "WEBAUTHN_CONFIG_INVALID": "Passkeys are not available on this address yet. An administrator needs to enter this site’s domain and full URL under App settings → Passkeys. If that is already saved, open the exact URL that was registered. localhost does not need this setup.",
     "WEBAUTHN_INVALID_DOMAIN": "Passkeys need a hostname. Open MediaBuddy via http://localhost (not an IP address such as 127.0.0.1).",
-    "WEBAUTHN_LOGIN_DISABLED": "Passkey sign-in on the login page is turned off. An administrator can enable it under App settings → Passkeys."
+    "WEBAUTHN_LOGIN_DISABLED": "Passkey sign-in on the login page is turned off. An administrator can enable it under App settings → Passkeys.",
+    "DYXZ_NOT_CONFIGURED": "First Scene login is not configured.",
+    "DYXZ_INVALID_CREDENTIALS": "First Scene login has expired or the verified phone is unavailable. Please sign in again.",
+    "DYXZ_UNAVAILABLE": "First Scene is unavailable. Please try again later."
   },
   "nav": {
     "chat": "Conversation",
@@ -6550,7 +6553,32 @@
     "mfaFailed": "Two-factor verification failed.",
     "mfaHintTotp": "Enter the 6-digit code from your authenticator app.",
     "mfaHintPasskey": "Confirm with your passkey to finish signing in.",
-    "mfaHintRecovery": "Enter one of your recovery codes."
+    "mfaHintRecovery": "Enter one of your recovery codes.",
+    "dyxz": {
+      "title": "First Scene",
+      "sms": "Sign in with SMS",
+      "scan": "Scan to sign in",
+      "hint": "Scan with the First Scene app.",
+      "scanned": "Scanned. Confirm sign-in on your phone.",
+      "mobile": "Mobile number",
+      "code": "SMS verification code",
+      "captcha": "Image verification code",
+      "refreshCaptcha": "Refresh image verification code",
+      "enterCaptcha": "Enter the image verification code before requesting an SMS.",
+      "enterCode": "Enter the SMS verification code.",
+      "invalidMobile": "Enter a valid 11-digit mobile number.",
+      "agree": "I have read and agree to",
+      "protocol": "First Scene's user agreement and privacy policy",
+      "agreementRequired": "Read and agree to First Scene's user agreement and privacy policy first.",
+      "send": "Get verification code",
+      "resend": "Resend in {{seconds}} seconds",
+      "sent": "Verification code sent. Check your text messages.",
+      "submit": "Sign in",
+      "refresh": "Refresh QR code",
+      "close": "Close",
+      "failed": "First Scene sign-in failed. Please try again.",
+      "expired": "QR code expired. Refresh to try again."
+    }
   },
   "invite": {
     "title": "Join with invite",

@@ -8,6 +8,7 @@ ALTER TABLE users ADD COLUMN mfa_failed_count INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN mfa_locked_until INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN password_version INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE users ADD COLUMN last_login_at INTEGER;
+ALTER TABLE users ADD COLUMN registration_source TEXT;
 
 -- Fill blanks from existing sign-in audit rows. Later logins update the column.
 UPDATE users
