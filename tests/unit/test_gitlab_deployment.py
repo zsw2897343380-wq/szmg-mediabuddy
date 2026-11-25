@@ -9,6 +9,15 @@ REPO = Path(__file__).resolve().parents[2]
 ENVIRONMENTS = ["dev", "testing", "staging", "prod"]
 
 
+def test_gitlab_legacy_deployment_metadata_exists_with_exact_name() -> None:
+    # The Linux runner expects this extensionless, case-sensitive filename.
+    assert "ReadMe" in {path.name for path in REPO.iterdir() if path.is_file()}
+    assert (REPO / "ReadMe").read_text(encoding="utf-8").splitlines() == [
+        "Project = mediabuddy",
+        "Type = manual",
+    ]
+
+
 @pytest.mark.parametrize("environment", ENVIRONMENTS)
 def test_gitlab_keeps_legacy_tag_and_runner_contract(environment: str) -> None:
     pipeline = yaml.safe_load((REPO / ".gitlab-ci.yml").read_text(encoding="utf-8"))

@@ -76,6 +76,13 @@ GRANT USAGE, CREATE ON SCHEMA public TO mediabuddy;
 
 本分支已恢复 `szmg-mediabuddy-workbuddy-bak` 的根目录 `.gitlab-ci.yml`，四个环境的触发规则、Runner 标签和部署命令原样保留：
 
+旧版发布还需要根目录的 **`ReadMe`**（注意大小写，无扩展名），不能用 `README.md` 替代。该文件已按旧分支恢复，内容如下；缺失时发布脚本会报 `ReadMe does't exist`：
+
+```text
+Project = mediabuddy
+Type = manual
+```
+
 | 环境 | 原有标签匹配规则 | Runner 标签 |
 | --- | --- | --- |
 | dev | `/dev-.*$/` | `dev-runner` |
