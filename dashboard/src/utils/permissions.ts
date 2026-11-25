@@ -209,6 +209,9 @@ export function userCanKey(
  * ``null`` means no special gate.
  */
 export function pathPermissionKeys(pathname: string): PermissionKeys | null {
+  if (pathname === "/skills") {
+    return ["skills", "skill_builtin", "skill_market", "skill_packages"];
+  }
   if (pathname.startsWith("/admin/users") || pathname === "/admin/sso") {
     return PERM.usersPage;
   }

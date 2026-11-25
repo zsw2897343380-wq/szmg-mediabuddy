@@ -14,6 +14,22 @@ import type {
 export const skillPackagesApi = {
   list: () => request<SkillPackage[]>("/skill-packages"),
 
+  // Summaries come from main's native package store, which hydrates files from PG.
+  catalog: async (): Promise<SkillPackageDetail[]> => {
+    const packages = await skillPackagesApi.list();
+    const details: SkillPackageDetail[] = [];
+    for (let offset = 0; offset < packages.length; offset += 6) {
+      const batch = await Promise.all(
+        packages.slice(offset, offset + 6).map(async (pack) => ({
+          ...pack,
+          ...(await skillPackagesApi.get(pack.id)),
+        })),
+      );
+      details.push(...batch);
+    }
+    return details;
+  },
+
   listWritable: () =>
     request<SkillPackage[]>("/skill-packages?writable_only=true"),
 

@@ -11,6 +11,29 @@ beforeEach(() => {
 });
 
 describe("skillPackagesApi", () => {
+  it("reads skills from each visible package without losing list permissions", async () => {
+    request.mockResolvedValueOnce([
+      { id: "one", can_write: true },
+      { id: "two", can_write: false },
+    ]);
+    request.mockResolvedValueOnce({
+      id: "one",
+      skills: [{ slug: "shared-name" }],
+    });
+    request.mockResolvedValueOnce({
+      id: "two",
+      skills: [{ slug: "shared-name" }],
+    });
+    expect(await skillPackagesApi.catalog()).toEqual([
+      { id: "one", can_write: true, skills: [{ slug: "shared-name" }] },
+      { id: "two", can_write: false, skills: [{ slug: "shared-name" }] },
+    ]);
+    expect(request.mock.calls.map(([path]) => path)).toEqual([
+      "/skill-packages",
+      "/skill-packages/one",
+      "/skill-packages/two",
+    ]);
+  });
   it("uses the agent package mount endpoints", () => {
     skillPackagesApi.listMounted("agent-1");
     skillPackagesApi.replaceMounted("agent-1", ["pkg-1", "pkg-2"]);

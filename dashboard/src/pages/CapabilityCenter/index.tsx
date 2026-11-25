@@ -16,7 +16,7 @@ import {
 const ExpertsPage = lazy(() => import("../Experts"));
 const ConnectorsPage = lazy(() => import("../Agent/Connectors"));
 const SkillPackagesPage = lazy(() => import("../SkillPackages"));
-const SkillsTabs = lazy(() => import("../Agent/Skills/components/SkillsTabs"));
+const SkillCatalog = lazy(() => import("./SkillCatalog"));
 
 export default function CapabilityCenter() {
   const { t } = useTranslation();
@@ -57,7 +57,7 @@ export default function CapabilityCenter() {
       ? [
           {
             key: "skills",
-            path: canSkills ? "/skills" : "/skill-packages",
+            path: "/skills",
             label: "nav.skills",
             Icon: Hammer,
           },
@@ -91,21 +91,13 @@ export default function CapabilityCenter() {
             ))}
           </nav>
           <div ref={setHeaderElement} className={styles.headerPortal} />
-          {active === "skills" && canSkills && canPackages && (
-            <div className={styles.headerActions}>
-              <Link
-                to={
-                  pathname === "/skill-packages" ? "/skills" : "/skill-packages"
-                }
-              >
-                {t(
-                  pathname === "/skill-packages"
-                    ? "capabilityCenter.agentSkills"
-                    : "capabilityCenter.skillPackages",
-                )}
-              </Link>
-            </div>
-          )}
+          {active === "skills" &&
+            pathname === "/skill-packages" &&
+            (canSkills || canPackages) && (
+              <div className={styles.headerActions}>
+                <Link to="/skills">{t("capabilityCenter.agentSkills")}</Link>
+              </div>
+            )}
         </header>
         <div className={styles.content}>
           <section className={styles.panel} aria-label={t(`nav.${active}`)}>
@@ -122,8 +114,9 @@ export default function CapabilityCenter() {
                   agentScoped
                   hideManaged
                   embedded
+                  fill
                 >
-                  <SkillsTabs agentId={activeAgentId} discovery />
+                  <SkillCatalog agentId={activeAgentId} />
                 </PageShell>
               )}
             </Suspense>

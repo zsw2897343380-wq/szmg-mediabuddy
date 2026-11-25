@@ -29,6 +29,13 @@ interface SkillHubTabProps {
   onPick?: (skill: SkillHubSkill) => void;
   pickedSlugs?: ReadonlySet<string>;
   discovery?: boolean;
+  /** The capability center owns these controls when rendering a market section. */
+  discoveryControls?: {
+    ranking: RankingType;
+    query: string;
+    hideInstalled: boolean;
+    refresh: number;
+  };
 }
 
 type RankingType = "recommended" | "trending" | "hot" | "newest";
@@ -108,21 +115,24 @@ export default function SkillHubTab({
   onPick,
   pickedSlugs,
   discovery = false,
+  discoveryControls,
 }: SkillHubTabProps) {
   const { t } = useTranslation();
   const [hubSkills, setHubSkills] = useState<SkillHubSkill[]>([]);
   const [rankings, setRankings] = useState<Record<string, SkillHubSkill[]>>(
     () => loadRankingsCache() ?? {},
   );
-  const [activeRanking, setActiveRanking] =
-    useState<RankingType>("recommended");
+  const [localRanking, setActiveRanking] = useState<RankingType>("recommended");
+  const activeRanking = discoveryControls?.ranking ?? localRanking;
   const [loading, setLoading] = useState(
     () => Object.keys(loadRankingsCache() ?? {}).length === 0,
   );
   const [searching, setSearching] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [searchKeyword, setSearchKeyword] = useState("");
-  const [hideInstalled, setHideInstalled] = useState(false);
+  const [localQuery, setSearchKeyword] = useState("");
+  const searchKeyword = discoveryControls?.query ?? localQuery;
+  const [localHideInstalled, setHideInstalled] = useState(false);
+  const hideInstalled = discoveryControls?.hideInstalled ?? localHideInstalled;
   const [selectedSkill, setSelectedSkill] = useState<SkillHubSkill | null>(
     null,
   );
@@ -131,6 +141,8 @@ export default function SkillHubTab({
   const [installedSlugs, setInstalledSlugs] = useState<Set<string>>(new Set());
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const refreshVersion = discoveryControls?.refresh ?? 0;
+  const lastRefresh = useRef(refreshVersion);
 
   const agentId = target?.type === "agent" ? target.agentId : undefined;
   const packageId = target?.type === "package" ? target.packageId : undefined;
@@ -233,8 +245,10 @@ export default function SkillHubTab({
 
   useEffect(() => {
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    const force = lastRefresh.current !== refreshVersion;
+    lastRefresh.current = refreshVersion;
     if (!searchKeyword) {
-      void fetchRankings();
+      void fetchRankings(force);
       return;
     }
     debounceTimer.current = setTimeout(() => {
@@ -243,7 +257,7 @@ export default function SkillHubTab({
     return () => {
       if (debounceTimer.current) clearTimeout(debounceTimer.current);
     };
-  }, [searchKeyword, fetchRankings, fetchHubSkills]);
+  }, [searchKeyword, fetchRankings, fetchHubSkills, refreshVersion]);
 
   useEffect(() => {
     if (!installTarget) {
@@ -418,37 +432,39 @@ export default function SkillHubTab({
   );
   return (
     <div className={styles.skillHubContainer}>
-      {discovery ? (
+      {discoveryControls ? null : discovery ? (
         <CapabilityHeaderActions resource="skills">
           {toolbar}
         </CapabilityHeaderActions>
       ) : (
         toolbar
       )}
-      <div className={discovery ? styles.discoveryFilters : undefined}>
-        {!searchKeyword && (
-          <Segmented
-            block
-            size="large"
-            value={activeRanking}
-            onChange={(v) => setActiveRanking(v as RankingType)}
-            options={RANKING_TABS.map(({ key, labelKey }) => ({
-              value: key,
-              label: t(labelKey),
-            }))}
-            className={styles.rankingTabs}
-          />
-        )}
+      {!discoveryControls && (
+        <div className={discovery ? styles.discoveryFilters : undefined}>
+          {!searchKeyword && (
+            <Segmented
+              block
+              size="large"
+              value={activeRanking}
+              onChange={(v) => setActiveRanking(v as RankingType)}
+              options={RANKING_TABS.map(({ key, labelKey }) => ({
+                value: key,
+                label: t(labelKey),
+              }))}
+              className={styles.rankingTabs}
+            />
+          )}
 
-        {discovery && (
-          <Checkbox
-            checked={hideInstalled}
-            onChange={(event) => setHideInstalled(event.target.checked)}
-          >
-            {t("capabilityCenter.hideInstalled")}
-          </Checkbox>
-        )}
-      </div>
+          {discovery && (
+            <Checkbox
+              checked={hideInstalled}
+              onChange={(event) => setHideInstalled(event.target.checked)}
+            >
+              {t("capabilityCenter.hideInstalled")}
+            </Checkbox>
+          )}
+        </div>
+      )}
       {loadError ? (
         <div role="alert">{loadError}</div>
       ) : loading && !searchKeyword ? (

@@ -39,6 +39,29 @@ beforeEach(() => {
   );
 });
 describe("skill discovery cards", () => {
+  it("uses external discovery controls without duplicating the toolbar and refreshes on request", async () => {
+    const props = {
+      discovery: true,
+      target: { type: "browse" as const },
+      discoveryControls: {
+        ranking: "recommended" as const,
+        query: "",
+        hideInstalled: false,
+        refresh: 0,
+      },
+    };
+    const { rerender } = render(<SkillHubTab {...props} />);
+    await screen.findByRole("button", { name: "New skill" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    rerender(
+      <SkillHubTab
+        {...props}
+        discoveryControls={{ ...props.discoveryControls, refresh: 1 }}
+      />,
+    );
+    await waitFor(() => expect(mocks.request).toHaveBeenCalledTimes(2));
+  });
   it("uses native details controls and hides installed results on request", async () => {
     render(<SkillHubTab discovery target={{ type: "agent", agentId: "a" }} />);
     await screen.findByRole("button", { name: "Installed skill" });
