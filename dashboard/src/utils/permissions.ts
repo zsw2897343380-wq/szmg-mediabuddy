@@ -325,7 +325,11 @@ export function pathPermissionKeys(pathname: string): PermissionKeys | null {
   if (pathname === "/acp" || pathname.startsWith("/acp/")) {
     return "admin";
   }
-  if (pathname === "/experts" || pathname.startsWith("/experts/")) {
+  if (
+    pathname === "/assistants" ||
+    pathname === "/experts" ||
+    pathname.startsWith("/experts/")
+  ) {
     return PERM.experts;
   }
   if (pathname === "/tasks" || pathname.startsWith("/tasks/")) {

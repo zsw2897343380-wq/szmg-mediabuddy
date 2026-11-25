@@ -1,23 +1,45 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useWelcomeQuickCardsLayout } from "../hooks/useWelcomeQuickCardsLayout";
-import WelcomeQuickCards, { WelcomeQuickCardProbe } from "./WelcomeQuickCards";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Newspaper,
+  Clapperboard,
+  Radio,
+} from "lucide-react";
+import WelcomeQuickCards from "./WelcomeQuickCards";
 import styles from "../index.module.less";
 
-// Animated WebP keeps alpha on Safari; VP9 WebM alpha is unreliable there.
-const MASCOT_PEEK = "/octop-mascot-peek.webp";
-const MASCOT_TYPE = "/octop-mascot-type.webp";
-const MASCOT_IMAGES = [MASCOT_PEEK, MASCOT_TYPE];
+export type WelcomeScene = "office" | "code" | "design";
 
-function getRandomMascot(current?: string): string {
-  if (MASCOT_IMAGES.length <= 1) return MASCOT_IMAGES[0];
-  let next = current;
-  // Avoid picking the same image twice in a row.
-  while (next === current) {
-    next = MASCOT_IMAGES[Math.floor(Math.random() * MASCOT_IMAGES.length)];
-  }
-  return next as string;
-}
+const SCENE_CATEGORIES = {
+  office: [
+    "topicPlanning",
+    "newsWriting",
+    "factChecking",
+    "shortVideo",
+    "voiceover",
+    "disseminationReview",
+  ],
+  code: [
+    "shortVideo",
+    "storyboard",
+    "voiceover",
+    "videoEditing",
+    "captions",
+    "coverDesign",
+  ],
+  design: [
+    "distribution",
+    "socialCopy",
+    "headline",
+    "analytics",
+    "disseminationReview",
+    "eventPlanning",
+  ],
+} as const;
+
+export type WelcomeCategory = (typeof SCENE_CATEGORIES)[WelcomeScene][number];
 
 export interface WelcomeQuickCard {
   title: string;
@@ -30,65 +52,25 @@ export interface WelcomeQuickCard {
 }
 
 interface WelcomeScreenProps {
-  onPromptClick: (text: string, options?: { prefill?: boolean }) => void;
   agentName?: string | null;
   welcomeSuffix?: string | null;
-  quickCards: WelcomeQuickCard[];
-  hideMascot?: boolean;
   isTeam?: boolean;
+  scene: WelcomeScene;
+  onSceneChange: (scene: WelcomeScene) => void;
 }
 
 export default function WelcomeScreen({
-  onPromptClick,
   agentName,
   welcomeSuffix,
-  quickCards,
-  hideMascot = false,
   isTeam = false,
+  scene,
+  onSceneChange,
 }: WelcomeScreenProps) {
   const { t } = useTranslation();
-  const [mascotSrc, setMascotSrc] = useState(MASCOT_PEEK);
-  const {
-    welcomeRef,
-    headingRef,
-    sectionTitleRef,
-    probeRef,
-    expanded,
-    setExpanded,
-    cards,
-    showToggle,
-    autoHideMascot,
-  } = useWelcomeQuickCardsLayout(quickCards);
-
-  const handleMascotClick = () => {
-    setMascotSrc((prev) => getRandomMascot(prev));
-  };
-
-  const showMascot = !hideMascot && !autoHideMascot;
-
   return (
-    <div className={styles.welcome} ref={welcomeRef}>
+    <div className={styles.welcome}>
       <div className={styles.welcomeInner}>
-        <div className={styles.welcomeHeading} ref={headingRef}>
-          {showMascot && (
-            <img
-              className={styles.welcomeMascot}
-              src={mascotSrc}
-              alt=""
-              draggable={false}
-              onClick={handleMascotClick}
-              role="button"
-              tabIndex={0}
-              title={t("chatWelcome.mascotSwitchHint")}
-              aria-label="Octop mascot"
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  handleMascotClick();
-                }
-              }}
-            />
-          )}
+        <div className={styles.welcomeHeading}>
           <h1 className={styles.welcomeTitle}>
             {isTeam
               ? t("chatWelcome.teamHeading", {
@@ -97,40 +79,174 @@ export default function WelcomeScreen({
               : t("chatWelcome.greeting")}
           </h1>
           <p className={styles.welcomeSubtitle}>
-            {isTeam ? (
-              <span className={styles.welcomeSubtitleText}>
-                {welcomeSuffix ?? t("chatWelcome.descriptionWithTeamSuffix")}
-              </span>
-            ) : agentName ? (
-              <>
-                <span className={styles.welcomeAgentLine}>
-                  <span className={styles.welcomeAgentMention}>
-                    @{agentName}
-                  </span>
-                </span>
-                <span className={styles.welcomeSubtitleText}>
-                  {welcomeSuffix ?? t("chatWelcome.descriptionWithAgentSuffix")}
-                </span>
-              </>
-            ) : (
-              t("chatWelcome.description")
-            )}
+            {isTeam
+              ? welcomeSuffix ?? t("chatWelcome.descriptionWithTeamSuffix")
+              : t("chatWelcome.description")}
           </p>
         </div>
+        <div
+          className={styles.welcomeModes}
+          role="group"
+          aria-label={t("chatWelcome.scenes.label")}
+        >
+          {(
+            [
+              { key: "office", Icon: Newspaper },
+              { key: "code", Icon: Clapperboard },
+              { key: "design", Icon: Radio },
+            ] as const
+          ).map(({ key, Icon }) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={scene === key}
+              onClick={() => onSceneChange(key)}
+            >
+              <Icon size={16} />
+              {t(`chatWelcome.scenes.${key}`)}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
-        {quickCards.length > 0 && (
-          <WelcomeQuickCards
-            cards={cards}
-            showToggle={showToggle}
-            expanded={expanded}
-            onToggle={() => setExpanded((prev) => !prev)}
-            onPromptClick={onPromptClick}
-            sectionTitleRef={sectionTitleRef}
-          />
+export function WelcomeComposerHeader({
+  scene,
+  selectedCategory = null,
+  onCategoryChange,
+  onPromptClick,
+}: {
+  scene: WelcomeScene;
+  selectedCategory?: WelcomeCategory | null;
+  onCategoryChange?: (category: WelcomeCategory | null) => void;
+  onPromptClick: (text: string, options?: { prefill?: boolean }) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const categoriesRef = useRef<HTMLDivElement>(null);
+  const [scrollEdges, setScrollEdges] = useState({ left: false, right: false });
+
+  useEffect(() => {
+    const list = categoriesRef.current;
+    if (!list) return;
+    list.scrollLeft = 0;
+    const updateEdges = () =>
+      setScrollEdges({
+        left: list.scrollLeft > 1,
+        right: list.scrollWidth - list.clientWidth - list.scrollLeft > 1,
+      });
+    updateEdges();
+    list.addEventListener("scroll", updateEdges);
+    const observer = new ResizeObserver(updateEdges);
+    observer.observe(list);
+    return () => {
+      observer.disconnect();
+      list.removeEventListener("scroll", updateEdges);
+    };
+  }, [scene, i18n.language]);
+
+  const scroll = (direction: -1 | 1) => {
+    const list = categoriesRef.current;
+    list?.scrollBy({
+      left: direction * list.clientWidth * 0.7,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "auto"
+        : "smooth",
+    });
+  };
+
+  return (
+    <div className={styles.welcomeComposerHeader}>
+      <div className={styles.welcomeCategoryStrip}>
+        {scrollEdges.left && (
+          <button
+            type="button"
+            className={`${styles.welcomeCategoryArrow} ${styles.welcomeCategoryArrowLeft}`}
+            aria-label={t("chatWelcome.previousCategories")}
+            onClick={() => scroll(-1)}
+          >
+            <ChevronLeft size={16} />
+          </button>
+        )}
+        <div
+          ref={categoriesRef}
+          className={styles.welcomeCategories}
+          role="group"
+          aria-label={t("chatWelcome.categories.label")}
+        >
+          {SCENE_CATEGORIES[scene].map((category) => (
+            <button
+              type="button"
+              key={category}
+              aria-pressed={selectedCategory === category}
+              onClick={() => {
+                const next = selectedCategory === category ? null : category;
+                onCategoryChange?.(next);
+                onPromptClick(
+                  next ? t(`chatWelcome.categories.${next}.prompt`) : "",
+                  { prefill: true },
+                );
+              }}
+            >
+              {t(`chatWelcome.categories.${category}.label`)}
+            </button>
+          ))}
+        </div>
+        {scrollEdges.right && (
+          <button
+            type="button"
+            className={`${styles.welcomeCategoryArrow} ${styles.welcomeCategoryArrowRight}`}
+            aria-label={t("chatWelcome.nextCategories")}
+            onClick={() => scroll(1)}
+          >
+            <ChevronRight size={16} />
+          </button>
         )}
       </div>
+    </div>
+  );
+}
 
-      {quickCards.length > 0 && <WelcomeQuickCardProbe probeRef={probeRef} />}
+export function WelcomeSuggestions({
+  quickCards,
+  onPromptClick,
+  scene = "office",
+  selectedCategory = null,
+  generalChat = false,
+}: {
+  quickCards: WelcomeQuickCard[];
+  onPromptClick: (text: string, options?: { prefill?: boolean }) => void;
+  scene?: WelcomeScene;
+  selectedCategory?: WelcomeCategory | null;
+  generalChat?: boolean;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const cards = selectedCategory
+    ? [1, 2, 3, 4].map((index) => {
+        const prompt = t(
+          `chatWelcome.taskSuggestions.${selectedCategory}.${index}`,
+        );
+        return { title: prompt, description: prompt, prompt, color: "#888888" };
+      })
+    : scene === "office" && !generalChat
+    ? quickCards
+    : SCENE_CATEGORIES[scene].map((category) => ({
+        title: t(`chatWelcome.categories.${category}.label`),
+        description: t(`chatWelcome.categories.${category}.prompt`),
+        prompt: t(`chatWelcome.categories.${category}.prompt`),
+        color: "#888888",
+      }));
+  return (
+    <div className={styles.welcomeSuggestions}>
+      <WelcomeQuickCards
+        cards={expanded ? cards : cards.slice(0, 4)}
+        showToggle={cards.length > 4}
+        expanded={expanded}
+        onToggle={() => setExpanded((prev) => !prev)}
+        onPromptClick={onPromptClick}
+      />
     </div>
   );
 }

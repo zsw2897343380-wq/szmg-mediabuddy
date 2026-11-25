@@ -5,11 +5,12 @@ import {
   Empty,
   Form,
   Segmented,
+  Input,
   Spin,
   Tooltip,
   Alert,
 } from "antd";
-import { LayoutGrid, List, RefreshCw } from "lucide-react";
+import { LayoutGrid, List, RefreshCw, Search } from "lucide-react";
 import type { CronJobSpecOutput } from "../../../api/types";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -33,6 +34,8 @@ import { useAgent } from "../../../context/AgentContext";
 import { taskExampleColumns } from "./taskExamples";
 import { useTaskExamples } from "./useTaskExamples";
 import styles from "./index.module.less";
+import workbuddy from "./workbuddy.module.less";
+import { filterCronJobs, type CronStatusFilter } from "./taskFilters";
 
 type CronJob = CronJobSpecOutput;
 
@@ -92,7 +95,7 @@ function CronJobsEmptyState({
 function CronJobsPage() {
   const { t } = useTranslation();
   const { isMobile, viewMode, setViewMode, showCardView } =
-    useCardTableView("table");
+    useCardTableView("card");
   const navigate = useNavigate();
   const { activeAgentId, activeAgent } = useAgent();
   const canManageJobs = activeAgent?.is_owner === true;
@@ -115,6 +118,8 @@ function CronJobsPage() {
   const [editingJob, setEditingJob] = useState<CronJobFormValues | null>(null);
   const [form] = Form.useForm<CronJobFormValues>();
   const [refreshing, setRefreshing] = useState(false);
+  const [keyword, setKeyword] = useState("");
+  const [statusFilter, setStatusFilter] = useState<CronStatusFilter>("all");
 
   // Detail drawer state
   const [detailDrawerOpen, setDetailDrawerOpen] = useState(false);
@@ -132,6 +137,8 @@ function CronJobsPage() {
     setDetailDrawerOpen(false);
     setDetailJob(null);
     setExecutingJob(null);
+    setKeyword("");
+    setStatusFilter("all");
   }, [activeAgentId]);
 
   const handleDetail = (job: CronJob) => {
@@ -268,6 +275,7 @@ function CronJobsPage() {
   const showEmpty = !loading && !listStale && jobs.length === 0;
   const showBodySpinner = loading || (contentBusy && !showList && !showEmpty);
   const showToolbar = showList;
+  const filteredJobs = filterCronJobs(jobs, statusFilter, keyword);
 
   return (
     <PageShell
@@ -296,6 +304,15 @@ function CronJobsPage() {
             ) : null}
           </span>
           <div className={styles.gridToolbarRight}>
+            <Input
+              className={workbuddy.searchInput}
+              prefix={<Search size={15} />}
+              aria-label={t("cronJobs.workbuddy.searchPlaceholder")}
+              placeholder={t("cronJobs.workbuddy.searchPlaceholder")}
+              allowClear
+              value={keyword}
+              onChange={(event) => setKeyword(event.target.value)}
+            />
             <Segmented
               size="small"
               value={viewMode}
@@ -335,6 +352,36 @@ function CronJobsPage() {
         </div>
       ) : null}
 
+      {showList && (
+        <div
+          className={workbuddy.statusFilters}
+          role="group"
+          aria-label={t("cronJobs.col.lastStatus")}
+        >
+          {(["all", "enabled", "paused"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={statusFilter === value}
+              className={
+                statusFilter === value
+                  ? workbuddy.statusFilterActive
+                  : workbuddy.statusFilter
+              }
+              onClick={() => setStatusFilter(value)}
+            >
+              {t(`cronJobs.workbuddy.${value}`)} (
+              {value === "all"
+                ? jobs.length
+                : jobs.filter((job) =>
+                    value === "enabled" ? job.enabled : !job.enabled,
+                  ).length}
+              )
+            </button>
+          ))}
+        </div>
+      )}
+
       {showBodySpinner ? (
         <div className={styles.firstLoad}>
           <Spin />
@@ -354,13 +401,19 @@ function CronJobsPage() {
               <Spin size="small" />
             </div>
           ) : null}
-          {showCardView ? (
-            <div className={styles.cardGrid}>
-              {jobs.map((job) => (
+          {filteredJobs.length === 0 ? (
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={t("cronJobs.workbuddy.noMatches")}
+            />
+          ) : showCardView ? (
+            <div className={workbuddy.cardGrid}>
+              {filteredJobs.map((job) => (
                 <CronJobCard
                   key={job.id}
                   job={job}
                   timeZone={cronTimezone}
+                  onDetail={handleDetail}
                   onToggleEnabled={handleToggleEnabled}
                   onExecuteNow={handleExecuteNow}
                   onEdit={handleEdit}
@@ -372,7 +425,7 @@ function CronJobsPage() {
             <ResizableTable
               className={styles.cronTable}
               columns={columns}
-              dataSource={jobs}
+              dataSource={filteredJobs}
               rowKey="id"
               size="middle"
               tableLayout="fixed"

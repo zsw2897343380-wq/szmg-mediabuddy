@@ -1,6 +1,21 @@
 import { request, requestUpload } from "../request";
 
 export const octopAgentsApi = {
+  defaultExpert: () =>
+    request<{
+      id: string;
+      label: { zh?: string; en?: string };
+      description: { zh?: string; en?: string };
+    }>("/experts/default"),
+  remove: (agentId: string) =>
+    request<void>(`/agents/${encodeURIComponent(agentId)}`, {
+      method: "DELETE",
+    }),
+  setRunning: (agentId: string, running: boolean) =>
+    request<void>(
+      `/agents/${encodeURIComponent(agentId)}/${running ? "start" : "stop"}`,
+      { method: "POST" },
+    ),
   markRead: (agentId: string) =>
     request<void>(`/agents/${encodeURIComponent(agentId)}/read`, {
       method: "POST",

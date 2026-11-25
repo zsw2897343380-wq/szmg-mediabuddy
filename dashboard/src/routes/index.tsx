@@ -2,10 +2,9 @@ import { lazy } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
 // Lazy-loaded pages — Common
-const ExpertsPage = lazy(() => import("../pages/Experts"));
+const CapabilityCenter = lazy(() => import("../pages/CapabilityCenter"));
+const AssistantsPage = lazy(() => import("../pages/Assistants"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
-const ConnectorsPage = lazy(() => import("../pages/Agent/Connectors"));
-const SkillPackagesPage = lazy(() => import("../pages/SkillPackages"));
 const KnowledgeBasesPage = lazy(() => import("../pages/KnowledgeBases"));
 const BridgePage = lazy(() => import("../pages/Settings/Bridge"));
 const PersonalizationPage = lazy(
@@ -48,11 +47,12 @@ export interface RouteConfig {
 
 export const pathToKey: Record<string, string> = {
   "/chat": "chat",
+  "/assistants": "chat",
   // Common
   "/experts": "experts",
   "/tasks": "tasks",
-  "/connectors": "connectors",
-  "/skill-packages": "skill-packages",
+  "/connectors": "experts",
+  "/skill-packages": "experts",
   "/knowledge-bases": "knowledge-bases",
   "/bridge": "bridge",
   "/personalization": "personalization",
@@ -63,7 +63,7 @@ export const pathToKey: Record<string, string> = {
   "/personalization/channels": "channels",
   "/personalization/mbti": "personalization",
   "/personalization/memory": "personalization",
-  "/skills": "personalization",
+  "/skills": "experts",
   "/token-usage": "token-usage",
   "/agent-config": "agent-config",
   // Control
@@ -99,6 +99,11 @@ export const pathToKey: Record<string, string> = {
  * Pages that should fill the entire content area without padding/scroll wrapper.
  */
 export const FULLSCREEN_PATHS = new Set([
+  "/assistants",
+  "/experts",
+  "/skills",
+  "/skill-packages",
+  "/connectors",
   "/workbench",
   "/workbench/terminal",
   "/workbench/browser",
@@ -152,10 +157,11 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/chat/:agentId/:threadId", element: null, useWrapper: true },
 
   // Common
-  { path: "/experts", element: <ExpertsPage /> },
+  { path: "/assistants", element: <AssistantsPage /> },
+  { path: "/experts", element: <CapabilityCenter /> },
   { path: "/tasks", element: <CronJobsPage /> },
-  { path: "/connectors", element: <ConnectorsPage /> },
-  { path: "/skill-packages", element: <SkillPackagesPage /> },
+  { path: "/connectors", element: <CapabilityCenter /> },
+  { path: "/skill-packages", element: <CapabilityCenter /> },
   { path: "/knowledge-bases", element: <KnowledgeBasesPage /> },
   { path: "/bridge", element: <BridgePage /> },
   {
@@ -165,7 +171,7 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/personalization/*", element: <PersonalizationPage /> },
   {
     path: "/skills",
-    element: <RedirectPreserveSearch to="/personalization/skills" />,
+    element: <CapabilityCenter />,
   },
   { path: "/token-usage", element: <TokenUsagePage /> },
 

@@ -808,6 +808,107 @@
   gap: 0;
 }
 
+.discoverySkills {
+  padding: 8px 24px 24px;
+  min-width: 0;
+  container-type: inline-size;
+  .hubGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    padding-top: 16px;
+  }
+  .hubCard {
+    border-radius: 16px;
+    min-width: 0;
+    min-height: 92px;
+    box-sizing: border-box;
+    padding: 20px 48px 20px 80px;
+    gap: 4px;
+  }
+  .hubCardIcon,
+  .hubCardIconFallback {
+    position: absolute;
+    left: 20px;
+    top: 22px;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+  }
+  .hubCardDesc {
+    display: block;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    flex: none;
+  }
+  .hubCardStat {
+    display: none;
+  }
+  .hubCardFooter {
+    position: absolute;
+    right: 16px;
+    top: 16px;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .hubCard:hover,
+  .hubCard:focus-within {
+    .hubCardFooter {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .hubCardName {
+      padding-right: 60px;
+    }
+  }
+  .rankingTabs {
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
+    background: none;
+    :global(:is(.ant-segmented-group, .octop-segmented-group)) {
+      width: max-content;
+    }
+    :global(:is(.ant-segmented-item, .octop-segmented-item)) {
+      flex: none;
+    }
+  }
+  @container (max-width: 620px) {
+    .hubGrid {
+      grid-template-columns: 1fr;
+    }
+  }
+}
+
+@media (hover: none) {
+  .discoverySkills .hubCardFooter {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .discoverySkills .hubCardName {
+    padding-right: 60px;
+  }
+}
+
+.discoveryFilters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  > label {
+    margin-inline-start: auto;
+  }
+}
+.discoveryInstalled {
+  position: absolute;
+  right: 20px;
+  top: 24px;
+  color: var(--fn-text-secondary);
+}
+.discoveryToolbar {
+  margin-bottom: 0;
+  min-width: 0;
+}
+
 .skillHubToolbar {
   display: flex;
   align-items: center;
@@ -831,6 +932,7 @@
 }
 
 .hubCard {
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 16px;
@@ -846,6 +948,24 @@
 }
 
 .hubCardName {
+  border: 0;
+  background: none;
+  padding: 0;
+  text-align: start;
+  cursor: pointer;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+  }
+  &:focus-visible {
+    outline: none;
+  }
+  &:focus-visible::after {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: 2px;
+  }
   font-size: 14px;
   font-weight: 600;
   color: var(--fn-text-primary);
@@ -868,6 +988,10 @@
 }
 
 .hubCardFooter {
+  :global(button) {
+    position: relative;
+    z-index: 1;
+  }
   margin-top: auto;
   display: flex;
   align-items: center;

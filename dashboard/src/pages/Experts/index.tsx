@@ -25,6 +25,7 @@ import { message } from "@/utils/antdMessage";
 
 import {
   Cable,
+  ArrowLeft,
   Cloudy,
   GraduationCap,
   LayoutGrid,
@@ -62,6 +63,8 @@ import type { TeamRecord } from "../../api/modules/teams";
 import { TeamCard } from "./components/TeamCard";
 import AgentExpertsTable from "./components/AgentExpertsTable";
 import ExpertMarketTab from "./components/ExpertMarketTab";
+import WorkBuddyExpertCenter from "./components/WorkBuddyExpertCenter";
+import discoveryStyles from "./components/discovery.module.less";
 import { OctopEmptyMascot } from "../../components/EmptyState";
 import { isOwnedExpert, ownedExperts } from "../../utils/sharedExpert";
 import {
@@ -120,7 +123,11 @@ function installedExpertIdsFromAgents(
   return ids;
 }
 
-export default function ExpertsPage() {
+export default function ExpertsPage({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const lang: "zh" | "en" = i18n.language?.startsWith("zh") ? "zh" : "en";
@@ -138,7 +145,9 @@ export default function ExpertsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [activeTab, setActiveTab] = useState<TabKey>(() => {
     if (searchParams.get("create") === "team") return "teams";
-    return tabFromQuery(searchParams.get("tab")) ?? "my";
+    return (
+      tabFromQuery(searchParams.get("tab")) ?? (embedded ? "market" : "my")
+    );
   });
   const { viewMode, setViewMode, showCardView } = useCardTableView(
     loadViewMode(),
@@ -356,16 +365,24 @@ export default function ExpertsPage() {
   // ── Create-from-expert Drawer / Market create success ──────────
   const [createSource, setCreateSource] =
     useState<CreateFromTemplateSource | null>(null);
+  const [discoveryPrompt, setDiscoveryPrompt] = useState<string | null>(null);
 
   const handleCreated = useCallback(
     (agentId: string, _agentName?: string) => {
       setCreateSource(null);
       void refreshAgents({ silent: true });
+      if (discoveryPrompt !== null) {
+        navigate(`/chat/${agentId}`, {
+          state: { newChat: true, prefillInput: discoveryPrompt },
+        });
+        setDiscoveryPrompt(null);
+        return;
+      }
       setActiveTab("my");
       setNewAgentId(agentId);
       setTimeout(() => setNewAgentId(null), 1000);
     },
-    [refreshAgents],
+    [refreshAgents, discoveryPrompt, navigate],
   );
 
   const [defaultCreating, setDefaultCreating] = useState(false);
@@ -805,35 +822,67 @@ export default function ExpertsPage() {
 
   return (
     <PageShell.FillTabs
+      embedded={embedded}
       title={t("pageShell.experts.title")}
       subtitle={t("pageShell.experts.subtitle")}
     >
-      <Tabs
-        className={styles.shellTabs}
-        activeKey={activeTab}
-        onChange={(k) => setActiveTab(k as TabKey)}
-        items={[
-          {
-            key: "my",
-            label: (
-              <TabLabel icon={GraduationCap}>{t("experts.myExperts")}</TabLabel>
-            ),
-            children: myExpertsContent,
-          },
-          {
-            key: "teams",
-            label: <TabLabel icon={Users}>{t("experts.myTeams")}</TabLabel>,
-            children: teamsContent,
-          },
-          {
-            key: "market",
-            label: (
-              <TabLabel icon={Store}>{t("experts.expertMarket")}</TabLabel>
-            ),
-            children: marketContent,
-          },
-        ]}
-      />
+      {embedded && activeTab !== "my" ? (
+        <WorkBuddyExpertCenter
+          publishedExperts={publishedExperts}
+          agents={ownedAgents}
+          loading={publishedExpertLoading}
+          lang={lang}
+          onManage={() => setActiveTab("my")}
+          onCreate={(source, prompt) => {
+            setDiscoveryPrompt(prompt ?? "");
+            setCreateSource(source);
+          }}
+          teamsContent={teamsContent}
+          showTeams={activeTab === "teams"}
+          onSectionChange={(teams) => setActiveTab(teams ? "teams" : "market")}
+        />
+      ) : embedded ? (
+        <div className={discoveryStyles.centerManagement}>
+          <button
+            type="button"
+            className={discoveryStyles.centerBack}
+            onClick={openExpertMarket}
+          >
+            <ArrowLeft size={16} />
+            {t("experts.workbuddy.backToCenter")}
+          </button>
+          <div className={discoveryStyles.centerScroll}>{myExpertsContent}</div>
+        </div>
+      ) : (
+        <Tabs
+          className={cx(styles.shellTabs, embedded && styles.embeddedCenter)}
+          activeKey={activeTab}
+          onChange={(k) => setActiveTab(k as TabKey)}
+          items={[
+            {
+              key: "my",
+              label: (
+                <TabLabel icon={GraduationCap}>
+                  {t("experts.myExperts")}
+                </TabLabel>
+              ),
+              children: myExpertsContent,
+            },
+            {
+              key: "teams",
+              label: <TabLabel icon={Users}>{t("experts.myTeams")}</TabLabel>,
+              children: teamsContent,
+            },
+            {
+              key: "market",
+              label: (
+                <TabLabel icon={Store}>{t("experts.expertMarket")}</TabLabel>
+              ),
+              children: marketContent,
+            },
+          ]}
+        />
+      )}
 
       <EditAgentDrawer
         open={!!editAgent}
@@ -846,7 +895,10 @@ export default function ExpertsPage() {
         open={!!createSource}
         source={createSource}
         lang={lang}
-        onClose={() => setCreateSource(null)}
+        onClose={() => {
+          setCreateSource(null);
+          setDiscoveryPrompt(null);
+        }}
         onCreated={handleCreated}
       />
 

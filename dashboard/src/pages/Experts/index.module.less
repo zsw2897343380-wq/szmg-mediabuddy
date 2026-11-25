@@ -4,6 +4,22 @@
    + 专家市场 (SkillHub skillset grid).
    ================================================================ */
 
+.embeddedCenter {
+  min-width: 0;
+
+  .cardGrid {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 16px;
+  }
+
+  .agentCard2,
+  .expertTemplateCard {
+    min-width: 0;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+  }
+}
+
 .tabBetaBadge {
   display: inline-flex;
   align-items: center;

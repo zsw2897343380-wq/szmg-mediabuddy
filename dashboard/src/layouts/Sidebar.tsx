@@ -4,9 +4,14 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import AvatarDropdown from "../components/AvatarDropdown";
 import CurrentVersionBadge from "../components/CurrentVersionBadge";
-import { ArrowLeftRight, ChevronDown, PanelLeftClose, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  ChevronDown,
+  MessageSquarePlus,
+  PanelLeftClose,
+  X,
+} from "lucide-react";
 import cx from "classnames";
-import { useTheme } from "../context/ThemeContext";
 import { useLayoutMode } from "../context/LayoutModeContext";
 import { useDesktopChromeStyle } from "../hooks/useDesktopChrome";
 import { useUserRole } from "../hooks/useUserRole";
@@ -195,6 +200,7 @@ function NavItemButton({
       <button
         type="button"
         className={styles.navItemMain}
+        aria-current={active ? "page" : undefined}
         onClick={() => onNavigate(item.path)}
         style={{
           color: active
@@ -420,7 +426,6 @@ export default function Sidebar({
   const navigate = useNavigate();
   const location = useLocation();
   const { t } = useTranslation();
-  const { isDark } = useTheme();
   const role = useUserRole();
   const user = useCurrentUser();
   const setUser = useSetCurrentUser();
@@ -476,9 +481,6 @@ export default function Sidebar({
   // macOS traffic lights sit above the brand; Windows already has its own
   // caption row, so the logo starts at the top of the rail.
   const reserveTrafficLightBand = desktopChrome === "mac";
-  const wordmarkSrc = isDark
-    ? publicUrl("logo_horizontal_white.png")
-    : publicUrl("logo_horizontal_dark.png");
 
   const selectMinimalPane = useCallback(
     (pane: MinimalNavPane, opts?: { expand?: boolean }) => {
@@ -520,8 +522,8 @@ export default function Sidebar({
   const brandInner = (
     <>
       <img
-        src={isRailCollapsed ? publicUrl("logo_mark.svg") : wordmarkSrc}
-        alt="Octop"
+        src={publicUrl("mediabuddy-brand.png")}
+        alt="MediaBuddy"
         className={isRailCollapsed ? styles.brandMarkCollapsed : undefined}
         style={{
           height: isRailCollapsed ? 26 : isMobile ? 38 : 36,
@@ -532,9 +534,10 @@ export default function Sidebar({
           flexShrink: 0,
         }}
       />
-      {!isRailCollapsed && !isMobile && (
+      {!isRailCollapsed && (
         /* Let the version badges shrink without squeezing the wordmark. */
-        <div className={styles.brandMeta}>
+        <div className={styles.brandWordmark}>
+          <strong>MediaBuddy</strong>
           <CurrentVersionBadge isMobile={isMobile} />
         </div>
       )}
@@ -625,7 +628,7 @@ export default function Sidebar({
         }
         return section.items;
       })}
-      selectedKey={selectedKey}
+      selectedKey={onChatPath ? "" : selectedKey}
       onNavigate={handleNavigate}
       role={role}
       hasUpdate={hasUpdate}
@@ -634,7 +637,7 @@ export default function Sidebar({
   ) : (
     <NavList
       sections={navSections}
-      selectedKey={selectedKey}
+      selectedKey={onChatPath ? "" : selectedKey}
       onNavigate={handleNavigate}
       onToggleChatRail={handleToggleChatRail}
       showChatRailToggle={showChatRailToggle}
@@ -651,7 +654,7 @@ export default function Sidebar({
         <div style={{ flexShrink: 0 }}>
           <SidebarCollapsedIconNav
             items={primaryItems}
-            selectedKey={selectedKey}
+            selectedKey={onChatPath ? "" : selectedKey}
             onNavigate={handleNavigate}
             role={role}
             hasUpdate={hasUpdate}
@@ -661,7 +664,7 @@ export default function Sidebar({
           {minimalPane === "settings" ? (
             <SidebarCollapsedIconNav
               items={groupedItems}
-              selectedKey={selectedKey}
+              selectedKey={onChatPath ? "" : selectedKey}
               onNavigate={handleNavigate}
               role={role}
               hasUpdate={hasUpdate}
@@ -674,7 +677,7 @@ export default function Sidebar({
           <div className={styles.minimalPrimaryBlock}>
             <NavList
               sections={navSections}
-              selectedKey={selectedKey}
+              selectedKey={onChatPath ? "" : selectedKey}
               onNavigate={handleNavigate}
               isMobile={isMobile}
               isGroupCollapsed={isGroupCollapsed}
@@ -689,7 +692,7 @@ export default function Sidebar({
           >
             <NavList
               sections={navSections}
-              selectedKey={selectedKey}
+              selectedKey={onChatPath ? "" : selectedKey}
               onNavigate={handleNavigate}
               isMobile={isMobile}
               isGroupCollapsed={isGroupCollapsed}
@@ -716,13 +719,35 @@ export default function Sidebar({
     </div>
   );
 
-  const navScrollBody = isMinimal ? minimalNavBody : classicNavBody;
+  const navScrollBody = (
+    <>
+      <button
+        type="button"
+        className={cx(
+          styles.newChatButton,
+          isRailCollapsed && styles.newChatButtonCollapsed,
+          onChatPath && styles.newChatButtonActive,
+        )}
+        aria-label={t("chatWelcome.newChat")}
+        title={t("chatWelcome.newChat")}
+        onClick={() => {
+          navigate("/chat", { state: { newChat: true } });
+          setMinimalPane("records");
+          if (isMobile) onToggle();
+        }}
+      >
+        <MessageSquarePlus size={17} strokeWidth={1.8} aria-hidden />
+        {!isRailCollapsed && t("chatWelcome.newChat")}
+      </button>
+      {isMinimal ? minimalNavBody : classicNavBody}
+    </>
+  );
 
   // Mobile: fixed overlay drawer
   if (isMobile) {
     return (
       <div
-        className={styles.mobileDrawer}
+        className={cx(styles.mobileDrawer, styles.sidebarShell)}
         style={{
           position: "fixed",
           top: 0,
@@ -842,7 +867,7 @@ export default function Sidebar({
   return (
     <div className={styles.navRailHost}>
       <div
-        className={styles.navRail}
+        className={cx(styles.navRail, styles.sidebarShell)}
         style={{
           width: isRailCollapsed ? COLLAPSED_WIDTH : EXPANDED_WIDTH,
           // On macOS the collapsed rail is the traffic-light column.

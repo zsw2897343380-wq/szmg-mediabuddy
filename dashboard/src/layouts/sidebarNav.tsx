@@ -1,12 +1,11 @@
 import type { ReactNode } from "react";
 import {
   Monitor,
-  MessageSquareText,
+  Bot,
   Timer,
   SlidersHorizontal,
   Waypoints,
-  Link2,
-  Database,
+  BookOpen,
   Cpu,
   Users as UsersIcon,
   Activity,
@@ -14,7 +13,6 @@ import {
   Cloudy,
   Sparkles,
   Puzzle,
-  Package,
   HardDrive,
   GraduationCap,
   Shield,
@@ -23,8 +21,8 @@ import {
 import type { OctopUser } from "../api/modules/auth";
 import { navAllowed, userCan } from "../utils/permissions";
 
-export const EXPANDED_WIDTH = 220;
-export const COLLAPSED_WIDTH = 56;
+export const EXPANDED_WIDTH = 280;
+export const COLLAPSED_WIDTH = 48;
 
 const iconSize = 16;
 const iconStroke = 1.8;
@@ -123,11 +121,11 @@ export function navSectionLabel(
  * comes from {@link buildNavSections}.
  */
 export const SIDEBAR_GROUPED_NAV_KEYS = [
+  "token-usage",
   "personalization",
   "channels",
   "connectors",
   "skill-packages",
-  "knowledge-bases",
   "bridge",
   "workbench",
   "remote-desktop",
@@ -154,17 +152,29 @@ export function buildNavSections(
   const topItems: NavItem[] = [
     {
       key: "chat",
-      path: "/chat",
-      icon: <MessageSquareText size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.chat",
+      path: navAllowed(user, "experts") ? "/assistants" : "/chat",
+      icon: <Bot size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: navAllowed(user, "experts") ? "nav.assistant" : "nav.chat",
+      badge: "BETA",
     },
   ];
-  if (navAllowed(user, "experts")) {
+  const centerPath = navAllowed(user, "experts")
+    ? "/experts"
+    : userCan(user, "skills") ||
+      userCan(user, "skill_builtin") ||
+      userCan(user, "skill_market")
+    ? "/skills"
+    : navAllowed(user, "skill-packages")
+    ? "/skill-packages"
+    : navAllowed(user, "connectors")
+    ? "/connectors"
+    : null;
+  if (centerPath) {
     topItems.push({
       key: "experts",
-      path: "/experts",
+      path: centerPath,
       icon: <GraduationCap size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.experts",
+      labelKey: "capabilityCenter.title",
     });
   }
   if (navAllowed(user, "tasks")) {
@@ -175,12 +185,12 @@ export function buildNavSections(
       labelKey: "nav.tasks",
     });
   }
-  if (navAllowed(user, "token-usage")) {
+  if (navAllowed(user, "knowledge-bases")) {
     topItems.push({
-      key: "token-usage",
-      path: "/token-usage",
-      icon: <Activity size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.tokenUsage",
+      key: "knowledge-bases",
+      path: "/knowledge-bases",
+      icon: <BookOpen size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "nav.knowledgeBases",
     });
   }
   const sections: NavSection[] = [{ items: topItems }];
@@ -202,28 +212,12 @@ export function buildNavSections(
       labelKey: "nav.channels",
     });
   }
-  if (navAllowed(user, "connectors")) {
+  if (navAllowed(user, "token-usage")) {
     settingsItems.push({
-      key: "connectors",
-      path: "/connectors",
-      icon: <Link2 size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.connectors",
-    });
-  }
-  if (navAllowed(user, "skill-packages")) {
-    settingsItems.push({
-      key: "skill-packages",
-      path: "/skill-packages",
-      icon: <Package size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.skillPackages",
-    });
-  }
-  if (navAllowed(user, "knowledge-bases")) {
-    settingsItems.push({
-      key: "knowledge-bases",
-      path: "/knowledge-bases",
-      icon: <Database size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "nav.knowledgeBases",
+      key: "token-usage",
+      path: "/token-usage",
+      icon: <Activity size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "nav.tokenUsage",
     });
   }
   if (navAllowed(user, "bridge")) {

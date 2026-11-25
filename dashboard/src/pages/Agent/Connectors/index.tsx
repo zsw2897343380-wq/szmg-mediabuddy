@@ -91,6 +91,8 @@ import {
   type ResourceAudience,
 } from "../../../utils/resourceAudience";
 import styles from "./index.module.less";
+import ConnectorDiscovery from "./ConnectorDiscovery";
+import { CapabilityHeaderActions } from "../../CapabilityCenter/HeaderActions";
 
 function buildCredentials(
   entry: ConnectorCatalogEntry,
@@ -1580,7 +1582,7 @@ function ConnectorConfigDrawer({
                 {cliInfo.error ??
                   t(
                     "connectors.cliMissingHint",
-                    "主机尚未安装 CLI。可点击「安装 CLI」，或在 Octop 主机终端手动执行下方命令。",
+                    "主机尚未安装 CLI。可点击「安装 CLI」，或在 MediaBuddy 主机终端手动执行下方命令。",
                   )}
               </div>
             )}
@@ -2362,10 +2364,16 @@ const CONNECTOR_TABS: TabBarItem<ConnectorTab>[] = [
   { key: "custom", labelKey: "connectors.tabCustom", icon: Wrench },
 ];
 
-export default function ConnectorsPage() {
+export default function ConnectorsPage({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<ConnectorTab>("enabled");
+  const [activeTab, setActiveTab] = useState<ConnectorTab>(
+    embedded ? "builtin" : "enabled",
+  );
   const [activeCategory, setActiveCategory] = useState(CONNECTOR_CATEGORY_ALL);
   const [drawerEntry, setDrawerEntry] = useState<ConnectorCatalogEntry | null>(
     null,
@@ -2530,21 +2538,58 @@ export default function ConnectorsPage() {
 
   return (
     <PageShell.Tabbed
+      embedded={embedded}
       title={t("pageShell.connectors.title")}
       subtitle={t("pageShell.connectors.subtitle")}
       tabBar={
-        <TabBar
-          tabs={visibleConnectorTabs}
-          activeKey={resolvedConnectorTab}
-          onChange={(key) => {
-            if (key === "custom") setCustomFocusServerName(null);
-            setActiveTab(key);
-          }}
-        />
+        embedded ? null : (
+          <TabBar
+            tabs={visibleConnectorTabs}
+            activeKey={resolvedConnectorTab}
+            onChange={(key) => {
+              if (key === "custom") setCustomFocusServerName(null);
+              setActiveTab(key);
+            }}
+          />
+        )
       }
     >
-      {resolvedConnectorTab === "custom" ? (
-        <CustomMcpTab focusServerName={customFocusServerName} />
+      {embedded && resolvedConnectorTab !== "custom" ? (
+        <ConnectorDiscovery
+          userId={user?.id}
+          catalog={catalog}
+          showCatalog={visibleConnectorTabs.some(
+            (tab) => tab.key === "builtin",
+          )}
+          instances={
+            visibleConnectorTabs.some((tab) => tab.key === "enabled")
+              ? instances
+              : []
+          }
+          loading={loading}
+          canCustom={visibleConnectorTabs.some((tab) => tab.key === "custom")}
+          onCustom={() => {
+            setCustomFocusServerName(null);
+            setActiveTab("custom");
+          }}
+          onRefresh={() => void refresh()}
+          onConfigure={handleConfigure}
+          onEditCustom={(instance) => {
+            setCustomFocusServerName(instance.mcp_server_name);
+            setActiveTab("custom");
+          }}
+        />
+      ) : resolvedConnectorTab === "custom" ? (
+        <>
+          {embedded && (
+            <CapabilityHeaderActions resource="connectors">
+              <Button onClick={() => setActiveTab("builtin")}>
+                {t("capabilityCenter.allConnectors")}
+              </Button>
+            </CapabilityHeaderActions>
+          )}
+          <CustomMcpTab focusServerName={customFocusServerName} />
+        </>
       ) : resolvedConnectorTab === "enabled" ? (
         loading ? (
           <div className={styles.loadingState}>

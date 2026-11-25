@@ -10,7 +10,7 @@
  */
 
 import { useMemo, useState } from "react";
-import { Empty } from "antd";
+import { Button, Empty } from "antd";
 import { Blocks, Package, Sparkles, Store } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import TabBar, {
@@ -23,6 +23,7 @@ import { useSkills } from "../useSkills";
 import styles from "../index.module.less";
 import { useCurrentUser } from "../../../../hooks/useCurrentUser";
 import { userCan, userCanAny, PERM } from "../../../../utils/permissions";
+import { CapabilityHeaderActions } from "../../../CapabilityCenter/HeaderActions";
 
 type SkillsTab = "custom" | "builtin" | "skillhub" | "packages";
 
@@ -36,9 +37,13 @@ const SKILL_TABS: TabBarItem<SkillsTab>[] = [
 interface SkillsTabsProps {
   /** Agent whose skills are shown. */
   agentId: string | null;
+  discovery?: boolean;
 }
 
-export default function SkillsTabs({ agentId }: SkillsTabsProps) {
+export default function SkillsTabs({
+  agentId,
+  discovery = false,
+}: SkillsTabsProps) {
   const { t } = useTranslation();
   const currentUser = useCurrentUser();
   // Hide the skill-packages tab for users without the `skill_packages` permission.
@@ -47,7 +52,9 @@ export default function SkillsTabs({ agentId }: SkillsTabsProps) {
   const canBuiltin = userCan(currentUser, "skill_builtin");
   const canMarket = userCan(currentUser, "skill_market");
   const remoteAgent = Boolean(agentId?.startsWith("bridge:"));
-  const [activeTab, setActiveTab] = useState<SkillsTab>("custom");
+  const [activeTab, setActiveTab] = useState<SkillsTab>(
+    discovery && canMarket ? "skillhub" : "custom",
+  );
   const tabs = useMemo(
     () =>
       SKILL_TABS.filter((tab) => {
@@ -75,8 +82,39 @@ export default function SkillsTabs({ agentId }: SkillsTabsProps) {
   );
 
   return (
-    <div className={styles.skillsTabs}>
-      <TabBar tabs={tabs} activeKey={resolvedTab} onChange={setActiveTab} />
+    <div
+      className={`${styles.skillsTabs} ${
+        discovery ? styles.discoverySkills : ""
+      }`}
+    >
+      {discovery && (
+        <CapabilityHeaderActions resource="skills">
+          <Button
+            onClick={() =>
+              setActiveTab(
+                resolvedTab === "skillhub"
+                  ? tabs.find((tab) => tab.key !== "skillhub")?.key ??
+                      "skillhub"
+                  : "skillhub",
+              )
+            }
+            disabled={
+              resolvedTab === "skillhub"
+                ? !tabs.some((tab) => tab.key !== "skillhub")
+                : !canMarket
+            }
+          >
+            {t(
+              resolvedTab === "skillhub"
+                ? "capabilityCenter.mySkills"
+                : "skills.tencentSkillHub",
+            )}
+          </Button>
+        </CapabilityHeaderActions>
+      )}
+      {(!discovery || resolvedTab !== "skillhub") && (
+        <TabBar tabs={tabs} activeKey={resolvedTab} onChange={setActiveTab} />
+      )}
 
       <div className={styles.skillsTabsContent}>
         {resolvedTab === "custom" || resolvedTab === "builtin" ? (
@@ -90,8 +128,12 @@ export default function SkillsTabs({ agentId }: SkillsTabsProps) {
           ) : (
             noAgent
           )
-        ) : resolvedTab === "skillhub" && agentId ? (
-          <SkillHubTab key={agentId} target={{ type: "agent", agentId }} />
+        ) : resolvedTab === "skillhub" && (agentId || discovery) ? (
+          <SkillHubTab
+            key={agentId}
+            target={agentId ? { type: "agent", agentId } : { type: "browse" }}
+            discovery={discovery}
+          />
         ) : resolvedTab === "packages" && agentId && canSkillPackages ? (
           <SkillPackagesTab
             key={agentId}

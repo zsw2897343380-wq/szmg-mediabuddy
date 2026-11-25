@@ -1,4 +1,4 @@
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, LayoutGrid } from "lucide-react";
 import { Tooltip } from "antd";
 import { useTranslation } from "react-i18next";
 import type { MinimalNavPane } from "./layoutModeStorage";
@@ -9,6 +9,7 @@ export default function SidebarMinimalPaneToggle({
   minimalPane,
   collapsed,
   onSelect,
+  recordsAllowed = true,
 }: {
   /** Name of the first navigation group. */
   settingsLabel: string;
@@ -16,8 +17,10 @@ export default function SidebarMinimalPaneToggle({
   /** Icon-only control when the rail is collapsed (desktop). */
   collapsed: boolean;
   onSelect: (pane: MinimalNavPane, opts?: { expand?: boolean }) => void;
+  recordsAllowed?: boolean;
 }) {
   const { t } = useTranslation();
+  if (!recordsAllowed) return null;
   const nextPane: MinimalNavPane =
     minimalPane === "records" ? "settings" : "records";
   const nextLabel =
@@ -41,20 +44,22 @@ export default function SidebarMinimalPaneToggle({
   }
 
   return (
-    <div className={styles.minimalPaneHeader}>
-      <span className={styles.navGroupLabel}>
-        {minimalPane === "records" ? t("nav.paneRecords") : settingsLabel}
-      </span>
-      <Tooltip title={nextLabel} placement="top">
-        <button
-          type="button"
-          className={styles.minimalPaneSwitchBtn}
-          onClick={() => onSelect(nextPane)}
-          aria-label={nextLabel}
-        >
-          <ArrowLeftRight size={14} strokeWidth={1.8} aria-hidden />
-        </button>
-      </Tooltip>
+    <div>
+      <button
+        type="button"
+        className={styles.moreNavButton}
+        onClick={() => onSelect(nextPane)}
+        aria-label={nextLabel}
+        aria-expanded={minimalPane === "settings"}
+      >
+        <LayoutGrid size={16} strokeWidth={1.8} />
+        {minimalPane === "records" ? t("nav.more") : t("nav.paneRecords")}
+      </button>
+      {minimalPane === "settings" && (
+        <div className={styles.minimalPaneHeader}>
+          <span className={styles.navGroupLabel}>{settingsLabel}</span>
+        </div>
+      )}
     </div>
   );
 }

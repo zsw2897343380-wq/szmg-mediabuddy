@@ -1,6 +1,6 @@
 // dashboard/src/pages/Agent/Skills/components/SkillHubTab.tsx
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { Button, Input, Spin, Tag, Segmented } from "antd";
+import { Button, Checkbox, Input, Spin, Tag, Segmented } from "antd";
 import { message } from "@/utils/antdMessage";
 
 import { CircleCheck, Download, Link, RefreshCw, Zap } from "lucide-react";
@@ -18,6 +18,7 @@ import {
   type SkillInstallTarget,
 } from "./skillInstallTarget";
 import styles from "../index.module.less";
+import { CapabilityHeaderActions } from "../../../CapabilityCenter/HeaderActions";
 
 interface SkillHubTabProps {
   /** Install destination: agent workspace or global skill package. */
@@ -27,6 +28,7 @@ interface SkillHubTabProps {
   /** When set, cards pick a skill instead of installing it. */
   onPick?: (skill: SkillHubSkill) => void;
   pickedSlugs?: ReadonlySet<string>;
+  discovery?: boolean;
 }
 
 type RankingType = "recommended" | "trending" | "hot" | "newest";
@@ -105,6 +107,7 @@ export default function SkillHubTab({
   onInstalled,
   onPick,
   pickedSlugs,
+  discovery = false,
 }: SkillHubTabProps) {
   const { t } = useTranslation();
   const [hubSkills, setHubSkills] = useState<SkillHubSkill[]>([]);
@@ -119,6 +122,7 @@ export default function SkillHubTab({
   const [searching, setSearching] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchKeyword, setSearchKeyword] = useState("");
+  const [hideInstalled, setHideInstalled] = useState(false);
   const [selectedSkill, setSelectedSkill] = useState<SkillHubSkill | null>(
     null,
   );
@@ -313,19 +317,28 @@ export default function SkillHubTab({
 
   const displaySkills = useMemo(() => {
     const base = searchKeyword ? hubSkills : rankings[activeRanking] ?? [];
-    return base.slice().sort((a, b) => {
-      const ai = isInstalled(a.slug) ? 0 : 1;
-      const bi = isInstalled(b.slug) ? 0 : 1;
-      return ai - bi;
-    });
-  }, [searchKeyword, hubSkills, rankings, activeRanking, isInstalled]);
+    return base
+      .filter((skill) => !hideInstalled || !isInstalled(skill.slug))
+      .sort((a, b) => {
+        const ai = isInstalled(a.slug) ? 0 : 1;
+        const bi = isInstalled(b.slug) ? 0 : 1;
+        return ai - bi;
+      });
+  }, [
+    searchKeyword,
+    hubSkills,
+    rankings,
+    activeRanking,
+    isInstalled,
+    hideInstalled,
+  ]);
 
   const handleCardClick = (skill: SkillHubSkill) => {
     setSelectedSkill(skill);
     setDrawerOpen(true);
   };
 
-  if (loading && !searchKeyword) {
+  if (loading && !searchKeyword && !discovery) {
     return (
       <div
         style={{
@@ -340,7 +353,7 @@ export default function SkillHubTab({
     );
   }
 
-  if (loadError) {
+  if (loadError && !discovery) {
     return (
       <div
         style={{
@@ -365,17 +378,22 @@ export default function SkillHubTab({
     );
   }
 
-  return (
-    <div className={styles.skillHubContainer}>
-      <div className={styles.skillHubToolbar}>
-        <Input
-          className={styles.skillHubSearch}
-          placeholder={t("skills.searchSkillHub")}
-          value={searchKeyword}
-          onChange={(e) => setSearchKeyword(e.target.value)}
-          allowClear
-          suffix={searching ? <Spin size="small" /> : undefined}
-        />
+  const toolbar = (
+    <div
+      className={`${styles.skillHubToolbar} ${
+        discovery ? styles.discoveryToolbar : ""
+      }`}
+    >
+      <Input
+        className={styles.skillHubSearch}
+        placeholder={t("skills.searchSkillHub")}
+        aria-label={t("skills.searchSkillHub")}
+        value={searchKeyword}
+        onChange={(e) => setSearchKeyword(e.target.value)}
+        allowClear
+        suffix={searching ? <Spin size="small" /> : undefined}
+      />
+      {!discovery && (
         <Button
           icon={<Link size={14} />}
           href="https://skillhub.tencent.com/"
@@ -386,32 +404,56 @@ export default function SkillHubTab({
         >
           {t("skills.skillHub")}
         </Button>
-        <Button
-          icon={<RefreshCw size={14} />}
-          type="text"
-          size="small"
-          style={{ color: "var(--fn-text-tertiary)" }}
-          onClick={() => void fetchRankings(true)}
-        >
-          {t("common.refresh")}
-        </Button>
-      </div>
-
-      {!searchKeyword && (
-        <Segmented
-          block
-          size="large"
-          value={activeRanking}
-          onChange={(v) => setActiveRanking(v as RankingType)}
-          options={RANKING_TABS.map(({ key, labelKey }) => ({
-            value: key,
-            label: t(labelKey),
-          }))}
-          className={styles.rankingTabs}
-        />
       )}
+      <Button
+        icon={<RefreshCw size={14} />}
+        type="text"
+        size="small"
+        style={{ color: "var(--fn-text-tertiary)" }}
+        onClick={() => void fetchRankings(true)}
+      >
+        {t("common.refresh")}
+      </Button>
+    </div>
+  );
+  return (
+    <div className={styles.skillHubContainer}>
+      {discovery ? (
+        <CapabilityHeaderActions resource="skills">
+          {toolbar}
+        </CapabilityHeaderActions>
+      ) : (
+        toolbar
+      )}
+      <div className={discovery ? styles.discoveryFilters : undefined}>
+        {!searchKeyword && (
+          <Segmented
+            block
+            size="large"
+            value={activeRanking}
+            onChange={(v) => setActiveRanking(v as RankingType)}
+            options={RANKING_TABS.map(({ key, labelKey }) => ({
+              value: key,
+              label: t(labelKey),
+            }))}
+            className={styles.rankingTabs}
+          />
+        )}
 
-      {displaySkills.length === 0 ? (
+        {discovery && (
+          <Checkbox
+            checked={hideInstalled}
+            onChange={(event) => setHideInstalled(event.target.checked)}
+          >
+            {t("capabilityCenter.hideInstalled")}
+          </Checkbox>
+        )}
+      </div>
+      {loadError ? (
+        <div role="alert">{loadError}</div>
+      ) : loading && !searchKeyword ? (
+        <Spin />
+      ) : displaySkills.length === 0 ? (
         <div
           style={{
             color: "var(--fn-text-tertiary)",
@@ -424,11 +466,7 @@ export default function SkillHubTab({
       ) : (
         <div className={styles.hubGrid}>
           {displaySkills.map((skill) => (
-            <div
-              key={skill.slug}
-              className={styles.hubCard}
-              onClick={() => handleCardClick(skill)}
-            >
+            <article key={skill.slug} className={styles.hubCard}>
               <div className={styles.hubCardHeader}>
                 {skill.iconUrl ? (
                   <img
@@ -441,7 +479,20 @@ export default function SkillHubTab({
                     <Zap size={16} fill="currentColor" />
                   </span>
                 )}
-                <span className={styles.hubCardName}>{skill.name}</span>
+                <button
+                  type="button"
+                  className={styles.hubCardName}
+                  onClick={() => handleCardClick(skill)}
+                >
+                  {skill.name}
+                </button>
+                {discovery && isInstalled(skill.slug) && (
+                  <CircleCheck
+                    size={14}
+                    className={styles.discoveryInstalled}
+                    aria-label={t("skills.installed")}
+                  />
+                )}
                 {skill.verified && (
                   <CircleCheck
                     size={14}
@@ -497,7 +548,7 @@ export default function SkillHubTab({
                     : t("skills.install")}
                 </Button>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}

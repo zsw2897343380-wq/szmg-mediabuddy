@@ -90,6 +90,11 @@ const publishedPath = (expertId: string) =>
 export const publishedExpertsApi = {
   list: () => request<PublishedExpert[]>("/experts/published"),
 
+  get: (expertId: string) =>
+    request<
+      PublishedExpert & { file_contents?: { name: string; content: string }[] }
+    >(publishedPath(expertId)),
+
   publish: (agentId: string, body: PublishExpertBody) =>
     request<PublishedExpert>(
       `/agents/${encodeURIComponent(agentId)}/publish-expert`,

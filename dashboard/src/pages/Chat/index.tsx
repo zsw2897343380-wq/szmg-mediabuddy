@@ -62,7 +62,12 @@ import type { TokenUsage } from "../../api/types";
 import type { ChatAttachment } from "./hooks/useChat";
 import MessageList from "./components/MessageList";
 import ChatInput, { type ChatInputHandle } from "./components/ChatInput";
-import WelcomeScreen from "./components/WelcomeScreen";
+import WelcomeScreen, {
+  WelcomeComposerHeader,
+  WelcomeSuggestions,
+  type WelcomeScene,
+  type WelcomeCategory,
+} from "./components/WelcomeScreen";
 import AgentNotReadyScreen from "./components/AgentNotReadyScreen";
 import ModelConfigEmpty from "./components/ModelConfigEmpty";
 import AgentProfileDrawer from "../../components/AgentProfileDrawer";
@@ -169,6 +174,9 @@ function ChatPageInner() {
   );
   // Imperative handle to push a new prefill into the already-mounted ChatInput.
   const chatInputRef = useRef<ChatInputHandle | null>(null);
+  const [welcomeScene, setWelcomeScene] = useState<WelcomeScene>("office");
+  const [welcomeCategory, setWelcomeCategory] =
+    useState<WelcomeCategory | null>(null);
 
   // Clear the router state after consuming prefillInput so it doesn't persist
   // on subsequent visits or page refreshes.
@@ -1473,6 +1481,9 @@ function ChatPageInner() {
           <div
             className={cx(
               styles.chatMain,
+              showWelcome && agentChatReady && !noAgents
+                ? styles.chatMainWelcome
+                : "",
               turnRailVisible && styles.chatMainWithTurnRail,
             )}
           >
@@ -1632,9 +1643,11 @@ function ChatPageInner() {
                 <WelcomeScreen
                   agentName={activeAgent?.name ?? null}
                   welcomeSuffix={welcomeSuffix}
-                  quickCards={expertQuickCards}
-                  onPromptClick={handlePromptClick}
-                  hideMascot={isStreaming || liveSpeakers.length > 0}
+                  scene={welcomeScene}
+                  onSceneChange={(scene) => {
+                    setWelcomeScene(scene);
+                    setWelcomeCategory(null);
+                  }}
                   isTeam={isTeamChat}
                 />
               ) : (
@@ -1943,6 +1956,14 @@ function ChatPageInner() {
                 </div>
               </div>
             ) : null}
+            {showWelcome && agentChatReady && !noAgents && (
+              <WelcomeComposerHeader
+                scene={welcomeScene}
+                selectedCategory={welcomeCategory}
+                onCategoryChange={setWelcomeCategory}
+                onPromptClick={handlePromptClick}
+              />
+            )}
             <ChatInput
               ref={chatInputRef}
               onSend={wrappedHandleSend}
@@ -2013,6 +2034,20 @@ function ChatPageInner() {
               contextMaxTokens={contextMaxTokens}
               decisionSaved={decisionSaved}
             />
+            {showWelcome && agentChatReady && !noAgents && (
+              <>
+                <WelcomeSuggestions
+                  quickCards={expertQuickCards}
+                  onPromptClick={handlePromptClick}
+                  scene={welcomeScene}
+                  selectedCategory={welcomeCategory}
+                  generalChat={expertQuickCards.length === 0}
+                />
+                <p className={styles.welcomeDisclaimer}>
+                  {t("chatWelcome.aiDisclaimer")}
+                </p>
+              </>
+            )}
           </div>
 
           <ChatDockPanels

@@ -15,6 +15,22 @@ const adminUser = {
 } as OctopUser;
 
 describe("sidebarNav", () => {
+  it("uses main module permissions for the capability entry", () => {
+    const limited = {
+      ...adminUser,
+      role: "user",
+      permissions: ["connector_builtin"],
+    } as OctopUser;
+    const items = buildNavSections(limited).flatMap((section) => section.items);
+    expect(items.find((item) => item.key === "experts")?.path).toBe(
+      "/connectors",
+    );
+    expect(items.find((item) => item.key === "chat")?.path).toBe("/chat");
+    expect(
+      buildNavSections(adminUser)[0].items.find((item) => item.key === "chat")
+        ?.path,
+    ).toBe("/assistants");
+  });
   it("marks catalog keys as grouped", () => {
     for (const key of SIDEBAR_GROUPED_NAV_KEYS) {
       expect(isGroupedNavKey(key)).toBe(true);
@@ -44,11 +60,17 @@ describe("sidebarNav", () => {
     }
   });
 
-  it("covers every catalog key from the admin nav", () => {
+  it("groups skills and connectors under the capability center", () => {
     const keys = buildNavSections(adminUser, { mobileEnabled: true }).flatMap(
       (section) => section.items.map((item) => item.key),
     );
-    expect(new Set(keys)).toEqual(new Set(SIDEBAR_NAV_KEYS));
+    expect(new Set(keys)).toEqual(
+      new Set(
+        SIDEBAR_NAV_KEYS.filter(
+          (key) => key !== "connectors" && key !== "skill-packages",
+        ),
+      ),
+    );
     const grouped = buildNavSections(adminUser, { mobileEnabled: true }).filter(
       (section) => section.id,
     );

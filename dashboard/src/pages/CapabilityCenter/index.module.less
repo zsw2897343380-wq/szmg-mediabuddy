@@ -1,0 +1,133 @@
+.center {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background: var(--fn-bg-primary);
+
+  :global(:is(.ant-btn-primary, .octop-btn-primary):not(:disabled)) {
+    background: var(--fn-text-primary);
+    border-color: var(--fn-text-primary);
+    color: var(--fn-bg-primary);
+  }
+  :global(:is(.ant-switch-checked, .octop-switch-checked)) {
+    background: var(--fn-text-primary);
+  }
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 16px;
+  min-height: 64px;
+  padding: 0 24px;
+  padding-inline-end: max(24px, var(--window-controls-inset-end, 0px));
+}
+
+.headerPortal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+  min-width: 0;
+  &:empty {
+    display: none;
+  }
+  > :global(:is(.ant-input-affix-wrapper, .octop-input-affix-wrapper)) {
+    width: 220px;
+    flex: 0 1 220px;
+  }
+  :global(.ant-input-affix-wrapper),
+  :global(.octop-input-affix-wrapper) {
+    max-width: 260px;
+  }
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  flex-shrink: 0;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 0;
+    color: var(--fn-text-tertiary);
+    font-size: 20px;
+    font-weight: 500;
+    text-decoration: none;
+
+    &[aria-current="page"] {
+      color: var(--fn-text-primary);
+      font-weight: 600;
+    }
+
+    &:hover {
+      color: var(--fn-text-primary);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--fn-color-brand);
+      outline-offset: 4px;
+      border-radius: 4px;
+    }
+  }
+}
+
+.headerActions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  min-width: 0;
+  gap: 12px;
+}
+
+.content {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px;
+  }
+  .tabs {
+    gap: 20px;
+  }
+  .tabs a {
+    font-size: 16px;
+    gap: 6px;
+    padding: 4px 0;
+  }
+  .headerActions {
+    flex-basis: 100%;
+  }
+  .headerPortal {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+}
