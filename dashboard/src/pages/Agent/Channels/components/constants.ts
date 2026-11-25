@@ -6,7 +6,7 @@ import dashboardIcon from "../../../../assets/channels/dashboard.svg";
 import yuanbaoIcon from "../../../../assets/channels/yuanbao.svg";
 import wecomIcon from "../../../../assets/channels/wecom.svg";
 import weixinIcon from "../../../../assets/channels/weixin.svg";
-import octopIcon from "../../../../assets/channels/octop.svg";
+import { publicUrl } from "../../../../utils/publicUrl";
 import consoleIcon from "../../../../assets/channels/console.svg";
 import telegramIcon from "../../../../assets/channels/telegram.svg";
 import mqttIcon from "../../../../assets/channels/mqtt.png";
@@ -106,7 +106,7 @@ export const CHANNEL_LABELS: Record<ChannelKey, string> = {
   telegram: "Telegram",
   dashboard: "控制台",
   agentchat: "AgentChat",
-  octopbot: "OctopBot",
+  octopbot: "托管机器人",
 };
 
 export const CHANNEL_ICONS: Record<ChannelKey, string> = {
@@ -122,7 +122,7 @@ export const CHANNEL_ICONS: Record<ChannelKey, string> = {
   telegram: telegramIcon,
   dashboard: dashboardIcon,
   agentchat: consoleIcon,
-  octopbot: octopIcon,
+  octopbot: publicUrl("mediabuddy-brand.png"),
 };
 
 /** Brand accent per channel — used for cron task card stripes, badges, etc. */
