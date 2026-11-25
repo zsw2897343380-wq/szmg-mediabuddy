@@ -95,6 +95,24 @@ beforeEach(() => {
 });
 
 describe("WorkBuddy expert center on main", () => {
+  it("shows newly published experts without requiring a legacy slug", () => {
+    render(
+      <Center
+        publishedExperts={[
+          {
+            ...expert,
+            id: "new",
+            slug: "new-expert",
+            name: "New database expert",
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByRole("button", { name: /New database expert/ }),
+    ).toBeInTheDocument();
+    expect(mocks.list).not.toHaveBeenCalled();
+  });
   it("shows nine scene cards and real media publications by default without fetching market", () => {
     render(<Center />);
     expect(

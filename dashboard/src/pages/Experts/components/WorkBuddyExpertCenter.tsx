@@ -101,7 +101,7 @@ export default function WorkBuddyExpertCenter({
     [],
   );
 
-  // The restored WorkBuddy collection keeps its original publication slugs.
+  // Instance publications (including newly created ones) are the media catalog.
   const entries = useMemo(() => {
     const items = [
       ...(section === "expert"
@@ -111,15 +111,9 @@ export default function WorkBuddyExpertCenter({
             ),
           ]
         : []),
-      ...publishedExperts
-        .filter((expert) =>
-          section === "expert"
-            ? !expert.slug?.startsWith("workbuddy-")
-            : expert.slug?.startsWith("workbuddy-"),
-        )
-        .map((expert) =>
-          discoveryExpert({ kind: "published", expert }, agents, lang),
-        ),
+      ...(section === "media" ? publishedExperts : []).map((expert) =>
+        discoveryExpert({ kind: "published", expert }, agents, lang),
+      ),
     ];
     return section === "expert" ? items : orderMediaExperts(items);
   }, [publishedExperts, market, agents, lang, section]);
