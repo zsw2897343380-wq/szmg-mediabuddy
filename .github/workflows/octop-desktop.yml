@@ -334,7 +334,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: startsWith(matrix.plat, 'darwin-')
         with:
-          path: desktop/src/release/Octop-desktop-${{ matrix.plat }}-${{ env.OCTOP_VERSION }}.dmg
+          path: desktop/src/release/MediaBuddy-desktop-${{ matrix.plat }}-${{ env.OCTOP_VERSION }}.dmg
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -342,7 +342,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: startsWith(matrix.plat, 'darwin-')
         with:
-          path: desktop/src/release/Octop-desktop-${{ matrix.plat }}-${{ env.OCTOP_VERSION }}.zip
+          path: desktop/src/release/MediaBuddy-desktop-${{ matrix.plat }}-${{ env.OCTOP_VERSION }}.zip
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -350,7 +350,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: startsWith(matrix.plat, 'windows-')
         with:
-          path: desktop/src/release/Octop-desktop-${{ matrix.plat }}-${{ env.OCTOP_VERSION }}.exe
+          path: desktop/src/release/MediaBuddy-desktop-${{ matrix.plat }}-${{ env.OCTOP_VERSION }}.exe
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -358,7 +358,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: startsWith(matrix.plat, 'linux-')
         with:
-          path: desktop/src/release/Octop-desktop-${{ matrix.plat }}-${{ env.OCTOP_VERSION }}.deb
+          path: desktop/src/release/MediaBuddy-desktop-${{ matrix.plat }}-${{ env.OCTOP_VERSION }}.deb
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -366,7 +366,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: startsWith(matrix.plat, 'linux-')
         with:
-          path: desktop/src/release/Octop-desktop-${{ matrix.plat }}-${{ env.OCTOP_VERSION }}.rpm
+          path: desktop/src/release/MediaBuddy-desktop-${{ matrix.plat }}-${{ env.OCTOP_VERSION }}.rpm
           archive: false
           if-no-files-found: error
           retention-days: 14
@@ -452,7 +452,7 @@ jobs:
     uses: ./.github/workflows/upload-release-cos.yml
     with:
       tag: ${{ needs.release.outputs.tag }}
-      patterns: "Octop-portable-*,Octop-desktop-*"
+      patterns: "Octop-portable-*,MediaBuddy-desktop-*"
     secrets:
       RELEASE_COS_SECRET_ID: ${{ secrets.RELEASE_COS_SECRET_ID }}
       RELEASE_COS_SECRET_KEY: ${{ secrets.RELEASE_COS_SECRET_KEY }}

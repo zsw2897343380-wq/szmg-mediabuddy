@@ -19,9 +19,9 @@ if (!/^\d+\.\d+\.\d+(?:-(?:alpha|beta|rc)\.\d+)?$/.test(electronVersion)) {
   throw new Error(`Unsupported Octop release version: ${productVersion}`);
 }
 const artifactName = process.env.OCTOP_PLATFORM
-  ? `Octop-desktop-${process.env.OCTOP_PLATFORM}-${productVersion}.\${ext}`
-  : `Octop-desktop-\${os}-\${arch}-\${version}.\${ext}`;
-const productName = "Octop";
+  ? `MediaBuddy-desktop-${process.env.OCTOP_PLATFORM}-${productVersion}.\${ext}`
+  : `MediaBuddy-desktop-\${os}-\${arch}-\${version}.\${ext}`;
+const productName = "MediaBuddy";
 
 export default {
   extraMetadata: { version: electronVersion },
@@ -98,7 +98,7 @@ export default {
     executableName: "octop",
     icon: "resources/icon.png",
     category: "Utility",
-    maintainer: "Octop",
+    maintainer: "MediaBuddy",
   },
   deb: {
     // package.json name is octop-desktop. fpm package names live on the target,

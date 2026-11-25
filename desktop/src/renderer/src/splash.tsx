@@ -1,5 +1,4 @@
-import logoDarkUrl from "./assets/logo_horizontal_dark.png";
-import logoWhiteUrl from "./assets/logo_horizontal_white.png";
+import brandUrl from "./assets/mediabuddy-brand.png";
 import { LinuxWindowControls } from "./linux-window-controls";
 import { mount } from "./mount";
 import "./base.less";
@@ -25,17 +24,13 @@ function Splash() {
       <LinuxWindowControls />
       <div className={styles.stack}>
         <img
-          className={`${styles.logo} ${styles.logoLight}`}
-          src={logoDarkUrl}
-          alt="Octop"
+          className={styles.brandIcon}
+          src={brandUrl}
+          alt="MediaBuddy"
           height={72}
         />
-        <img
-          className={`${styles.logo} ${styles.logoDark}`}
-          src={logoWhiteUrl}
-          alt="Octop"
-          height={72}
-        />
+        <h1 className={styles.brandTitle}>MediaBuddy</h1>
+        <p className={styles.tagline}>媒体人的 AI 工作台</p>
         <p className={styles.status}>
           <span className={styles.spinner} aria-hidden="true">
             <span className={styles.track} />

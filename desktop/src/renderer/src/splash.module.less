@@ -45,27 +45,9 @@
   animation: splash-in 420ms ease-out both;
 }
 
-.logo {
-  display: block;
-  height: 72px;
-  width: auto;
-  max-width: min(260px, 75vw);
-  object-fit: contain;
-}
-
-.logoDark {
-  display: none;
-}
-
-:global(html[data-theme="dark"]) {
-  .logoLight {
-    display: none;
-  }
-
-  .logoDark {
-    display: block;
-  }
-}
+.brandIcon { display: block; inline-size: 96px; block-size: 96px; object-fit: contain; }
+.brandTitle { margin: 16px 0 0; font-size: 30px; font-weight: 650; color: var(--text); }
+.tagline { margin: 8px 0 0; font-size: 14px; color: var(--text-secondary); }
 
 .status {
   display: flex;
