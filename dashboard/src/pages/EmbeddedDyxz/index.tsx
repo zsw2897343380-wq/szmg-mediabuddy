@@ -76,6 +76,7 @@ export default function EmbeddedDyxz() {
   const diagnosticStart = useRef(Date.now());
   const mfaResolve = useRef<((result: LoginResponse) => void) | null>(null);
   const operation = useRef<AbortController | null>(null);
+  const silentOperation = useRef<AbortController | null>(null);
   const identity = useRef<Identity | null>(null);
   const ownedSessions = useRef(new Set<string>());
   const fileInput = useRef<HTMLInputElement>(null);
@@ -162,8 +163,12 @@ export default function EmbeddedDyxz() {
     if (signal.aborted) throw new NativeLoginError("cancelled");
   }
 
-  async function authenticate(signal: AbortSignal): Promise<boolean> {
+  async function authenticate(
+    signal: AbortSignal,
+    silent = false,
+  ): Promise<boolean> {
     let credential = await nativeCredential(signal, {
+      silent,
       onDiagnostic: logLoginDiagnostic,
     });
     assertActive(signal);
@@ -220,6 +225,7 @@ export default function EmbeddedDyxz() {
       logLoginDiagnostic("exchange.refresh_once");
       credential = await nativeCredential(signal, {
         refresh: true,
+        silent,
         onDiagnostic: logLoginDiagnostic,
       });
       assertActive(signal);
@@ -230,6 +236,7 @@ export default function EmbeddedDyxz() {
     }
     assertActive(signal);
     if (isMfaChallenge(result)) {
+      if (silent) return false;
       logLoginDiagnostic("identity.mfa_required");
       const pending = result;
       result = await new Promise<LoginResponse>((resolve, reject) => {
@@ -264,14 +271,23 @@ export default function EmbeddedDyxz() {
 
   async function withIdentity(
     action: (signal: AbortSignal, changed: boolean) => Promise<void>,
+    options: { silent?: boolean; allowStreaming?: boolean } = {},
   ) {
-    if (operation.current || chat.isStreaming) return;
+    if (!options.silent && operation.current === silentOperation.current) {
+      operation.current?.abort();
+      operation.current = null;
+    }
+    if (operation.current || (chat.isStreaming && !options.allowStreaming))
+      return;
     const controller = new AbortController();
     operation.current = controller;
-    setBusy(true);
-    setNotice("");
+    if (options.silent) silentOperation.current = controller;
+    else {
+      setBusy(true);
+      setNotice("");
+    }
     try {
-      const changed = await authenticate(controller.signal);
+      const changed = await authenticate(controller.signal, options.silent);
       assertActive(controller.signal);
       await action(controller.signal, changed);
     } catch (error) {
@@ -279,6 +295,7 @@ export default function EmbeddedDyxz() {
         controller.signal.aborted ? "operation.cancelled" : "operation.failed",
         controller.signal.aborted ? {} : safeLoginFailure(error),
       );
+      if (options.silent || operation.current !== controller) return;
       if (controller.signal.aborted) setNotice(t("embedded.cancelled"));
       else if (error instanceof NativeLoginError)
         setNotice(t(`embedded.${error.reason}`));
@@ -310,6 +327,7 @@ export default function EmbeddedDyxz() {
   useEffect(() => {
     setBusinessAuthorized(false);
     if (!home) enterPage.current();
+    else void withIdentity(async () => {}, { silent: true });
     return () => {
       operation.current?.abort();
       operation.current = null;
@@ -649,16 +667,19 @@ export default function EmbeddedDyxz() {
                 <EmbeddedMessages
                   messages={chat.messages}
                   onDecision={(decisions, policy, pendingId) => {
-                    void withIdentity(async (_signal, changed) => {
-                      if (!changed)
-                        chat.resumeHitl(
-                          decisions,
-                          undefined,
-                          undefined,
-                          policy,
-                          pendingId,
-                        );
-                    });
+                    void withIdentity(
+                      async (_signal, changed) => {
+                        if (!changed)
+                          chat.resumeHitl(
+                            decisions,
+                            undefined,
+                            undefined,
+                            policy,
+                            pendingId,
+                          );
+                      },
+                      { allowStreaming: true },
+                    );
                   }}
                 />
                 {chat.isStreaming && (

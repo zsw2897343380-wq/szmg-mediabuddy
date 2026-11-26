@@ -12,6 +12,7 @@ import { MemoryRouter, Link } from "react-router-dom";
 import zh from "../../locales/zh.json";
 const mocks = vi.hoisted(() => ({
   native: vi.fn(),
+  silent: vi.fn(),
   exchange: vi.fn(),
   agent: vi.fn(),
   create: vi.fn(),
@@ -20,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   remove: vi.fn(),
   load: vi.fn(),
   session: vi.fn(),
+  streaming: false,
+  resume: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
@@ -41,7 +44,8 @@ vi.mock("../../api/modules/chatStarters", () => ({
 }));
 vi.mock("./nativeLogin", async (original) => ({
   ...(await original<typeof import("./nativeLogin")>()),
-  nativeCredential: mocks.native,
+  nativeCredential: (signal: AbortSignal, options: { silent?: boolean }) =>
+    (options.silent ? mocks.silent : mocks.native)(signal, options),
 }));
 vi.mock("../../api/modules/dyxz", () => ({
   dyxzApi: { exchange: mocks.exchange },
@@ -60,9 +64,10 @@ vi.mock("../../api/modules/auth", () => ({
 vi.mock("../Chat/hooks/useChat", () => ({
   useChat: () => ({
     messages: [],
-    isStreaming: false,
+    isStreaming: mocks.streaming,
     loadHistory: mocks.load,
     sendMessage: mocks.send,
+    resumeHitl: mocks.resume,
   }),
 }));
 vi.mock("../Chat/hooks/chatStore", () => ({
@@ -79,7 +84,25 @@ vi.mock("./EmbeddedRoutes", () => ({
     </div>
   ),
 }));
-vi.mock("./EmbeddedMessages", () => ({ default: () => null }));
+vi.mock("./EmbeddedMessages", () => ({
+  default: ({
+    onDecision,
+  }: {
+    onDecision: (
+      decisions: { type: string; message: string }[],
+      policy: undefined,
+      pending: string,
+    ) => void;
+  }) => (
+    <button
+      onClick={() =>
+        onDecision([{ type: "respond", message: "答案" }], undefined, "pause-1")
+      }
+    >
+      answer-question
+    </button>
+  ),
+}));
 vi.mock("./MfaVerification", () => ({
   default: ({ onComplete }: { onComplete: (r: unknown) => void }) => (
     <button
@@ -104,8 +127,10 @@ import { UNAUTHORIZED_EVENT } from "../../api/request";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.streaming = false;
   setEmbeddedToken("");
   mocks.native.mockResolvedValue({ uid: "member-1", token: "native-1" });
+  mocks.silent.mockRejectedValue(new Error("signed out"));
   mocks.exchange.mockResolvedValue({
     access_token: "octop-1",
     expires_in: 3600,
@@ -135,6 +160,48 @@ function invalidCredential() {
 }
 
 describe("embedded chat login gate", () => {
+  it("allows answering a pending question even when the stream flag is still set", async () => {
+    const { rerender } = render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    mocks.streaming = true;
+    rerender(<EmbeddedDyxz />);
+    fireEvent.click(screen.getByRole("button", { name: "answer-question" }));
+    await waitFor(() =>
+      expect(mocks.resume).toHaveBeenCalledWith(
+        [{ type: "respond", message: "答案" }],
+        undefined,
+        undefined,
+        undefined,
+        "pause-1",
+      ),
+    );
+  });
+  it("silently exchanges an existing native login on entry without creating a chat", async () => {
+    mocks.silent.mockResolvedValue({ uid: "member-1", token: "native-1" });
+    render(<EmbeddedDyxz />);
+    await waitFor(() => expect(getEmbeddedToken()).toBe("octop-1"));
+    expect(mocks.native).not.toHaveBeenCalled();
+    expect(mocks.agent).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+  it("lets sending supersede a slow entry check and discards its late credential", async () => {
+    let resolve!: (value: unknown) => void;
+    mocks.silent.mockReturnValue(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    await act(async () => resolve({ uid: "old-member", token: "old-token" }));
+    expect(mocks.exchange).toHaveBeenCalledTimes(1);
+    expect(getEmbeddedToken()).toBe("octop-1");
+  });
   it("uses published templates without logging a guest in and sends the capsule ID after login", async () => {
     render(<EmbeddedDyxz />);
     fireEvent.click(await screen.findByRole("button", { name: "会议日报" }));

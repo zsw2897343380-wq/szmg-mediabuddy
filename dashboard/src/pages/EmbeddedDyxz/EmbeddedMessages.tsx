@@ -32,13 +32,20 @@ export default function EmbeddedMessages({
                   status={hitl.status || "pending"}
                   onSubmit={(answer) =>
                     onDecision(
-                      [{ type: "approve", message: answer }],
+                      hitl.action_requests.map(() => ({
+                        type: "respond",
+                        message: answer,
+                      })),
                       undefined,
                       hitl.pending_id,
                     )
                   }
                   onDismiss={() =>
-                    onDecision([{ type: "reject" }], undefined, hitl.pending_id)
+                    onDecision(
+                      hitl.action_requests.map(() => ({ type: "reject" })),
+                      undefined,
+                      hitl.pending_id,
+                    )
                   }
                 />
               ) : (

@@ -719,11 +719,22 @@ type LiveSocket = {
   /** Subscribe-only socket — replacing it must not send `cancel` to the host. */
   listenOnly?: boolean;
   pingTimer?: ReturnType<typeof setInterval>;
+  lastReceivedAt?: number;
 };
 
 function startSocketPing(live: LiveSocket): void {
   if (live.pingTimer != null) return;
+  live.lastReceivedAt = Date.now();
   live.pingTimer = setInterval(() => {
+    // Mobile WebViews can keep a half-open socket after backgrounding or a
+    // network switch. Reconnect through onclose, without cancelling the turn.
+    if (
+      isDyxzEmbedded() &&
+      Date.now() - (live.lastReceivedAt ?? 0) > CHAT_WS_PING_MS * 3
+    ) {
+      live.ws.close();
+      return;
+    }
     if (live.ws.readyState !== WebSocket.OPEN) return;
     try {
       live.ws.send(JSON.stringify({ type: "ping" }));
@@ -2926,6 +2937,7 @@ export async function attachThread(
     listenOnly: true,
   };
   liveSockets.set(sessionId, live);
+  if (isDyxzEmbedded()) startSocketPing(live);
 
   // Do not clobber an in-flight sendTurn controller unless we need cancel
   // affinity for this resume socket.
@@ -2990,6 +3002,7 @@ export async function attachThread(
     };
 
     ws.onmessage = (event) => {
+      live.lastReceivedAt = Date.now();
       if (liveSockets.get(sessionId)?.ws !== ws) return;
       try {
         const data = JSON.parse(String(event.data)) as Record<string, unknown>;
@@ -3231,6 +3244,7 @@ async function sendTurnWebSocket(
       listenOnly: false,
     };
     liveSockets.set(sessionId, live);
+    if (isDyxzEmbedded()) startSocketPing(live);
 
     let settled = false;
     let sawTurnStarted = false;
@@ -3296,6 +3310,7 @@ async function sendTurnWebSocket(
     };
 
     ws.onmessage = (event) => {
+      live.lastReceivedAt = Date.now();
       if (liveSockets.get(sessionId)?.ws !== ws) return;
       try {
         const data = JSON.parse(String(event.data)) as HarnessChunk;
@@ -3427,6 +3442,10 @@ async function sendTurnWebSocket(
       // Failed to open (unit tests / offline) — seal without resume thrash.
       if (!openedForTurn && !userCancelled) {
         if (!settled) {
+          if (isDyxzEmbedded()) {
+            settle(false);
+            return;
+          }
           finish();
           settle(true);
         }
@@ -3708,6 +3727,22 @@ export async function resumeHitl(
   pendingId?: string,
 ): Promise<void> {
   const state = getOrCreate(sessionId);
+  const pendingCards = new Map(
+    state.messages
+      .filter(
+        (m) =>
+          m.hitlData &&
+          (m.hitlData.status ?? "pending") === "pending" &&
+          (!pendingId || m.hitlData.pending_id === pendingId),
+      )
+      .map((m) => [m.id, m.hitlData]),
+  );
+  const restorePending = () => {
+    state.messages = state.messages.map((m) =>
+      pendingCards.has(m.id) ? { ...m, hitlData: pendingCards.get(m.id) } : m,
+    );
+  };
+  let responseAccepted = false;
   const live = liveSockets.get(sessionId);
   // The pause parks the dashboard socket as listen-only. Aborting it sends
   // cancel and streamEnd, which flushes messages the user queued during the
@@ -3798,13 +3833,16 @@ export async function resumeHitl(
       signal: controller.signal,
     });
     if (!res.ok) {
+      restorePending();
       appendErrorBubble(state, `HITL resume failed (${res.status})`);
       finish();
       return;
     }
+    responseAccepted = true;
     await consumeSseResponse(state, sessionId, res, controller, finish);
   } catch (err: unknown) {
     if ((err as Error).name === "AbortError") return;
+    if (!responseAccepted) restorePending();
     appendErrorBubble(state, (err as Error).message || "HITL resume error");
     finish();
   }

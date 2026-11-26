@@ -17,6 +17,19 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("SDK 2.0.0 native login", () => {
+  it("never opens native login during a signed-out entry check", async () => {
+    sdk.LoginUtil.checkSilent.mockReturnValue({ env: "Y", login: false });
+    await expect(
+      nativeCredential(new AbortController().signal, { silent: true }),
+    ).rejects.toMatchObject({ reason: "signedOut" });
+    expect(sdk.LoginUtil.check).not.toHaveBeenCalled();
+  });
+  it("gets an existing native credential during a silent entry check", async () => {
+    await expect(
+      nativeCredential(new AbortController().signal, { silent: true }),
+    ).resolves.toEqual({ token: "native-token", uid: "123" });
+    expect(sdk.LoginUtil.check).toHaveBeenCalledOnce();
+  });
   it("normalizes an already signed-in native member", async () => {
     expect(await nativeCredential(new AbortController().signal)).toEqual({
       token: "native-token",

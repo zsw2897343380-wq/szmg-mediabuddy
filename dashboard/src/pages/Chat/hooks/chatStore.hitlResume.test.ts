@@ -19,6 +19,40 @@ vi.mock("../../../api/config", () => ({
 const SESSION = "test-hitl-resume";
 
 describe("resumeHitl", () => {
+  it("keeps a failed answer pending so the user can retry", async () => {
+    setMessages(SESSION, [
+      {
+        id: "ask",
+        role: "assistant",
+        content: "",
+        timestamp: 1,
+        hitlData: {
+          status: "pending",
+          pending_id: "pause-1",
+          action_requests: [{ name: "ask_user_question", args: {} }],
+        },
+      },
+    ]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("unavailable", { status: 503 })),
+    );
+    await resumeHitl(
+      SESSION,
+      "agent-1",
+      "thread-1",
+      [{ type: "respond", message: "answer" }],
+      undefined,
+      false,
+      undefined,
+      "pause-1",
+    );
+    expect(
+      getSnapshot(SESSION).messages.find((m) => m.id === "ask")?.hitlData
+        ?.status,
+    ).toBe("pending");
+    expect(getSnapshot(SESSION).isStreaming).toBe(false);
+  });
   afterEach(() => {
     vi.unstubAllGlobals();
     removeSession(SESSION);

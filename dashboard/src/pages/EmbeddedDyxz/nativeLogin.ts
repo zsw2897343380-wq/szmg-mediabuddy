@@ -5,8 +5,8 @@ import {
 } from "./loginDiagnosticData";
 
 export class NativeLoginError extends Error {
-  reason: "outside" | "failed" | "timeout" | "cancelled";
-  constructor(reason: "outside" | "failed" | "timeout" | "cancelled") {
+  reason: "outside" | "failed" | "timeout" | "cancelled" | "signedOut";
+  constructor(reason: NativeLoginError["reason"]) {
     super(reason);
     this.reason = reason;
   }
@@ -17,7 +17,11 @@ export class NativeLoginError extends Error {
 let pendingCheck: Promise<unknown> | null = null;
 export async function nativeCredential(
   signal: AbortSignal,
-  options: { refresh?: boolean; onDiagnostic?: LoginDiagnosticReporter } = {},
+  options: {
+    refresh?: boolean;
+    silent?: boolean;
+    onDiagnostic?: LoginDiagnosticReporter;
+  } = {},
 ) {
   if (signal.aborted) throw new NativeLoginError("cancelled");
   const started = Date.now();
@@ -32,6 +36,7 @@ export async function nativeCredential(
       ios: state.ios === true,
     });
     if (state.env !== "Y") throw new NativeLoginError("outside");
+    if (options.silent && !state.login) throw new NativeLoginError("signedOut");
     if (!pendingCheck) {
       if (options.refresh) {
         // check() otherwise reuses the H5 member cache even when the native
@@ -65,7 +70,7 @@ export async function nativeCredential(
         signal.addEventListener("abort", abort, { once: true });
         timer = setTimeout(
           () => reject(new NativeLoginError("timeout")),
-          120000,
+          options.silent ? 15000 : 120000,
         );
       }),
     ]);

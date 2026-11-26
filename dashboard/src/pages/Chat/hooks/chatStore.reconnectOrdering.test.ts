@@ -6,6 +6,7 @@ const session = "reconnect-ordering";
 class Socket {
   static instances: Socket[] = [];
   static OPEN = 1;
+  static autoOpen = true;
   readyState = 0;
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: string }) => void) | null = null;
@@ -14,6 +15,7 @@ class Socket {
   sent: string[] = [];
   constructor() {
     Socket.instances.push(this);
+    if (!Socket.autoOpen) return;
     queueMicrotask(() => {
       this.readyState = 1;
       this.onopen?.();
@@ -33,13 +35,98 @@ class Socket {
 
 beforeEach(() => {
   Socket.instances = [];
+  Socket.autoOpen = true;
   vi.stubGlobal("WebSocket", Socket);
+});
+
+it("ends an H5 connection attempt that never opens with a visible error", async () => {
+  vi.useFakeTimers();
+  Socket.autoOpen = false;
+  window.history.replaceState(null, "", "/embed/dyxz");
+  const send = store.sendTurn(
+    session,
+    "question",
+    "agent",
+    "",
+    undefined,
+    undefined,
+    null,
+    session,
+  );
+  await vi.advanceTimersByTimeAsync(100500);
+  await send;
+  expect(store.getSnapshot(session).isStreaming).toBe(false);
+  expect(store.getSnapshot(session).messages.at(-1)?.errorInfo?.code).toBe(
+    "ws_error",
+  );
 });
 afterEach(() => {
   store.removeSession(session);
   clearInflightTail(session);
   vi.unstubAllGlobals();
   vi.useRealTimers();
+  window.history.replaceState(null, "", "/");
+});
+
+it("reconnects a half-open H5 stream without resending the message or cancelling the turn", async () => {
+  vi.useFakeTimers();
+  window.history.replaceState(null, "", "/embed/dyxz");
+  const send = store.sendTurn(
+    session,
+    "question",
+    "agent",
+    "",
+    undefined,
+    undefined,
+    null,
+    session,
+  );
+  await Promise.resolve();
+  const old = Socket.instances[0];
+  old.frame({ type: "turn.started", turn_id: "running" });
+  old.frame({ type: "token", content: "partial" });
+  await vi.advanceTimersByTimeAsync(100500);
+  await send;
+  expect(old.readyState).toBe(3);
+  expect(Socket.instances).toHaveLength(2);
+  const resumed = Socket.instances[1];
+  expect(resumed.sent.map((frame) => JSON.parse(frame).type)).toContain(
+    "subscribe",
+  );
+  expect(resumed.sent.map((frame) => JSON.parse(frame).type)).not.toContain(
+    "user_turn",
+  );
+  expect(old.sent.map((frame) => JSON.parse(frame).type)).not.toContain(
+    "cancel",
+  );
+  resumed.frame({ type: "turn_status", active: false, thread_id: session });
+  expect(store.getSnapshot(session).isStreaming).toBe(false);
+});
+
+it("keeps a healthy H5 stream open while heartbeat replies arrive", async () => {
+  vi.useFakeTimers();
+  window.history.replaceState(null, "", "/embed/dyxz");
+  const send = store.sendTurn(
+    session,
+    "question",
+    "agent",
+    "",
+    undefined,
+    undefined,
+    null,
+    session,
+  );
+  await Promise.resolve();
+  const socket = Socket.instances[0];
+  socket.frame({ type: "turn.started", turn_id: "running" });
+  for (let i = 0; i < 6; i++) {
+    await vi.advanceTimersByTimeAsync(20000);
+    socket.frame({ type: "pong" });
+  }
+  expect(Socket.instances).toHaveLength(1);
+  expect(store.getSnapshot(session).isStreaming).toBe(true);
+  socket.frame({ type: "turn.ended", turn_id: "running" });
+  await send;
 });
 
 it("ignores late frames and close events from a replaced socket", async () => {
