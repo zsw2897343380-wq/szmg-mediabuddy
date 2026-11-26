@@ -37,14 +37,22 @@ async def test_sdk_exchange_rejects_client_phone_or_source(app_client):
         assert response.status_code == 422
 
 
-async def test_sdk_status_disabled_without_configuration(app_client, monkeypatch):
+async def test_sdk_status_can_be_explicitly_disabled(app_client, monkeypatch):
     c, _, home = app_client
     await bootstrap_admin(c, home)
-    monkeypatch.delenv("OCTOP_DYXZ_ENABLED", raising=False)
+    monkeypatch.setenv("OCTOP_DYXZ_ENABLED", "false")
     assert (await c.get("/api/auth/dyxz/status")).json() == {"enabled": False}
     response = await c.post("/api/auth/dyxz/exchange", json={"token": "token", "uid": "uid"})
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "DYXZ_NOT_CONFIGURED"
+
+
+async def test_sdk_status_enabled_without_configuration(app_client, monkeypatch):
+    c, _, home = app_client
+    await bootstrap_admin(c, home)
+    for key in ("ENABLED", "HMAC_SECRET", "MEMBER_KEY", "SM4_KEY"):
+        monkeypatch.delenv(f"OCTOP_DYXZ_{key}", raising=False)
+    assert (await c.get("/api/auth/dyxz/status")).json() == {"enabled": True}
 
 
 async def test_sdk_respects_existing_mfa(app_client, monkeypatch):

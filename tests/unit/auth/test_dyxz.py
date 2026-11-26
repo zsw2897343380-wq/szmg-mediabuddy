@@ -136,12 +136,38 @@ async def test_outage_does_not_fall_back_to_client_identity(service, monkeypatch
 
 
 async def test_disabled_login_never_calls_upstream(service, monkeypatch):
-    service._config = DyxzConfig()
+    service._config = DyxzConfig(enabled=False)
     requests = mock_profile(monkeypatch, profile())
     with pytest.raises(OctopError) as error:
         await service.authenticate(token="token", uid="uid-123")
     assert error.value.code == ErrorCode.DYXZ_NOT_CONFIGURED
     assert not requests
+
+
+def test_default_sdk_configuration_and_env_overrides(monkeypatch):
+    keys = ("ENABLED", "HMAC_SECRET", "MEMBER_KEY", "SM4_KEY")
+    for key in keys:
+        monkeypatch.delenv(f"OCTOP_DYXZ_{key}", raising=False)
+    default = DyxzConfig.from_env()
+    assert default.enabled and default.configured
+    assert len(default.hmac_secret) == len(default.member_key) == 32
+    assert len(default.sm4_key.encode()) == 16
+    assert default.hmac_secret not in repr(default)
+    for key in keys:
+        monkeypatch.setenv(f"OCTOP_DYXZ_{key}", "")
+    assert DyxzConfig.from_env() == default
+    monkeypatch.setenv("OCTOP_DYXZ_HMAC_SECRET", "custom-signing")
+    monkeypatch.setenv("OCTOP_DYXZ_MEMBER_KEY", "custom-header")
+    monkeypatch.setenv("OCTOP_DYXZ_SM4_KEY", "1234567890abcdef")
+    configured = DyxzConfig.from_env()
+    assert configured.configured
+    assert configured.hmac_secret == "custom-signing"
+    assert configured.member_key == "custom-header"
+    monkeypatch.setenv("OCTOP_DYXZ_ENABLED", "false")
+    assert not DyxzConfig.from_env().configured
+    monkeypatch.setenv("OCTOP_DYXZ_ENABLED", "true")
+    monkeypatch.setenv("OCTOP_DYXZ_SM4_KEY", "invalid")
+    assert not DyxzConfig.from_env().configured
 
 
 async def test_new_account_source_password_and_repeated_concurrent_login(service, monkeypatch):

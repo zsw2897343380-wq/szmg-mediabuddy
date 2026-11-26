@@ -127,5 +127,6 @@ scripts/lh_image_install_octop_tencentos.sh
 .test-tmp
 dashboard/.npm-cache
 docs/*
+!docs/first-scene-login.md
 !docs/shared-skills.md
 

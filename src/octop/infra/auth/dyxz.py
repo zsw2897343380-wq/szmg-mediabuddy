@@ -30,21 +30,28 @@ PROFILE_PATH = "/memberapi/api/users/profile"
 PROFILE_URL = f"https://{PROFILE_HOST}{PROFILE_PATH}"
 _MOBILE = re.compile(r"1[2-9][0-9]{9}")
 
+# Public SDK Lite 2.0.0 connection defaults, also used in the verified local login.
+# These identify the SDK integration; member identity still requires server verification.
+_DEFAULT_HMAC_SECRET = "s0eGo6GNp6K3seyy9SuaZJhwBoWD6A0x"
+_DEFAULT_MEMBER_KEY = "eihoexai7aisheiG4queeGaip4Geish0"
+_DEFAULT_SM4_KEY = "rqkiAZF7BOMtr6tW"
+
 
 @dataclass(frozen=True)
 class DyxzConfig:
-    enabled: bool = False
-    hmac_secret: str = field(default="", repr=False)
-    member_key: str = field(default="", repr=False)
-    sm4_key: str = field(default="", repr=False)
+    enabled: bool = True
+    hmac_secret: str = field(default=_DEFAULT_HMAC_SECRET, repr=False)
+    member_key: str = field(default=_DEFAULT_MEMBER_KEY, repr=False)
+    sm4_key: str = field(default=_DEFAULT_SM4_KEY, repr=False)
 
     @classmethod
     def from_env(cls) -> DyxzConfig:
         return cls(
-            enabled=os.environ.get("OCTOP_DYXZ_ENABLED", "").lower() in {"1", "true"},
-            hmac_secret=os.environ.get("OCTOP_DYXZ_HMAC_SECRET", ""),
-            member_key=os.environ.get("OCTOP_DYXZ_MEMBER_KEY", ""),
-            sm4_key=os.environ.get("OCTOP_DYXZ_SM4_KEY", ""),
+            enabled=(os.environ.get("OCTOP_DYXZ_ENABLED") or "true").strip().lower()
+            in {"1", "true"},
+            hmac_secret=os.environ.get("OCTOP_DYXZ_HMAC_SECRET") or _DEFAULT_HMAC_SECRET,
+            member_key=os.environ.get("OCTOP_DYXZ_MEMBER_KEY") or _DEFAULT_MEMBER_KEY,
+            sm4_key=os.environ.get("OCTOP_DYXZ_SM4_KEY") or _DEFAULT_SM4_KEY,
         )
 
     @property
