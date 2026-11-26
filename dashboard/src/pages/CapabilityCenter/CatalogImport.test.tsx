@@ -88,7 +88,7 @@ describe("database skill import", () => {
         bundle_url: "https://example.com/skill.zip",
         overwrite: false,
         category: "",
-        primary_category: "recommended",
+        primary_category: "媒体技能",
         published: true,
       }),
     );
@@ -106,7 +106,7 @@ describe("database skill import", () => {
         ],
         overwrite: false,
         category: "",
-        primary_category: "recommended",
+        primary_category: "媒体技能",
         published: true,
       }),
     );

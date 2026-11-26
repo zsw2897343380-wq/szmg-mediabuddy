@@ -119,6 +119,25 @@ beforeEach(() => {
   mocks.getSkill.mockResolvedValue({ body: "Database body" });
 });
 describe("company skill catalog", () => {
+  it("selects the actual shared category without injecting Recommended", async () => {
+    mocks.catalog.mockResolvedValue([
+      {
+        ...pack("p1", "Writer"),
+        primary_category: "媒体技能",
+        category: "推荐",
+      },
+    ]);
+    render(view());
+    await screen.findByRole("button", { name: "Writer" });
+    expect(screen.getByRole("button", { name: "媒体技能" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "推荐" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "skills.rankingRecommended" }),
+    ).toBeNull();
+  });
   it("filters secondary categories within a dynamically added primary category", async () => {
     mocks.catalog.mockResolvedValue([
       pack("one", "Writer"),

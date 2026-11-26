@@ -10,7 +10,7 @@ export default function SharedCategoryFields({
   onPrimary,
   onSecondary,
   disabled = false,
-  defaultPrimary = "recommended",
+  defaultPrimary = "媒体技能",
   defaultPrimaryLabel,
   secondaryLabel,
   secondaryLabels = {},
@@ -28,7 +28,7 @@ export default function SharedCategoryFields({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const recommended = defaultPrimaryLabel ?? t("skills.rankingRecommended");
+  const recommended = defaultPrimaryLabel ?? defaultPrimary;
   const primaries = [
     ...new Set([defaultPrimary, ...entries.map((e) => e.primary_category)]),
   ];

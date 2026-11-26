@@ -33,7 +33,7 @@ class SharedSkillRepo:
         *,
         overwrite: bool = False,
         category: str = "",
-        primary_category: str = "recommended",
+        primary_category: str = "媒体技能",
         published: bool = True,
         source: str = "upload",
     ) -> bool:

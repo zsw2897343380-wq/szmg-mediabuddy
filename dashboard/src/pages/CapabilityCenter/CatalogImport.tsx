@@ -24,12 +24,12 @@ export default function CatalogImport({
   const { t } = useTranslation();
   const [importing, setImporting] = useState(false);
   const [category, setCategory] = useState("");
-  const [primary, setPrimary] = useState("recommended");
+  const [primary, setPrimary] = useState("媒体技能");
   const [published, setPublished] = useState(true);
   useEffect(() => {
     if (!open) {
       setCategory("");
-      setPrimary("recommended");
+      setPrimary("媒体技能");
       setPublished(true);
     }
   }, [open]);

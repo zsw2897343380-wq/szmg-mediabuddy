@@ -39,7 +39,7 @@ export default function SharedSkillsPage() {
     row: SharedSkill;
     builtin: boolean;
   } | null>(null);
-  const [primary, setPrimary] = useState("recommended");
+  const [primary, setPrimary] = useState("媒体技能");
   const [secondary, setSecondary] = useState("");
   const [published, setPublished] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -205,10 +205,7 @@ export default function SharedSkillsPage() {
               {
                 title: t("sharedSkills.primaryCategory"),
                 dataIndex: "primary_category",
-                render: (value) =>
-                  value === "recommended"
-                    ? t("skills.rankingRecommended")
-                    : value,
+                render: (value) => value,
               },
               {
                 title: t("capabilityCenter.skillCategory"),

@@ -51,10 +51,10 @@ class PublishSkillBody(BaseModel):
         description="Secondary category within the chosen primary category",
     )
     primary_category: str = Field(
-        default="recommended",
+        default="媒体技能",
         min_length=1,
         max_length=80,
-        description="Top-level shared category; recommended identifies the built-in Recommended category",
+        description="Top-level shared category chosen by the publisher",
     )
 
 
@@ -68,15 +68,15 @@ class ImportSkillBody(BaseModel):
         description="Secondary category within the chosen primary category",
     )
     primary_category: str = Field(
-        default="recommended",
+        default="媒体技能",
         min_length=1,
         max_length=80,
-        description="Top-level shared category; recommended identifies the built-in Recommended category",
+        description="Top-level shared category chosen by the publisher",
     )
 
 
 class CategoryBody(BaseModel):
-    primary_category: str = Field(default="recommended", min_length=1, max_length=80)
+    primary_category: str = Field(default="媒体技能", min_length=1, max_length=80)
     category: str = Field(default="", max_length=80)
 
 

@@ -82,7 +82,7 @@ class SharedSkillCatalog:
                     "slug": slug,
                     "manifest": dict(files)["SKILL.md"].decode("utf-8"),
                     "category": "",
-                    "primary_category": "recommended",
+                    "primary_category": "媒体技能",
                     "published": False,
                     "source": "builtin",
                     "created_by": "",
@@ -151,7 +151,7 @@ class SharedSkillCatalog:
         *,
         overwrite: bool = False,
         category: str = "",
-        primary_category: str = "recommended",
+        primary_category: str = "媒体技能",
         published: bool = True,
         source: str = "upload",
     ) -> str:
@@ -184,7 +184,7 @@ class SharedSkillCatalog:
         *,
         overwrite: bool = False,
         category: str = "",
-        primary_category: str = "recommended",
+        primary_category: str = "媒体技能",
         published: bool = True,
     ) -> str:
         try:
@@ -208,7 +208,7 @@ class SharedSkillCatalog:
         *,
         overwrite: bool = False,
         category: str = "",
-        primary_category: str = "recommended",
+        primary_category: str = "媒体技能",
         published: bool = True,
     ) -> str:
         self._require_manager(user)

@@ -58,7 +58,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     !!user &&
     (agent.is_owner ?? agent.user_id === user?.id);
   const [section, setSection] = useState<Section>(
-    canCatalog ? "shared:recommended" : canMarket ? "market" : "builtin",
+    canCatalog ? "shared:" : canMarket ? "market" : "builtin",
   );
   const personalImport = useSkills(canInstall ? localAgent : null, {
     enabled: false,
@@ -116,7 +116,9 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
             !catalog.some(
               (skill) => `shared:${skill.primary_category}` === current,
             )
-              ? "shared:recommended"
+              ? catalog.length
+                ? `shared:${catalog[0].primary_category}`
+                : "shared:"
               : current,
           );
           setCategory((value) =>
@@ -185,17 +187,13 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
         )),
   );
   const tabs: { key: Section; label: string; allowed: boolean }[] = [
-    ...[
-      ...new Set([
-        "recommended",
-        ...entries.map((skill) => skill.primary_category),
-      ]),
-    ].map((primary) => ({
-      key: `shared:${primary}` as const,
-      label:
-        primary === "recommended" ? t("skills.rankingRecommended") : primary,
-      allowed: canCatalog,
-    })),
+    ...[...new Set(entries.map((skill) => skill.primary_category))].map(
+      (primary) => ({
+        key: `shared:${primary}` as const,
+        label: primary,
+        allowed: canCatalog,
+      }),
+    ),
     {
       key: "market",
       label: "capabilityCenter.skillMarket",
@@ -210,9 +208,11 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
       allowed: canBuiltin,
     },
   ];
-  const active = tabs.some((tab) => tab.key === section && tab.allowed)
-    ? section
-    : tabs.find((tab) => tab.allowed)?.key;
+  const active =
+    (canCatalog && section === "shared:") ||
+    tabs.some((tab) => tab.key === section && tab.allowed)
+      ? section
+      : tabs.find((tab) => tab.allowed)?.key;
   const openDetail = async (entry: Entry) => {
     const generation = ++detailGeneration.current;
     setSelected(entry);

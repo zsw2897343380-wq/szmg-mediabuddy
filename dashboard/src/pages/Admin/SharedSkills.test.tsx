@@ -56,7 +56,7 @@ beforeEach(() => {
       ...shared,
       slug: "system",
       name: "System",
-      primary_category: "recommended",
+      primary_category: "媒体技能",
       category: "",
       source: "builtin",
       published: false,

@@ -34,6 +34,7 @@ async def test_published_skill_visible_to_all_without_package(env: Any) -> None:
     assert response.status_code == 200, response.text
     rows = (await client.get("/api/shared-skills", headers=reader)).json()
     assert [(r["slug"], r["category"]) for r in rows] == [("news", "新闻写作")]
+    assert rows[0]["primary_category"] == "媒体技能"
     detail = await client.get("/api/shared-skills/news", headers=reader)
     assert detail.status_code == 200
     assert detail.json()["body"].strip() == "# Instructions"
