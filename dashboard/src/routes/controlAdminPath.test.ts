@@ -9,6 +9,20 @@ import {
 import { isWorkbenchPath, resolveSelectedKey, routeConfigs } from "./index";
 
 describe("pathPermissionKeys", () => {
+  it("allows delegated shared management without other admin permissions", () => {
+    const manager = { role: "user", permissions: ["shared_skills_manage"] };
+    expect(canAccessPath(manager, "/admin/shared-skills")).toBe(true);
+    expect(canAccessPath(manager, "/admin/users")).toBe(false);
+    expect(
+      canAccessPath(
+        { role: "user", permissions: ["skill_packages"] },
+        "/admin/shared-skills",
+      ),
+    ).toBe(false);
+    expect(resolveSelectedKey("/admin/shared-skills")).toBe(
+      "admin-shared-skills",
+    );
+  });
   it("matches workbench and legacy aliases", () => {
     expect(isWorkbenchPath("/workbench")).toBe(true);
     expect(pathPermissionKeys("/workbench")).toEqual([...PERM.workbench]);

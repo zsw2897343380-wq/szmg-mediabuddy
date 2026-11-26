@@ -22,6 +22,9 @@ class SharedSkillSummary(BaseModel):
     name: str
     description: str
     category: str
+    primary_category: str
+    published: bool
+    source: str
     icon_url: str = ""
     created_by: str
     updated_at: int
@@ -41,17 +44,48 @@ class PublishSkillBody(BaseModel):
     slug: str
     files: list[SkillFile] = Field(min_length=1, max_length=2048)
     overwrite: bool = False
+    published: bool = True
     category: str = Field(
-        default="", max_length=80, description="Secondary category under Recommended"
+        default="",
+        max_length=80,
+        description="Secondary category within the chosen primary category",
+    )
+    primary_category: str = Field(
+        default="recommended",
+        min_length=1,
+        max_length=80,
+        description="Top-level shared category; recommended identifies the built-in Recommended category",
     )
 
 
 class ImportSkillBody(BaseModel):
     bundle_url: str
     overwrite: bool = False
+    published: bool = True
     category: str = Field(
-        default="", max_length=80, description="Secondary category under Recommended"
+        default="",
+        max_length=80,
+        description="Secondary category within the chosen primary category",
     )
+    primary_category: str = Field(
+        default="recommended",
+        min_length=1,
+        max_length=80,
+        description="Top-level shared category; recommended identifies the built-in Recommended category",
+    )
+
+
+class CategoryBody(BaseModel):
+    primary_category: str = Field(default="recommended", min_length=1, max_length=80)
+    category: str = Field(default="", max_length=80)
+
+
+class ListingBody(CategoryBody):
+    published: bool = True
+
+
+class BuiltinSkillSummary(SharedSkillSummary):
+    conflict: bool = False
 
 
 class SkillResult(BaseModel):
@@ -77,12 +111,12 @@ async def list_skills(
     "",
     response_model=SkillResult,
     summary="Publish a skill for all users",
-    description="Stores the complete skill in the database. Only its publisher or an admin may overwrite it.",
+    description="Requires shared_skills_manage permission. Stores the complete skill in the database under a primary and secondary category.",
 )
 async def publish_skill(
     body: PublishSkillBody,
     store: SharedSkillCatalog = Depends(catalog),
-    user: User = Depends(require_permission("skill_packages")),
+    user: User = Depends(require_permission("shared_skills_manage")),
 ) -> SkillResult:
     slug = await asyncio.to_thread(
         store.publish_encoded,
@@ -91,21 +125,101 @@ async def publish_skill(
         user,
         overwrite=body.overwrite,
         category=body.category,
+        primary_category=body.primary_category,
+        published=body.published,
     )
     return SkillResult(slug=slug)
 
 
-@router.post("/import", response_model=SkillResult, summary="Publish a skill from a supported URL")
+@router.post(
+    "/import",
+    response_model=SkillResult,
+    summary="Publish a skill from a supported URL",
+    description="Requires shared_skills_manage permission. Downloads and publishes a shared skill in the selected categories.",
+)
 async def import_skill(
     body: ImportSkillBody,
     store: SharedSkillCatalog = Depends(catalog),
-    user: User = Depends(require_permission("skill_packages")),
+    user: User = Depends(require_permission("shared_skills_manage")),
 ) -> SkillResult:
     return SkillResult(
         slug=await store.import_url(
-            body.bundle_url, user, overwrite=body.overwrite, category=body.category
+            body.bundle_url,
+            user,
+            overwrite=body.overwrite,
+            category=body.category,
+            primary_category=body.primary_category,
+            published=body.published,
         )
     )
+
+
+@router.get(
+    "/management/skills",
+    response_model=list[SharedSkillSummary],
+    summary="Manage all shared skills, including unpublished entries",
+)
+async def management_skills(
+    request: Request,
+    store: SharedSkillCatalog = Depends(catalog),
+    user: User = Depends(require_permission("shared_skills_manage")),
+) -> list[SharedSkillSummary]:
+    rows = await asyncio.to_thread(store.management_list, user, resolve_request_locale(request))
+    return [SharedSkillSummary.model_validate(row) for row in rows]
+
+
+@router.get(
+    "/management/builtins",
+    response_model=list[BuiltinSkillSummary],
+    summary="List packaged built-in skills available for publication",
+)
+async def builtin_skills(
+    request: Request,
+    store: SharedSkillCatalog = Depends(catalog),
+    user: User = Depends(require_permission("shared_skills_manage")),
+) -> list[BuiltinSkillSummary]:
+    rows = await asyncio.to_thread(store.builtin_list, user, resolve_request_locale(request))
+    return [BuiltinSkillSummary.model_validate(row) for row in rows]
+
+
+@router.put(
+    "/management/skills/{slug}",
+    response_model=SkillResult,
+    summary="Change shared categories and publication status",
+    description="Requires shared_skills_manage. Unpublished skills cannot be browsed or newly installed; existing personal copies remain.",
+)
+async def update_listing(
+    slug: str,
+    body: ListingBody,
+    store: SharedSkillCatalog = Depends(catalog),
+    user: User = Depends(require_permission("shared_skills_manage")),
+) -> SkillResult:
+    await asyncio.to_thread(store.update_listing, slug, user, **body.model_dump())
+    return SkillResult(slug=slug)
+
+
+@router.post(
+    "/management/builtins/{slug}",
+    response_model=SkillResult,
+    summary="Publish a packaged built-in skill",
+    description="Requires shared_skills_manage. Copies complete shipped assets into the shared catalog; does not change runtime defaults.",
+)
+async def publish_builtin(
+    slug: str,
+    body: CategoryBody,
+    request: Request,
+    store: SharedSkillCatalog = Depends(catalog),
+    user: User = Depends(require_permission("shared_skills_manage")),
+) -> SkillResult:
+    result = await asyncio.to_thread(
+        store.publish_builtin,
+        slug,
+        user,
+        resolve_request_locale(request),
+        primary_category=body.primary_category,
+        category=body.category,
+    )
+    return SkillResult(slug=result)
 
 
 @router.get("/{slug}", response_model=SharedSkillDetail, summary="Preview a shared skill")

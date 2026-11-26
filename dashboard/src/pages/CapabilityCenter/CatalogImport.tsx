@@ -1,28 +1,37 @@
-import { useEffect, useId, useState } from "react";
-import { AutoComplete } from "antd";
+import { useEffect, useState } from "react";
+import { Checkbox } from "antd";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
-import { sharedSkillsApi } from "../../api/modules/sharedSkills";
+import {
+  sharedSkillsApi,
+  type SharedSkill,
+} from "../../api/modules/sharedSkills";
 import { apiErrorMessage, parseApiError } from "../../utils/apiError";
+import SharedCategoryFields from "./SharedCategoryFields";
 import { SkillImportModal } from "../Agent/Skills/components/SkillImportModal";
 
 export default function CatalogImport({
   open,
   onClose,
   onImported,
-  categories = [],
+  entries = [],
 }: {
   open: boolean;
   onClose: () => void;
   onImported: () => void;
-  categories?: string[];
+  entries?: SharedSkill[];
 }) {
   const { t } = useTranslation();
   const [importing, setImporting] = useState(false);
   const [category, setCategory] = useState("");
-  const categoryId = useId();
+  const [primary, setPrimary] = useState("recommended");
+  const [published, setPublished] = useState(true);
   useEffect(() => {
-    if (!open) setCategory("");
+    if (!open) {
+      setCategory("");
+      setPrimary("recommended");
+      setPublished(true);
+    }
   }, [open]);
   return (
     <SkillImportModal
@@ -31,31 +40,37 @@ export default function CatalogImport({
       onClose={onClose}
       extraFields={
         <div style={{ marginBottom: 16 }}>
-          <label htmlFor={categoryId}>
-            {t("capabilityCenter.skillCategory")}
-          </label>
-          <AutoComplete
-            id={categoryId}
-            style={{ display: "block", width: "100%", marginTop: 8 }}
-            value={category}
-            onChange={setCategory}
-            options={categories
-              .filter((value) => value.includes(category))
-              .map((value) => ({ value }))}
-            placeholder={t("capabilityCenter.skillCategoryHint")}
-            maxLength={80}
+          <SharedCategoryFields
+            entries={entries}
+            primary={primary}
+            secondary={category}
+            onPrimary={setPrimary}
+            onSecondary={setCategory}
             disabled={importing}
           />
+          <Checkbox
+            checked={published}
+            onChange={(event) => setPublished(event.target.checked)}
+            disabled={importing}
+          >
+            {t("sharedSkills.publishAfterImport")}
+          </Checkbox>
           <p>{t("capabilityCenter.importToDatabase")}</p>
         </div>
       }
       onImportUrl={async (url, options) => {
         if (importing) return false;
+        if (!primary.trim()) {
+          message.error(t("sharedSkills.primaryRequired"));
+          return false;
+        }
         setImporting(true);
         try {
           await sharedSkillsApi.importSkill({
             bundle_url: url,
             category: category.trim(),
+            primary_category: primary.trim(),
+            published,
             overwrite: options.overwrite,
           });
           onImported();
@@ -70,6 +85,10 @@ export default function CatalogImport({
       }}
       onImportZip={async (skills, options) => {
         if (importing) return false;
+        if (!primary.trim()) {
+          message.error(t("sharedSkills.primaryRequired"));
+          return false;
+        }
         setImporting(true);
         const summary = { imported: 0, skipped: 0, failed: 0 };
         try {
@@ -78,6 +97,8 @@ export default function CatalogImport({
               await sharedSkillsApi.createSkill({
                 slug: skill.slug,
                 category: category.trim(),
+                primary_category: primary.trim(),
+                published,
                 files: skill.files.map((file) => ({
                   path: file.path,
                   content_base64: file.contentBase64,

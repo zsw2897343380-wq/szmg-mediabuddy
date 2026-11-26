@@ -119,6 +119,7 @@ export const NAV_PERMISSIONS = {
   "remote-phone": PERM.mobile,
   acp: "admin",
   "admin-users": PERM.usersPage,
+  "admin-shared-skills": ["shared_skills_manage"],
   models: PERM.modelsPage,
   "admin-storage": PERM.storage,
   "admin-plugins": PERM.plugins,
@@ -209,6 +210,8 @@ export function userCanKey(
  * ``null`` means no special gate.
  */
 export function pathPermissionKeys(pathname: string): PermissionKeys | null {
+  if (pathname.startsWith("/admin/shared-skills"))
+    return ["shared_skills_manage"];
   if (pathname === "/skills") {
     return ["skills", "skill_builtin", "skill_market", "skill_packages"];
   }

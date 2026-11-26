@@ -8366,7 +8366,7 @@
     "searchSkills": "搜索技能",
     "skillSources": "技能来源与榜单",
     "skillCategories": "技能分类",
-    "catalogEmpty": "暂无共享技能，可直接上传技能。",
+    "catalogEmpty": "此分类暂无已上架的共享技能。",
     "catalogPackage": "所属技能包：{{name}}（{{count}} 个技能）。安装只复制当前技能到你的专家工作区，不影响公共原件和其他用户。",
     "companyCatalogHint": "共享技能对所有用户可见，按二级分类浏览，安装到自己的助手后使用。",
     "chooseOwnExpert": "请先创建或选择一个自己的专家，再安装技能。",
@@ -8387,5 +8387,29 @@
     "skillCategory": "二级分类",
     "skillCategoryHint": "选择已有分类或输入新分类；留空归入未分类",
     "uncategorized": "未分类"
+  },
+  "sharedSkills": {
+    "title": "共享技能管理",
+    "subtitle": "管理全员共享的技能、分类及上架状态。",
+    "catalog": "共享技能",
+    "import": "导入共享技能",
+    "primaryCategory": "一级分类",
+    "categoryHint": "选择已有分类，或输入名称创建新分类；二级分类可留空。",
+    "primaryRequired": "请输入一级分类。",
+    "published": "已上架",
+    "unpublished": "未上架",
+    "publish": "上架",
+    "unpublish": "下架",
+    "publishAfterImport": "导入后立即上架",
+    "configurePublish": "设置分类并上架",
+    "source": "来源",
+    "upload": "上传技能",
+    "builtin": "系统内置",
+    "status": "状态",
+    "actions": "操作",
+    "skill": "技能",
+    "conflict": "已有同名上传技能，无法上架",
+    "editListing": "编辑共享技能",
+    "lifecycleHint": "上架技能供所有用户浏览和安装。下架不删除已安装的个人副本，也不改变机器人内置能力。"
   }
 }

@@ -495,12 +495,6 @@ class OctopServer:
         assert self.expert_catalog is not None
         assert self.plugin_manager is not None
 
-        from octop.infra.skills.shared_catalog_migration import (
-            adopt_recommended_skills,  # noqa: PLC0415
-        )
-
-        await asyncio.to_thread(adopt_recommended_skills, self.services)
-
         added = await asyncio.get_running_loop().run_in_executor(
             None, sync_provider_preset_models, self.services.provider_repo
         )

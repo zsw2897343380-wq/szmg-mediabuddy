@@ -1,0 +1,128 @@
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import SharedSkillsPage from "./SharedSkills";
+
+const mocks = vi.hoisted(() => ({
+  management: vi.fn(),
+  builtins: vi.fn(),
+  updateListing: vi.fn(),
+  publishBuiltin: vi.fn(),
+  permissions: ["shared_skills_manage"],
+}));
+vi.mock("../../api/modules/sharedSkills", () => ({ sharedSkillsApi: mocks }));
+vi.mock("../../hooks/useCurrentUser", () => ({
+  useCurrentUser: () => ({ role: "user", permissions: mocks.permissions }),
+}));
+vi.mock("../../layouts/PageShell", () => ({
+  default: ({
+    children,
+    actions,
+  }: {
+    children: import("react").ReactNode;
+    actions: import("react").ReactNode;
+  }) => (
+    <>
+      {actions}
+      {children}
+    </>
+  ),
+}));
+vi.mock("react-i18next", () => {
+  const t = (key: string) => key;
+  return { useTranslation: () => ({ t }) };
+});
+vi.mock("../CapabilityCenter/CatalogImport", () => ({ default: () => null }));
+const shared = {
+  slug: "news",
+  name: "News",
+  description: "Write",
+  primary_category: "推荐工具",
+  category: "写作",
+  source: "upload",
+  published: true,
+};
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.permissions = ["shared_skills_manage"];
+  mocks.management.mockResolvedValue([shared]);
+  mocks.builtins.mockResolvedValue([
+    {
+      ...shared,
+      slug: "system",
+      name: "System",
+      primary_category: "recommended",
+      category: "",
+      source: "builtin",
+      published: false,
+      conflict: false,
+    },
+  ]);
+  mocks.updateListing.mockResolvedValue({});
+  mocks.publishBuiltin.mockResolvedValue({});
+});
+it("does not load or expose management for an ordinary user", () => {
+  mocks.permissions = ["skill_packages"];
+  render(<SharedSkillsPage />);
+  expect(screen.getByText("common.noPermission")).toBeInTheDocument();
+  expect(mocks.management).not.toHaveBeenCalled();
+  expect(
+    screen.queryByRole("button", { name: "sharedSkills.import" }),
+  ).toBeNull();
+});
+it("unpublishes a shared skill and refreshes its listing", async () => {
+  render(<SharedSkillsPage />);
+  fireEvent.click(
+    await screen.findByRole("button", { name: "sharedSkills.unpublish" }),
+  );
+  await waitFor(() =>
+    expect(mocks.updateListing).toHaveBeenCalledWith("news", {
+      primary_category: "推荐工具",
+      category: "写作",
+      published: false,
+    }),
+  );
+  await waitFor(() => expect(mocks.management).toHaveBeenCalledTimes(2));
+});
+it("publishes a built-in into a new primary and secondary category", async () => {
+  render(<SharedSkillsPage />);
+  await screen.findByText("News");
+  fireEvent.click(
+    screen.getByRole("tab", { name: "capabilityCenter.systemSkills" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "sharedSkills.configurePublish",
+    }),
+  );
+  const dialog = within(screen.getByRole("dialog"));
+  fireEvent.change(
+    dialog.getByRole("combobox", { name: "sharedSkills.primaryCategory" }),
+    { target: { value: "媒体工具" } },
+  );
+  fireEvent.change(
+    dialog.getByRole("combobox", { name: "capabilityCenter.skillCategory" }),
+    { target: { value: "图片" } },
+  );
+  fireEvent.click(dialog.getByRole("button", { name: "sharedSkills.publish" }));
+  await waitFor(() =>
+    expect(mocks.publishBuiltin).toHaveBeenCalledWith("system", {
+      primary_category: "媒体工具",
+      category: "图片",
+      published: true,
+    }),
+  );
+});
+it("keeps the dialog and displays a failed save", async () => {
+  mocks.updateListing.mockRejectedValueOnce(new Error("Save rejected"));
+  render(<SharedSkillsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  expect(await screen.findByText("Save rejected")).toBeInTheDocument();
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+});

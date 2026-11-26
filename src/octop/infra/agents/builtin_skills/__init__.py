@@ -56,6 +56,20 @@ async def sync_octop_builtin_skills(workspace: Any) -> list[str]:
         skill_names.append(entry.name)
         _collect_files(entry, f"{OCTOP_BUILTIN_SKILLS_ROOT}/{entry.name}", uploads)
 
+    uploads = render_builtin_skill_files(workspace, uploads)
+    if uploads:
+        await workspace.aupload_many(uploads)
+
+    for name in RETIRED_BUILTIN_SKILLS:
+        path = f"{OCTOP_BUILTIN_SKILLS_ROOT}/{name}"
+        if await workspace.aexists(path):
+            await workspace.adelete(path)
+    return sorted(skill_names)
+
+
+def render_builtin_skill_files(
+    workspace: Any, files: list[tuple[str, bytes]]
+) -> list[tuple[str, bytes]]:
     # Render the agent-facing workspace path into the instructions (not the
     # host ``root_dir`` join that ``resolve_path`` returns for I/O).
     from octop.infra.gateway.media.inbound_store import (  # noqa: PLC0415
@@ -67,24 +81,15 @@ async def sync_octop_builtin_skills(workspace: Any) -> list[str]:
     builtin_rel = workspace.system_rel(OCTOP_BUILTIN_SKILLS_ROOT)
     skills_path = agent_facing_workspace_path(workspace, skills_rel).encode("utf-8")
     builtin_path = agent_facing_workspace_path(workspace, builtin_rel).encode("utf-8")
-    uploads = [
+    return [
         (
             path,
             data.replace(_WORKSPACE_TOKEN, workspace_path)
             .replace(_SKILLS_TOKEN, skills_path)
             .replace(_BUILTIN_TOKEN, builtin_path),
         )
-        for path, data in uploads
+        for path, data in files
     ]
-
-    if uploads:
-        await workspace.aupload_many(uploads)
-
-    for name in RETIRED_BUILTIN_SKILLS:
-        path = f"{OCTOP_BUILTIN_SKILLS_ROOT}/{name}"
-        if await workspace.aexists(path):
-            await workspace.adelete(path)
-    return sorted(skill_names)
 
 
 __all__ = [

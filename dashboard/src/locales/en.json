@@ -8366,7 +8366,7 @@
     "searchSkills": "Search skills",
     "skillSources": "Skill sources and rankings",
     "skillCategories": "Skill categories",
-    "catalogEmpty": "No shared skills yet. Upload a skill to publish it.",
+    "catalogEmpty": "No published shared skills in this category yet.",
     "catalogPackage": "Package: {{name}} ({{count}} skills). Install copies only this skill to your expert's workspace, without changing the shared source or other users' skills.",
     "companyCatalogHint": "Browse shared skills by category and install them into your own assistant.",
     "chooseOwnExpert": "Create or select one of your own experts before installing a skill.",
@@ -8387,5 +8387,29 @@
     "skillCategory": "Category",
     "skillCategoryHint": "Select or type a category; leave blank for Uncategorized",
     "uncategorized": "Uncategorized"
+  },
+  "sharedSkills": {
+    "title": "Shared skill management",
+    "subtitle": "Manage shared skills, categories and publication status.",
+    "catalog": "Shared skills",
+    "import": "Import shared skills",
+    "primaryCategory": "Primary category",
+    "categoryHint": "Choose an existing category or type a new name. The secondary category is optional.",
+    "primaryRequired": "Enter a primary category.",
+    "published": "Published",
+    "unpublished": "Unpublished",
+    "publish": "Publish",
+    "unpublish": "Unpublish",
+    "publishAfterImport": "Publish immediately after import",
+    "configurePublish": "Configure and publish",
+    "source": "Source",
+    "upload": "Uploaded skill",
+    "builtin": "Built-in skill",
+    "status": "Status",
+    "actions": "Actions",
+    "skill": "Skill",
+    "conflict": "An uploaded skill already uses this slug",
+    "editListing": "Edit shared skill",
+    "lifecycleHint": "Published skills are available to all users. Unpublishing preserves installed personal copies and built-in agent capabilities."
   }
 }

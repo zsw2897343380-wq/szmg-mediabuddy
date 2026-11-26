@@ -33,6 +33,9 @@ class SharedSkillRepo:
         *,
         overwrite: bool = False,
         category: str = "",
+        primary_category: str = "recommended",
+        published: bool = True,
+        source: str = "upload",
     ) -> bool:
         """Insert atomically; conflict leaves existing contents untouched."""
         manifest = next(data.decode("utf-8") for path, data in files if path == "SKILL.md")
@@ -40,11 +43,26 @@ class SharedSkillRepo:
         with self._db.transaction() as conn:
             inserted = conn.execute(
                 """INSERT INTO shared_skills
-                (skill_id, slug, created_by, manifest, created_at, updated_at, category)
-                VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (slug) DO NOTHING""",
-                (new_short_id(), slug, created_by, manifest, now, now, category),
+                (skill_id, slug, created_by, manifest, created_at, updated_at, category,
+                 primary_category, published, source)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (slug) DO NOTHING""",
+                (
+                    new_short_id(),
+                    slug,
+                    created_by,
+                    manifest,
+                    now,
+                    now,
+                    category,
+                    primary_category,
+                    int(published),
+                    source,
+                ),
             ).rowcount
-            if not inserted and not overwrite:
+            existing = conn.execute(
+                "SELECT source FROM shared_skills WHERE slug = ?", (slug,)
+            ).fetchone()
+            if not inserted and (not overwrite or existing["source"] != source):
                 return False
             row = conn.execute(
                 "SELECT skill_id FROM shared_skills WHERE slug = ?", (slug,)
@@ -52,8 +70,9 @@ class SharedSkillRepo:
             assert row is not None
             skill_id = row["skill_id"]
             conn.execute(
-                "UPDATE shared_skills SET manifest = ?, updated_at = ?, category = ? WHERE skill_id = ?",
-                (manifest, now, category, skill_id),
+                "UPDATE shared_skills SET manifest = ?, updated_at = ?, category = ?,"
+                " primary_category = ?, published = ? WHERE skill_id = ?",
+                (manifest, now, category, primary_category, int(published), skill_id),
             )
             conn.execute("DELETE FROM shared_skill_files WHERE skill_id = ?", (skill_id,))
             for path, data in files:
@@ -63,11 +82,24 @@ class SharedSkillRepo:
                 )
         return True
 
-    def files(self, slug: str) -> list[tuple[str, bytes]]:
+    def update_listing(
+        self, slug: str, *, primary_category: str, category: str, published: bool
+    ) -> bool:
+        with self._db.transaction() as conn:
+            return bool(
+                conn.execute(
+                    "UPDATE shared_skills SET primary_category = ?, category = ?, published = ?,"
+                    " updated_at = ? WHERE slug = ?",
+                    (primary_category, category, int(published), int(time.time()), slug),
+                ).rowcount
+            )
+
+    def files(self, slug: str, *, published_only: bool = False) -> list[tuple[str, bytes]]:
         with self._db.connect() as conn:
             rows = conn.execute(
                 """SELECT f.path, f.content FROM shared_skill_files f JOIN shared_skills s
-                ON s.skill_id = f.skill_id WHERE s.slug = ? ORDER BY f.path""",
-                (slug,),
+                ON s.skill_id = f.skill_id WHERE s.slug = ? AND (? = 0 OR s.published = 1)
+                ORDER BY f.path""",
+                (slug, int(published_only)),
             ).fetchall()
         return [(str(row["path"]), bytes(row["content"])) for row in rows]

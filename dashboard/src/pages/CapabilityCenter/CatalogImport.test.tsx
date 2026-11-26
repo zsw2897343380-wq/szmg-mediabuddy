@@ -88,6 +88,8 @@ describe("database skill import", () => {
         bundle_url: "https://example.com/skill.zip",
         overwrite: false,
         category: "",
+        primary_category: "recommended",
+        published: true,
       }),
     );
     expect(mocks.imported).toHaveBeenCalled();
@@ -104,14 +106,19 @@ describe("database skill import", () => {
         ],
         overwrite: false,
         category: "",
+        primary_category: "recommended",
+        published: true,
       }),
     );
   });
   it("publishes into a new secondary category", async () => {
     await selectTarget();
-    fireEvent.change(screen.getByRole("combobox"), {
-      target: { value: "新闻写作" },
-    });
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "capabilityCenter.skillCategory" }),
+      {
+        target: { value: "新闻写作" },
+      },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Test ZIP import" }));
     await waitFor(() =>
       expect(mocks.createSkill).toHaveBeenCalledWith(

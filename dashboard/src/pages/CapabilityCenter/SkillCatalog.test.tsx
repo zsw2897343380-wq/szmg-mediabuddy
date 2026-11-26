@@ -17,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   getSkill: vi.fn(),
   market: vi.fn(),
   success: vi.fn(),
+  importFromUrl: vi.fn(),
+  permissions: ["skill_packages", "skill_market"],
   agents: [{ agent_id: "a", name: "My expert", is_owner: true, config: {} }],
 }));
 vi.mock("../../api/modules/sharedSkills", () => ({ sharedSkillsApi: mocks }));
@@ -27,7 +29,7 @@ vi.mock("../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({
     id: 2,
     role: "user",
-    permissions: ["skill_packages", "skill_market"],
+    permissions: mocks.permissions,
   }),
 }));
 vi.mock("../../utils/antdMessage", () => ({
@@ -44,7 +46,32 @@ vi.mock("./CatalogImport", () => ({ default: () => null }));
 vi.mock("../Agent/Skills/components/SkillsTabs", () => ({
   default: () => <p>Personal skills</p>,
 }));
-vi.mock("../Agent/Skills/useSkills", () => ({ useSkills: () => ({}) }));
+vi.mock("../Agent/Skills/useSkills", () => ({
+  useSkills: () => ({ importing: false, importFromUrl: mocks.importFromUrl }),
+}));
+vi.mock("../Agent/Skills/components/SkillImportModal", () => ({
+  SkillImportModal: ({
+    open,
+    onImportUrl,
+  }: {
+    open: boolean;
+    onImportUrl: (
+      url: string,
+      options: { overwrite: boolean },
+    ) => Promise<boolean>;
+  }) =>
+    open ? (
+      <button
+        onClick={() =>
+          void onImportUrl("https://example.com/personal.zip", {
+            overwrite: false,
+          })
+        }
+      >
+        Import personal
+      </button>
+    ) : null,
+}));
 vi.mock("../Agent/Skills/components/InstalledSkillsTab", () => ({
   default: () => null,
 }));
@@ -59,6 +86,7 @@ const pack = (id: string, title: string) => ({
   name: title,
   description: "Description",
   category: `Category ${id}`,
+  primary_category: "recommended",
 });
 function view(agentId: string | null = null) {
   return (
@@ -78,6 +106,7 @@ async function openWriter() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.permissions = ["skill_packages", "skill_market"];
   mocks.agents = [
     { agent_id: "a", name: "My expert", is_owner: true, config: {} },
   ];
@@ -90,6 +119,39 @@ beforeEach(() => {
   mocks.getSkill.mockResolvedValue({ body: "Database body" });
 });
 describe("company skill catalog", () => {
+  it("filters secondary categories within a dynamically added primary category", async () => {
+    mocks.catalog.mockResolvedValue([
+      pack("one", "Writer"),
+      { ...pack("two", "Design"), primary_category: "设计工具" },
+    ]);
+    render(view());
+    await screen.findByRole("button", { name: "Writer" });
+    expect(screen.queryByRole("button", { name: "Category two" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "设计工具" }));
+    expect(screen.getByRole("button", { name: "Design" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Writer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Category one" })).toBeNull();
+  });
+  it("ordinary import uses personal workspace handlers and opens My skills", async () => {
+    mocks.permissions = ["skills"];
+    mocks.importFromUrl.mockResolvedValue(true);
+    render(view("a"));
+    await screen.findByRole("button", { name: "Writer" });
+    expect(
+      screen.queryByRole("button", { name: "sharedSkills.title" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "capabilityCenter.importSkill" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Import personal" }));
+    await waitFor(() =>
+      expect(mocks.importFromUrl).toHaveBeenCalledWith(
+        "https://example.com/personal.zip",
+        { overwrite: false },
+      ),
+    );
+    expect(await screen.findByText("Personal skills")).toBeInTheDocument();
+  });
   it("lets regular users browse without an expert and offers an expert entry point", async () => {
     render(view());
     await openWriter();

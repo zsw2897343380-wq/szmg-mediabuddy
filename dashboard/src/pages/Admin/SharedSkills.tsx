@@ -1,0 +1,330 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Form,
+  Input,
+  Modal,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+} from "antd";
+import { useTranslation } from "react-i18next";
+import {
+  sharedSkillsApi,
+  type SharedSkill,
+  type BuiltinSharedSkill,
+} from "../../api/modules/sharedSkills";
+import PageShell from "../../layouts/PageShell";
+import { useCurrentUser } from "../../hooks/useCurrentUser";
+import { userCan } from "../../utils/permissions";
+import { apiErrorMessage } from "../../utils/apiError";
+import CatalogImport from "../CapabilityCenter/CatalogImport";
+import SharedCategoryFields from "../CapabilityCenter/SharedCategoryFields";
+
+export default function SharedSkillsPage() {
+  const { t } = useTranslation();
+  const canManage = userCan(useCurrentUser(), "shared_skills_manage");
+  const [entries, setEntries] = useState<SharedSkill[]>([]);
+  const [builtins, setBuiltins] = useState<BuiltinSharedSkill[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [query, setQuery] = useState("");
+  const [tab, setTab] = useState("shared");
+  const [refresh, setRefresh] = useState(0);
+  const [importOpen, setImportOpen] = useState(false);
+  const [editing, setEditing] = useState<{
+    row: SharedSkill;
+    builtin: boolean;
+  } | null>(null);
+  const [primary, setPrimary] = useState("recommended");
+  const [secondary, setSecondary] = useState("");
+  const [published, setPublished] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const reload = useCallback(() => setRefresh((v) => v + 1), []);
+
+  useEffect(() => {
+    if (!canManage) return;
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    Promise.all([sharedSkillsApi.management(), sharedSkillsApi.builtins()])
+      .then(([skills, system]) => {
+        if (!cancelled) {
+          setEntries(skills);
+          setBuiltins(system);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled)
+          setError(apiErrorMessage(err, t("skills.loadFailed"), t));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canManage, refresh, t]);
+
+  const edit = (row: SharedSkill, builtin = false) => {
+    setPrimary(row.primary_category);
+    setSecondary(row.category);
+    setPublished(builtin || row.published);
+    setSaveError("");
+    setEditing({ row, builtin });
+  };
+  const save = async () => {
+    if (!editing || saving) return;
+    if (!primary.trim()) {
+      setSaveError(t("sharedSkills.primaryRequired"));
+      return;
+    }
+    setSaving(true);
+    setSaveError("");
+    try {
+      const body = {
+        primary_category: primary.trim(),
+        category: secondary.trim(),
+        published,
+      };
+      if (editing.builtin)
+        await sharedSkillsApi.publishBuiltin(editing.row.slug, body);
+      else await sharedSkillsApi.updateListing(editing.row.slug, body);
+      setEditing(null);
+      reload();
+    } catch (err) {
+      setSaveError(apiErrorMessage(err, t("common.saveFailed"), t));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const toggle = async (row: SharedSkill) => {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      await sharedSkillsApi.updateListing(row.slug, {
+        primary_category: row.primary_category,
+        category: row.category,
+        published: !row.published,
+      });
+      reload();
+    } catch (err) {
+      setError(apiErrorMessage(err, t("common.saveFailed"), t));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const rows = (tab === "builtin" ? builtins : entries).filter((row) =>
+    [
+      row.name,
+      row.slug,
+      row.description,
+      row.category,
+      row.primary_category,
+    ].some((value) => value.toLowerCase().includes(query.trim().toLowerCase())),
+  );
+
+  return (
+    <PageShell
+      title={t("sharedSkills.title")}
+      subtitle={t("sharedSkills.subtitle")}
+      actions={
+        canManage && (
+          <Space wrap>
+            <Button onClick={reload} disabled={loading}>
+              {t("common.refresh")}
+            </Button>
+            <Button type="primary" onClick={() => setImportOpen(true)}>
+              {t("sharedSkills.import")}
+            </Button>
+          </Space>
+        )
+      }
+    >
+      {!canManage ? (
+        <Alert type="warning" message={t("common.noPermission")} />
+      ) : (
+        <>
+          <Alert
+            type="info"
+            showIcon
+            message={t("sharedSkills.lifecycleHint")}
+            style={{ marginBottom: 16 }}
+          />
+          {error && (
+            <Alert
+              type="error"
+              showIcon
+              message={error}
+              style={{ marginBottom: 16 }}
+            />
+          )}
+          <Tabs
+            activeKey={tab}
+            onChange={setTab}
+            items={[
+              { key: "shared", label: t("sharedSkills.catalog") },
+              { key: "builtin", label: t("capabilityCenter.systemSkills") },
+            ]}
+          />
+          <Input.Search
+            aria-label={t("capabilityCenter.searchSkills")}
+            placeholder={t("capabilityCenter.searchSkills")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            allowClear
+            style={{ maxWidth: 360, marginBottom: 16 }}
+          />
+          <Table<SharedSkill>
+            rowKey="slug"
+            dataSource={rows}
+            loading={loading}
+            scroll={{ x: 850 }}
+            pagination={{ pageSize: 15, showSizeChanger: false }}
+            columns={[
+              {
+                title: t("sharedSkills.skill"),
+                dataIndex: "name",
+                render: (_, row) => (
+                  <>
+                    <strong>{row.name}</strong>
+                    <div>{row.slug}</div>
+                  </>
+                ),
+              },
+              {
+                title: t("sharedSkills.source"),
+                dataIndex: "source",
+                render: (source) => t(`sharedSkills.${source}`),
+              },
+              {
+                title: t("sharedSkills.primaryCategory"),
+                dataIndex: "primary_category",
+                render: (value) =>
+                  value === "recommended"
+                    ? t("skills.rankingRecommended")
+                    : value,
+              },
+              {
+                title: t("capabilityCenter.skillCategory"),
+                dataIndex: "category",
+                render: (value) => value || t("capabilityCenter.uncategorized"),
+              },
+              {
+                title: t("sharedSkills.status"),
+                dataIndex: "published",
+                render: (value) => (
+                  <Tag color={value ? "green" : undefined}>
+                    {t(
+                      value
+                        ? "sharedSkills.published"
+                        : "sharedSkills.unpublished",
+                    )}
+                  </Tag>
+                ),
+              },
+              {
+                title: t("sharedSkills.actions"),
+                render: (_, row) => {
+                  const existing = entries.some(
+                    (entry) =>
+                      entry.slug === row.slug && entry.source === "builtin",
+                  );
+                  const candidate = tab === "builtin" && !existing;
+                  const conflict =
+                    tab === "builtin" && (row as BuiltinSharedSkill).conflict;
+                  return conflict ? (
+                    <span>{t("sharedSkills.conflict")}</span>
+                  ) : (
+                    <Space>
+                      <Button
+                        disabled={saving}
+                        onClick={() => edit(row, candidate)}
+                      >
+                        {t(
+                          candidate
+                            ? "sharedSkills.configurePublish"
+                            : "common.edit",
+                        )}
+                      </Button>
+                      {!candidate && (
+                        <Button
+                          disabled={saving}
+                          onClick={() => void toggle(row)}
+                        >
+                          {t(
+                            row.published
+                              ? "sharedSkills.unpublish"
+                              : "sharedSkills.publish",
+                          )}
+                        </Button>
+                      )}
+                    </Space>
+                  );
+                },
+              },
+            ]}
+          />
+          <CatalogImport
+            open={importOpen}
+            onClose={() => setImportOpen(false)}
+            onImported={reload}
+            entries={entries}
+          />
+          <Modal
+            open={!!editing}
+            title={editing?.row.name}
+            onCancel={() => {
+              if (!saving) setEditing(null);
+            }}
+            footer={null}
+            closable={!saving}
+            maskClosable={!saving}
+          >
+            <Form
+              layout="vertical"
+              onFinish={() => void save()}
+              aria-label={t("sharedSkills.editListing")}
+            >
+              <SharedCategoryFields
+                entries={entries}
+                primary={primary}
+                secondary={secondary}
+                onPrimary={setPrimary}
+                onSecondary={setSecondary}
+                disabled={saving}
+              />
+              {!editing?.builtin && (
+                <Checkbox
+                  checked={published}
+                  onChange={(event) => setPublished(event.target.checked)}
+                  disabled={saving}
+                >
+                  {t("sharedSkills.published")}
+                </Checkbox>
+              )}
+              {saveError && (
+                <Alert
+                  type="error"
+                  showIcon
+                  message={saveError}
+                  style={{ marginTop: 12 }}
+                />
+              )}
+              <div style={{ marginTop: 20, textAlign: "right" }}>
+                <Button type="primary" htmlType="submit" loading={saving}>
+                  {t(editing?.builtin ? "sharedSkills.publish" : "common.save")}
+                </Button>
+              </div>
+            </Form>
+          </Modal>
+        </>
+      )}
+    </PageShell>
+  );
+}

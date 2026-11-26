@@ -2095,12 +2095,20 @@ def _ensure_shared_skills_schema(db: DatabasePool) -> None:
         return
     suffix = ".pg.sql" if db.dialect == "postgresql" else ".sql"
     sql = (_MIGRATIONS_DIR / f"026_shared_skills{suffix}").read_text(encoding="utf-8")
+    sql = sql.replace("UPDATE _schema_version SET version = 26;", "")
     if db.dialect == "postgresql":
         with db.connect() as conn, conn.transaction():
             _apply_postgresql_migration(conn, sql)
     else:
         with db.connect() as conn:
             conn.executescript(sql)
+
+
+def _ensure_shared_skill_categories_schema(db: DatabasePool) -> None:
+    _ensure_shared_skills_schema(db)
+    _ensure_column(db, "shared_skills", "primary_category", "TEXT NOT NULL DEFAULT 'recommended'")
+    _ensure_column(db, "shared_skills", "published", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(db, "shared_skills", "source", "TEXT NOT NULL DEFAULT 'upload'")
 
 
 def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
@@ -2276,6 +2284,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         _ensure_user_mfa_schema(db)
         _ensure_instance_lease_schema(db)
         _ensure_thread_contributed_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 27:
+        _ensure_shared_skill_categories_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
@@ -2535,7 +2548,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_user_last_login_schema(db)
     _ensure_instance_lease_schema(db)
     _ensure_control_blobs_schema(db)
-    _ensure_shared_skills_schema(db)
+    _ensure_shared_skill_categories_schema(db)
     _ensure_thread_contributed_schema(db)
     _grant_default_nav_permissions(db)
     _grant_personalization_tab_permissions(db)

@@ -19,11 +19,11 @@ import InstalledSkillsTab from "../Agent/Skills/components/InstalledSkillsTab";
 import { useSkills } from "../Agent/Skills/useSkills";
 import SkillHubTab from "../Agent/Skills/components/SkillHubTab";
 import { CapabilityHeaderActions } from "./HeaderActions";
-import CatalogImport from "./CatalogImport";
+import { SkillImportModal } from "../Agent/Skills/components/SkillImportModal";
 import styles from "./SkillCatalog.module.less";
 
 type Section =
-  | "recommended"
+  | `shared:${string}`
   | "market"
   | "trending"
   | "hot"
@@ -46,7 +46,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   const navigate = useNavigate();
   const user = useCurrentUser();
   const { agents } = useAgent();
-  const canPublish = userCan(user, "skill_packages");
+  const canManage = userCan(user, "shared_skills_manage");
   const canCatalog = !!user;
   const canMarket = userCan(user, "skill_market");
   const canBuiltin = userCan(user, "skill_builtin");
@@ -58,8 +58,12 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     !!user &&
     (agent.is_owner ?? agent.user_id === user?.id);
   const [section, setSection] = useState<Section>(
-    canCatalog ? "recommended" : canMarket ? "market" : "builtin",
+    canCatalog ? "shared:recommended" : canMarket ? "market" : "builtin",
   );
+  const personalImport = useSkills(canInstall ? localAgent : null, {
+    enabled: false,
+  });
+  const canImport = canInstall && userCan(user, "skills");
   const [personal, setPersonal] = useState(false);
   const [entries, setEntries] = useState<SharedSkill[]>([]);
   const [installation, setInstallation] = useState<{
@@ -71,7 +75,12 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   const [error, setError] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const categories = [
-    ...new Set(entries.map((skill) => skill.category).filter(Boolean)),
+    ...new Set(
+      entries
+        .filter((skill) => `shared:${skill.primary_category}` === section)
+        .map((skill) => skill.category)
+        .filter(Boolean),
+    ),
   ].sort();
   const [query, setQuery] = useState("");
   const [hideInstalled, setHideInstalled] = useState(false);
@@ -102,6 +111,14 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
       .then((catalog) => {
         if (!cancelled) {
           setEntries(catalog);
+          setSection((current) =>
+            current.startsWith("shared:") &&
+            !catalog.some(
+              (skill) => `shared:${skill.primary_category}` === current,
+            )
+              ? "shared:recommended"
+              : current,
+          );
           setCategory((value) =>
             value === null || catalog.some((skill) => skill.category === value)
               ? value
@@ -159,6 +176,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   const needle = query.trim().toLocaleLowerCase();
   const visible = entries.filter(
     (skill) =>
+      `shared:${skill.primary_category}` === section &&
       (category === null || skill.category === category) &&
       (!hideInstalled || !installed.includes(skill.slug)) &&
       (!needle ||
@@ -167,11 +185,17 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
         )),
   );
   const tabs: { key: Section; label: string; allowed: boolean }[] = [
-    {
-      key: "recommended",
-      label: "skills.rankingRecommended",
+    ...[
+      ...new Set([
+        "recommended",
+        ...entries.map((skill) => skill.primary_category),
+      ]),
+    ].map((primary) => ({
+      key: `shared:${primary}` as const,
+      label:
+        primary === "recommended" ? t("skills.rankingRecommended") : primary,
       allowed: canCatalog,
-    },
+    })),
     {
       key: "market",
       label: "capabilityCenter.skillMarket",
@@ -246,8 +270,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   };
   const onImported = useCallback(() => {
     setRefresh((value) => value + 1);
-    setPersonal(false);
-    setSection("recommended");
+    setPersonal(true);
   }, []);
 
   return (
@@ -255,13 +278,14 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
       <CapabilityHeaderActions resource="skills">
         <div className={styles.toolbar}>
           <Button onClick={() => setPersonal(!personal)}>
-            {t(
-              personal
-                ? "skills.rankingRecommended"
-                : "capabilityCenter.mySkills",
-            )}
+            {t(personal ? "sharedSkills.catalog" : "capabilityCenter.mySkills")}
           </Button>
-          {canPublish && (
+          {canManage && (
+            <Button onClick={() => navigate("/admin/shared-skills")}>
+              {t("sharedSkills.title")}
+            </Button>
+          )}
+          {canImport && (
             <Button
               icon={<Plus size={16} />}
               onClick={() => setImportOpen(true)}
@@ -305,9 +329,10 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
                   aria-pressed={active === tab.key}
                   onClick={() => {
                     setSection(tab.key);
+                    setCategory(null);
                   }}
                 >
-                  {t(tab.label)}
+                  {tab.key.startsWith("shared:") ? tab.label : t(tab.label)}
                 </button>
               ))}
             {active !== "builtin" && (
@@ -321,7 +346,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
             )}
           </div>
           <div className={styles.scroll}>
-            {active === "recommended" ? (
+            {active?.startsWith("shared:") ? (
               <>
                 <p>{t("capabilityCenter.companyCatalogHint")}</p>
                 {installStatusError && (
@@ -348,7 +373,11 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
                       {name}
                     </button>
                   ))}
-                  {entries.some((skill) => !skill.category) && (
+                  {entries.some(
+                    (skill) =>
+                      `shared:${skill.primary_category}` === active &&
+                      !skill.category,
+                  ) && (
                     <button
                       type="button"
                       aria-pressed={category === ""}
@@ -419,7 +448,12 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
                 }
                 discovery
                 discoveryControls={{
-                  ranking: active === "market" ? "recommended" : active,
+                  ranking:
+                    active === "trending" ||
+                    active === "hot" ||
+                    active === "newest"
+                      ? active
+                      : "recommended",
                   query,
                   hideInstalled,
                   refresh,
@@ -486,12 +520,21 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
           detail && <Markdown content={detail.body || detail.raw} />
         )}
       </Modal>
-      {canPublish && (
-        <CatalogImport
+      {canImport && (
+        <SkillImportModal
           open={importOpen}
+          importing={personalImport.importing}
           onClose={() => setImportOpen(false)}
-          onImported={onImported}
-          categories={categories}
+          onImportUrl={async (url, options) => {
+            const result = await personalImport.importFromUrl(url, options);
+            if (result) onImported();
+            return result;
+          }}
+          onImportZip={async (skills, options) => {
+            const result = await personalImport.importFromZip(skills, options);
+            if (result && result.imported) onImported();
+            return result;
+          }}
         />
       )}
     </div>

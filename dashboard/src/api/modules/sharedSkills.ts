@@ -5,6 +5,9 @@ export interface SharedSkill {
   name: string;
   description: string;
   category: string;
+  primary_category: string;
+  published: boolean;
+  source: "upload" | "builtin";
   icon_url?: string;
   created_by: string;
   updated_at: number;
@@ -13,13 +16,41 @@ export interface SharedSkillDetail extends SharedSkill {
   body: string;
   raw: string;
 }
+export interface SharedSkillListing {
+  primary_category: string;
+  category: string;
+  published: boolean;
+}
+export interface BuiltinSharedSkill extends SharedSkill {
+  conflict: boolean;
+}
 export const sharedSkillsApi = {
+  management: () =>
+    request<SharedSkill[]>("/shared-skills/management/skills", {
+      cache: "no-store",
+    }),
+  builtins: () =>
+    request<BuiltinSharedSkill[]>("/shared-skills/management/builtins", {
+      cache: "no-store",
+    }),
+  updateListing: (slug: string, body: SharedSkillListing) =>
+    request(`/shared-skills/management/skills/${encodeURIComponent(slug)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
+  publishBuiltin: (slug: string, body: SharedSkillListing) =>
+    request(`/shared-skills/management/builtins/${encodeURIComponent(slug)}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   catalog: () =>
     request<SharedSkill[]>("/shared-skills", { cache: "no-store" }),
   getSkill: (slug: string) =>
     request<SharedSkillDetail>(`/shared-skills/${encodeURIComponent(slug)}`),
   createSkill: (body: {
     category: string;
+    primary_category: string;
+    published: boolean;
     slug: string;
     files: { path: string; content_base64: string }[];
     overwrite: boolean;
@@ -27,6 +58,8 @@ export const sharedSkillsApi = {
     request("/shared-skills", { method: "POST", body: JSON.stringify(body) }),
   importSkill: (body: {
     category: string;
+    primary_category: string;
+    published: boolean;
     bundle_url: string;
     overwrite: boolean;
   }) =>

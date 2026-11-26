@@ -77,6 +77,7 @@ export const SIDEBAR_NAV_KEYS = [
   "remote-desktop",
   "acp",
   "admin-users",
+  "admin-shared-skills",
   "models",
   "admin-storage",
   "admin-plugins",
@@ -131,6 +132,7 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "remote-desktop",
   "acp",
   "admin-users",
+  "admin-shared-skills",
   "models",
   "admin-storage",
   "admin-plugins",
@@ -275,6 +277,14 @@ export function buildNavSections(
   }
 
   const adminItems: NavItem[] = [];
+  if (navAllowed(user, "admin-shared-skills")) {
+    adminItems.push({
+      key: "admin-shared-skills",
+      path: "/admin/shared-skills",
+      icon: <Share2 size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "sharedSkills.title",
+    });
+  }
   if (navAllowed(user, "admin-users")) {
     adminItems.push({
       key: "admin-users",

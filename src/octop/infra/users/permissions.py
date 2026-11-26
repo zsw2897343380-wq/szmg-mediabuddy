@@ -54,6 +54,9 @@ def _p(
 
 
 PERMISSIONS: dict[str, PermissionDef] = {
+    "shared_skills_manage": _p(
+        "shared_skills_manage", "admin", "共享技能管理", "Shared skill management"
+    ),
     # Ungrouped pages. Default-on for new users. Chat is not a permission.
     "experts": _p("experts", "nav", "专家", "Experts"),
     "tasks": _p("tasks", "nav", "自动化", "Automation"),
