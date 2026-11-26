@@ -60,6 +60,21 @@ async def test_published_skill_visible_to_all_without_package(env: Any) -> None:
     assert (await client.get("/api/shared-skills")).status_code == 401
 
 
+async def test_shared_skill_uses_matching_cos_icon_filename(env: Any) -> None:
+    client, _, admin = env
+    body = payload()
+    body["slug"] = "36kr-hot-list"
+    body["files"][0]["content_base64"] = base64.b64encode(
+        "---\nname: 36kr-hot-list\ndisplay_name: 36氪24小时热榜\n---\n# Instructions".encode()
+    ).decode()
+    assert (await client.post("/api/shared-skills", headers=admin, json=body)).status_code == 200
+    rows = (await client.get("/api/shared-skills", headers=admin)).json()
+    assert rows[0]["icon_url"] == (
+        "https://gh5tc-1253925857.cos.ap-guangzhou.myqcloud.com/media-buddy/"
+        "icons-3d-all/36%E6%B0%AA24%E5%B0%8F%E6%97%B6%E7%83%AD%E6%A6%9C.png"
+    )
+
+
 async def test_duplicate_and_foreign_overwrite_preserve_files(env: Any) -> None:
     client, server, admin = env
     other = await create_user(

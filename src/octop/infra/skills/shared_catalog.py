@@ -5,8 +5,12 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import json
+from functools import lru_cache
+from importlib import resources
 from typing import Any
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 
 from octop.infra.agents.builtin_skills import render_builtin_skill_files
 from octop.infra.agents.manager import skills_disabled_set
@@ -29,6 +33,33 @@ from octop.infra.users.permissions import user_has_permission
 from octop.infra.utils.frontmatter import parse_frontmatter
 from octop.infra.utils.locale import Locale
 
+_SHARED_ICON_BASE = (
+    "https://gh5tc-1253925857.cos.ap-guangzhou.myqcloud.com/media-buddy/icons-3d-all/"
+)
+
+
+@lru_cache(maxsize=1)
+def _shared_icon_names() -> frozenset[str]:
+    names = resources.files("octop.infra.skills").joinpath("shared_icon_names.json")
+    return frozenset(json.loads(names.read_text(encoding="utf-8")))
+
+
+def _shared_icon_url(meta: dict[str, Any], name: str) -> str:
+    metadata = meta.get("metadata")
+    octop = metadata.get("octop") if isinstance(metadata, dict) else None
+    label = octop.get("label") if isinstance(octop, dict) else None
+    candidates = (
+        name,
+        meta.get("display_name"),
+        meta.get("display_name_zh"),
+        label.get("zh") if isinstance(label, dict) else None,
+    )
+    for candidate in candidates:
+        stem = str(candidate or "").strip()
+        if stem in _shared_icon_names():
+            return f"{_SHARED_ICON_BASE}{quote(stem, safe='')}.png"
+    return ""
+
 
 class SharedSkillCatalog:
     def __init__(self, repo: SharedSkillRepo, categories: SharedCategoryRepo) -> None:
@@ -37,7 +68,7 @@ class SharedSkillCatalog:
 
     def _summary(self, row: dict[str, Any], locale: Locale) -> dict[str, Any]:
         meta, _ = parse_frontmatter(row["manifest"])
-        return apply_skill_presentation(
+        summary = apply_skill_presentation(
             {
                 "slug": row["slug"],
                 "name": str(meta.get("name") or row["slug"]),
@@ -52,6 +83,9 @@ class SharedSkillCatalog:
             meta,
             locale=locale,
         )
+        if not summary.get("icon_url"):
+            summary["icon_url"] = _shared_icon_url(meta, str(summary["name"]))
+        return summary
 
     def list_all(self, locale: Locale) -> list[dict[str, Any]]:
         return [self._summary(row, locale) for row in self.repo.list_all() if row["published"]]
