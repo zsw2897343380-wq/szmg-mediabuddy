@@ -135,6 +135,7 @@ function PageShell({
 
   return (
     <div
+      data-page-shell
       style={{
         display: "flex",
         flexDirection: "column",
@@ -147,6 +148,7 @@ function PageShell({
       {/* Title row — fixed, never scrolls */}
       {(!embedded || titleActions) && (
         <div
+          data-page-shell-heading
           style={{
             display: "flex",
             alignItems: "flex-start",
@@ -181,7 +183,12 @@ function PageShell({
             </div>
           )}
           {titleActions && (
-            <div style={{ flexShrink: 0, paddingTop: 2 }}>{titleActions}</div>
+            <div
+              data-page-shell-actions
+              style={{ flexShrink: 0, paddingTop: 2 }}
+            >
+              {titleActions}
+            </div>
           )}
         </div>
       )}

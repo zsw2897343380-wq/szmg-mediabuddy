@@ -85,11 +85,19 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 .businessContent {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  > * {
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 .loginGate {
   padding: 36px 24px;
