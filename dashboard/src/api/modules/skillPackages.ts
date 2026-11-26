@@ -14,32 +14,8 @@ import type {
 export const skillPackagesApi = {
   list: () => request<SkillPackage[]>("/skill-packages"),
 
-  // The company catalog contains only packages explicitly shared with everyone.
-  catalog: async (): Promise<SkillPackageDetail[]> => {
-    const packages = (await skillPackagesApi.list()).filter(
-      (pack) => pack.shared && (pack.visibility ?? "all") === "all",
-    );
-    const details: SkillPackageDetail[] = [];
-    for (let offset = 0; offset < packages.length; offset += 6) {
-      const batch = await Promise.all(
-        packages.slice(offset, offset + 6).map(async (pack) => ({
-          ...pack,
-          ...(await skillPackagesApi.get(pack.id)),
-        })),
-      );
-      details.push(...batch);
-    }
-    return details;
-  },
-
   listWritable: () =>
     request<SkillPackage[]>("/skill-packages?writable_only=true"),
-
-  listAgentSkills: (agentId: string) =>
-    request<Array<{ slug?: string; name: string; kind?: string }>>(
-      `/agents/${encodeURIComponent(agentId)}/skills`,
-      { cache: "no-store" },
-    ),
 
   listMounted: (agentId: string) =>
     request<{ package_ids: string[] }>(`/agents/${agentId}/skill-packages`),

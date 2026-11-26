@@ -8366,13 +8366,13 @@
     "searchSkills": "Search skills",
     "skillSources": "Skill sources and rankings",
     "skillCategories": "Skill categories",
-    "catalogEmpty": "No matching company skills. Share a package with all users in resource management, then add or import skills.",
+    "catalogEmpty": "No shared skills yet. Upload a skill to publish it.",
     "catalogPackage": "Package: {{name}} ({{count}} skills). Install copies only this skill to your expert's workspace, without changing the shared source or other users' skills.",
-    "companyCatalogHint": "Company skill library, available to all users. Choose the skills you need and install them into your own expert.",
+    "companyCatalogHint": "Browse shared skills by category and install them into your own assistant.",
     "chooseOwnExpert": "Create or select one of your own experts before installing a skill.",
     "manageExperts": "Go to my experts",
     "installTarget": "Install into: {{name}}",
-    "importToDatabase": "Choose a writable package shared with all users that permits copying. If none are available, create one or adjust visibility and copy policy in resource management. With PostgreSQL, shared skill files are also persisted in the database.",
+    "importToDatabase": "The skill and supporting files are stored in the database and published for all users to browse and install.",
     "importTarget": "Choose a target package",
     "manageOrCreatePackage": "Manage or create a package",
     "nextStep": "Next",
@@ -8383,6 +8383,9 @@
     "title": "Experts · Skills · Connectors",
     "skillsManagement": "Skills management",
     "agentSkills": "Expert skills",
-    "skillPackages": "Manage skill packages"
+    "skillPackages": "Manage skill packages",
+    "skillCategory": "Category",
+    "skillCategoryHint": "Select or type a category; leave blank for Uncategorized",
+    "uncategorized": "Uncategorized"
   }
 }

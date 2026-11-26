@@ -171,6 +171,18 @@ async def _write_workspace_skill(
         await workspace.aupload_many(payload)
 
 
+async def install_skill_files(*, workspace: Any, slug: str, files: list[tuple[str, bytes]]) -> None:
+    """Install a validated skill snapshot without overwriting a personal skill."""
+    from octop.infra.errors import ErrorCode, OctopError  # noqa: PLC0415
+
+    slug = validate_skill_slug(slug)
+    normalized = normalize_skill_files(files)
+    existing = await workspace.aread_text(f"skills/{slug}/SKILL.md")
+    if _is_live_manifest(existing):
+        raise OctopError.localized(ErrorCode.SKILL_ALREADY_EXISTS, name=slug)
+    await _write_workspace_skill(workspace, slug, normalized)
+
+
 async def copy_package_skills_to_workspace(
     *,
     store: SkillPackageStore,

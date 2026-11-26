@@ -8366,13 +8366,13 @@
     "searchSkills": "搜索技能",
     "skillSources": "技能来源与榜单",
     "skillCategories": "技能分类",
-    "catalogEmpty": "暂无匹配的公司公共技能。请在公共资源管理中将技能包设为所有用户可见，再添加或导入技能。",
+    "catalogEmpty": "暂无共享技能，可直接上传技能。",
     "catalogPackage": "所属技能包：{{name}}（{{count}} 个技能）。安装只复制当前技能到你的专家工作区，不影响公共原件和其他用户。",
-    "companyCatalogHint": "公司公共技能库，所有用户均可浏览。选择需要的技能，安装到自己的专家中使用。",
+    "companyCatalogHint": "共享技能对所有用户可见，按二级分类浏览，安装到自己的助手后使用。",
     "chooseOwnExpert": "请先创建或选择一个自己的专家，再安装技能。",
     "manageExperts": "前往我的专家",
     "installTarget": "安装到：{{name}}",
-    "importToDatabase": "请选择可写入、所有用户可见且允许复制的技能包；没有可选包时，请先在公共资源管理中创建或调整可见范围和复制策略。使用 PostgreSQL 时，公共技能文件也持久化到数据库。",
+    "importToDatabase": "技能及附属文件直接存入数据库，发布后所有用户均可查看和安装。",
     "importTarget": "选择目标技能包",
     "manageOrCreatePackage": "管理或新建技能包",
     "nextStep": "下一步",
@@ -8383,6 +8383,9 @@
     "title": "专家·技能·连接器",
     "skillsManagement": "技能管理",
     "agentSkills": "专家技能",
-    "skillPackages": "技能包管理"
+    "skillPackages": "技能包管理",
+    "skillCategory": "二级分类",
+    "skillCategoryHint": "选择已有分类或输入新分类；留空归入未分类",
+    "uncategorized": "未分类"
   }
 }

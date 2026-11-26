@@ -1,15 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Empty, Input, Modal, Spin } from "antd";
 import { Check, FileCode2, Plus, RefreshCw, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
-import { skillPackagesApi } from "../../api/modules/skillPackages";
-import type {
-  SkillPackageDetail,
-  SkillPackageSkill,
-  SkillPackageSkillDetail,
-} from "../../api/types/skillPackage";
+import {
+  sharedSkillsApi,
+  type SharedSkill,
+  type SharedSkillDetail,
+} from "../../api/modules/sharedSkills";
 import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { userCan } from "../../utils/permissions";
@@ -30,7 +29,7 @@ type Section =
   | "hot"
   | "newest"
   | "builtin";
-type Entry = { pack: SkillPackageDetail; skill: SkillPackageSkill };
+type Entry = SharedSkill;
 
 function SystemSkills({ agentId }: { agentId: string | null }) {
   const { t } = useTranslation();
@@ -47,7 +46,8 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   const navigate = useNavigate();
   const user = useCurrentUser();
   const { agents } = useAgent();
-  const canPackages = userCan(user, "skill_packages");
+  const canPublish = userCan(user, "skill_packages");
+  const canCatalog = !!user;
   const canMarket = userCan(user, "skill_market");
   const canBuiltin = userCan(user, "skill_builtin");
   const agent = agents.find((item) => item.agent_id === agentId);
@@ -58,10 +58,10 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     !!user &&
     (agent.is_owner ?? agent.user_id === user?.id);
   const [section, setSection] = useState<Section>(
-    canPackages ? "recommended" : canMarket ? "market" : "builtin",
+    canCatalog ? "recommended" : canMarket ? "market" : "builtin",
   );
   const [personal, setPersonal] = useState(false);
-  const [packages, setPackages] = useState<SkillPackageDetail[]>([]);
+  const [entries, setEntries] = useState<SharedSkill[]>([]);
   const [installation, setInstallation] = useState<{
     agentId: string | null;
     slugs: string[];
@@ -69,12 +69,15 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   const [installStatusError, setInstallStatusError] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [category, setCategory] = useState<string | null>(null);
+  const categories = [
+    ...new Set(entries.map((skill) => skill.category).filter(Boolean)),
+  ].sort();
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("");
   const [hideInstalled, setHideInstalled] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<Entry | null>(null);
-  const [detail, setDetail] = useState<SkillPackageSkillDetail | null>(null);
+  const [detail, setDetail] = useState<SharedSkillDetail | null>(null);
   const [detailError, setDetailError] = useState("");
   const [detailLoading, setDetailLoading] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -87,20 +90,22 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     !!localAgent && installation.agentId === localAgent;
 
   useEffect(() => {
-    if (!canPackages) {
-      setPackages([]);
+    if (!canCatalog) {
+      setEntries([]);
       return;
     }
     let cancelled = false;
     setLoading(true);
     setError("");
-    skillPackagesApi
+    sharedSkillsApi
       .catalog()
       .then((catalog) => {
         if (!cancelled) {
-          setPackages(catalog);
+          setEntries(catalog);
           setCategory((value) =>
-            catalog.some((pack) => pack.id === value) ? value : "",
+            value === null || catalog.some((skill) => skill.category === value)
+              ? value
+              : null,
           );
         }
       })
@@ -114,14 +119,14 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     return () => {
       cancelled = true;
     };
-  }, [canPackages, refresh, t]);
+  }, [canCatalog, refresh, t]);
 
   useEffect(() => {
     const generation = ++installationGeneration.current;
     setInstallation({ agentId: null, slugs: [] });
     setInstallStatusError("");
-    if (canPackages && canInstall && localAgent) {
-      skillPackagesApi
+    if (canCatalog && canInstall && localAgent) {
+      sharedSkillsApi
         .listAgentSkills(localAgent)
         .then((rows) => {
           if (generation === installationGeneration.current)
@@ -143,7 +148,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     return () => {
       installationGeneration.current += 1;
     };
-  }, [canPackages, canInstall, localAgent, refresh, t]);
+  }, [canCatalog, canInstall, localAgent, refresh, t]);
 
   useEffect(
     () => () => {
@@ -151,18 +156,13 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     },
     [],
   );
-  const entries = useMemo(
-    () =>
-      packages.flatMap((pack) => pack.skills.map((skill) => ({ pack, skill }))),
-    [packages],
-  );
   const needle = query.trim().toLocaleLowerCase();
   const visible = entries.filter(
-    ({ pack, skill }) =>
-      (!category || pack.id === category) &&
+    (skill) =>
+      (category === null || skill.category === category) &&
       (!hideInstalled || !installed.includes(skill.slug)) &&
       (!needle ||
-        [pack.name, skill.name, skill.slug, skill.description].some((text) =>
+        [skill.name, skill.slug, skill.description].some((text) =>
           text.toLocaleLowerCase().includes(needle),
         )),
   );
@@ -170,7 +170,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     {
       key: "recommended",
       label: "skills.rankingRecommended",
-      allowed: canPackages,
+      allowed: canCatalog,
     },
     {
       key: "market",
@@ -196,10 +196,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     setDetailError("");
     setDetailLoading(true);
     try {
-      const result = await skillPackagesApi.getSkill(
-        entry.pack.id,
-        entry.skill.slug,
-      );
+      const result = await sharedSkillsApi.getSkill(entry.slug);
       if (generation === detailGeneration.current) setDetail(result);
     } catch (err) {
       if (generation === detailGeneration.current)
@@ -218,8 +215,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
       !localAgent ||
       !canInstall ||
       !installStatusReady ||
-      selected.pack.can_copy === false ||
-      installed.includes(selected.skill.slug) ||
+      installed.includes(selected.slug) ||
       installing
     )
       return;
@@ -230,14 +226,11 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     setInstalling(true);
     setDetailError("");
     try {
-      await skillPackagesApi.copyToWorkspace(targetAgent, entry.pack.id, {
-        skill_slugs: [entry.skill.slug],
-        overwrite: false,
-      });
+      await sharedSkillsApi.install(targetAgent, entry.slug);
       if (generation === installationGeneration.current) {
         setInstallation((current) => ({
           agentId: targetAgent,
-          slugs: [...new Set([...current.slugs, entry.skill.slug])],
+          slugs: [...new Set([...current.slugs, entry.slug])],
         }));
         message.success(t("skills.installSuccess"));
       }
@@ -261,11 +254,6 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     <div className={styles.page}>
       <CapabilityHeaderActions resource="skills">
         <div className={styles.toolbar}>
-          {canPackages && (
-            <Button onClick={() => navigate("/skill-packages")}>
-              {t("capabilityCenter.publicResources")}
-            </Button>
-          )}
           <Button onClick={() => setPersonal(!personal)}>
             {t(
               personal
@@ -273,7 +261,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
                 : "capabilityCenter.mySkills",
             )}
           </Button>
-          {canPackages && (
+          {canPublish && (
             <Button
               icon={<Plus size={16} />}
               onClick={() => setImportOpen(true)}
@@ -317,7 +305,6 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
                   aria-pressed={active === tab.key}
                   onClick={() => {
                     setSection(tab.key);
-                    setCategory("");
                   }}
                 >
                   {t(tab.label)}
@@ -344,17 +331,31 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
                   className={styles.categories}
                   aria-label={t("capabilityCenter.skillCategories")}
                 >
-                  {[{ id: "", name: t("experts.sceneAll") }, ...packages].map(
-                    (pack) => (
-                      <button
-                        type="button"
-                        key={pack.id}
-                        aria-pressed={category === pack.id}
-                        onClick={() => setCategory(pack.id)}
-                      >
-                        {pack.name}
-                      </button>
-                    ),
+                  <button
+                    type="button"
+                    aria-pressed={category === null}
+                    onClick={() => setCategory(null)}
+                  >
+                    {t("experts.sceneAll")}
+                  </button>
+                  {categories.map((name) => (
+                    <button
+                      type="button"
+                      key={name}
+                      aria-pressed={category === name}
+                      onClick={() => setCategory(name)}
+                    >
+                      {name}
+                    </button>
+                  ))}
+                  {entries.some((skill) => !skill.category) && (
+                    <button
+                      type="button"
+                      aria-pressed={category === ""}
+                      onClick={() => setCategory("")}
+                    >
+                      {t("capabilityCenter.uncategorized")}
+                    </button>
                   )}
                 </div>
                 {error ? (
@@ -366,33 +367,32 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
                 ) : visible.length ? (
                   <div className={styles.grid}>
                     {visible.map((entry) => (
-                      <article key={`${entry.pack.id}:${entry.skill.slug}`}>
+                      <article key={entry.slug}>
                         <button
                           type="button"
                           className={styles.card}
-                          aria-label={entry.skill.name || entry.skill.slug}
+                          aria-label={entry.name || entry.slug}
                           onClick={() => void openDetail(entry)}
                         >
                           <span className={styles.icon}>
-                            {entry.skill.icon_url ? (
-                              <img src={entry.skill.icon_url} alt="" />
+                            {entry.icon_url ? (
+                              <img src={entry.icon_url} alt="" />
                             ) : (
                               <FileCode2 size={24} aria-hidden />
                             )}
                           </span>
                           <span className={styles.cardBody}>
                             <span className={styles.name}>
-                              {entry.skill.name || entry.skill.slug}
+                              {entry.name || entry.slug}
                             </span>
                             <span
                               className={styles.description}
-                              title={entry.skill.description}
+                              title={entry.description}
                             >
-                              {entry.skill.description ||
-                                t("skills.noDescription")}
+                              {entry.description || t("skills.noDescription")}
                             </span>
                           </span>
-                          {installed.includes(entry.skill.slug) && (
+                          {installed.includes(entry.slug) && (
                             <Check
                               size={16}
                               className={styles.installed}
@@ -432,7 +432,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
         </>
       )}
       <Modal
-        title={selected?.skill.name}
+        title={selected?.name}
         centered
         width={760}
         styles={{ body: { maxHeight: "65vh", overflowY: "auto" } }}
@@ -446,16 +446,15 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
               disabled={
                 !canInstall ||
                 !installStatusReady ||
-                selected.pack.can_copy === false ||
                 loading ||
                 detailLoading ||
                 !detail ||
-                installed.includes(selected.skill.slug)
+                installed.includes(selected.slug)
               }
               onClick={() => void installSkill()}
             >
               {t(
-                installed.includes(selected.skill.slug)
+                installed.includes(selected.slug)
                   ? "skills.installed"
                   : "skills.install",
               )}
@@ -463,14 +462,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
           ) : null
         }
       >
-        {selected && (
-          <p>
-            {t("capabilityCenter.catalogPackage", {
-              name: selected.pack.name,
-              count: selected.pack.skills.length,
-            })}
-          </p>
-        )}
+        {selected?.category && <p>{selected.category}</p>}
         {!canInstall ? (
           <Alert
             type="info"
@@ -484,9 +476,6 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
         ) : (
           <p>{t("capabilityCenter.installTarget", { name: agent?.name })}</p>
         )}
-        {selected?.pack.can_copy === false && (
-          <Alert type="warning" message={t("skills.copyDenied")} />
-        )}
         {installStatusError && (
           <Alert type="warning" message={installStatusError} />
         )}
@@ -497,11 +486,12 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
           detail && <Markdown content={detail.body || detail.raw} />
         )}
       </Modal>
-      {canPackages && (
+      {canPublish && (
         <CatalogImport
           open={importOpen}
           onClose={() => setImportOpen(false)}
           onImported={onImported}
+          categories={categories}
         />
       )}
     </div>

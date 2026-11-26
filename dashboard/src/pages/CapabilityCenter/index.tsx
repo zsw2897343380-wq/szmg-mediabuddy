@@ -107,7 +107,7 @@ export default function CapabilityCenter() {
               ) : active === "connectors" ? (
                 <ConnectorsPage embedded />
               ) : pathname === "/skill-packages" ? (
-                <SkillPackagesPage embedded />
+                <SkillPackagesPage />
               ) : (
                 <PageShell
                   title={t("nav.skills")}

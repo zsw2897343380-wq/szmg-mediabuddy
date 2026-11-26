@@ -4,12 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import CatalogImport from "./CatalogImport";
 
 const mocks = vi.hoisted(() => ({
-  listWritable: vi.fn(),
   importSkill: vi.fn(),
   createSkill: vi.fn(),
   imported: vi.fn(),
 }));
-vi.mock("../../api/modules/skillPackages", () => ({ skillPackagesApi: mocks }));
+vi.mock("../../api/modules/sharedSkills", () => ({ sharedSkillsApi: mocks }));
 vi.mock("react-i18next", () => {
   const t = (key: string) => key;
   return { useTranslation: () => ({ t }) };
@@ -17,10 +16,12 @@ vi.mock("react-i18next", () => {
 vi.mock("../Agent/Skills/components/SkillImportModal", () => ({
   SkillImportModal: ({
     open,
+    extraFields,
     onImportUrl,
     onImportZip,
   }: {
     open: boolean;
+    extraFields: import("react").ReactNode;
     onImportUrl: (
       url: string,
       options: { overwrite: boolean },
@@ -35,6 +36,7 @@ vi.mock("../Agent/Skills/components/SkillImportModal", () => ({
   }) =>
     open ? (
       <>
+        {extraFields}
         <button
           onClick={() =>
             void onImportUrl("https://example.com/skill.zip", {
@@ -67,15 +69,6 @@ vi.mock("../Agent/Skills/components/SkillImportModal", () => ({
 }));
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.listWritable.mockResolvedValue([
-    {
-      id: "p1",
-      name: "Writable package",
-      shared: true,
-      visibility: "all",
-      copy_policy: "snapshot",
-    },
-  ]);
   mocks.importSkill.mockResolvedValue({});
   mocks.createSkill.mockResolvedValue({});
 });
@@ -85,60 +78,45 @@ async function selectTarget() {
       <CatalogImport open onClose={() => {}} onImported={mocks.imported} />
     </MemoryRouter>,
   );
-  await waitFor(() => expect(mocks.listWritable).toHaveBeenCalled());
-  fireEvent.mouseDown(screen.getByRole("combobox"));
-  fireEvent.click(await screen.findByText("Writable package"));
-  fireEvent.click(
-    screen.getByRole("button", { name: "capabilityCenter.nextStep" }),
-  );
 }
 describe("database skill import", () => {
-  it("requires a writable package before submitting a URL", async () => {
+  it("publishes a URL directly without selecting a package", async () => {
     await selectTarget();
     fireEvent.click(screen.getByRole("button", { name: "Test URL import" }));
     await waitFor(() =>
-      expect(mocks.importSkill).toHaveBeenCalledWith("p1", {
+      expect(mocks.importSkill).toHaveBeenCalledWith({
         bundle_url: "https://example.com/skill.zip",
         overwrite: false,
+        category: "",
       }),
     );
     expect(mocks.imported).toHaveBeenCalled();
   });
-  it("preserves every ZIP file's base64 bytes when writing to the package", async () => {
+  it("preserves every ZIP file's base64 bytes when publishing a shared skill", async () => {
     await selectTarget();
     fireEvent.click(screen.getByRole("button", { name: "Test ZIP import" }));
     await waitFor(() =>
-      expect(mocks.createSkill).toHaveBeenCalledWith("p1", {
-        name: "demo",
+      expect(mocks.createSkill).toHaveBeenCalledWith({
+        slug: "demo",
         files: [
           { path: "SKILL.md", content_base64: "IyBUZXN0" },
           { path: "image.bin", content_base64: "AP8=" },
         ],
         overwrite: false,
+        category: "",
       }),
     );
   });
-  it("does not allow continuing when there are no writable packages", async () => {
-    mocks.listWritable.mockResolvedValue([
-      { id: "private", name: "Private", shared: false },
-      { id: "group", name: "Group", shared: true, visibility: "groups" },
-      {
-        id: "denied",
-        name: "Denied",
-        shared: true,
-        visibility: "all",
-        copy_policy: "deny",
-      },
-    ]);
-    render(
-      <MemoryRouter>
-        <CatalogImport open onClose={() => {}} onImported={mocks.imported} />
-      </MemoryRouter>,
+  it("publishes into a new secondary category", async () => {
+    await selectTarget();
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "新闻写作" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Test ZIP import" }));
+    await waitFor(() =>
+      expect(mocks.createSkill).toHaveBeenCalledWith(
+        expect.objectContaining({ category: "新闻写作" }),
+      ),
     );
-    await waitFor(() => expect(mocks.listWritable).toHaveBeenCalled());
-    expect(
-      screen.getByRole("button", { name: "capabilityCenter.nextStep" }),
-    ).toBeDisabled();
-    expect(mocks.createSkill).not.toHaveBeenCalled();
   });
 });

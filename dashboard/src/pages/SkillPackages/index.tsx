@@ -148,11 +148,7 @@ function formatPackageCreator(
   return displayName || username || item.created_by;
 }
 
-export default function SkillPackagesPage({
-  embedded = false,
-}: {
-  embedded?: boolean;
-}) {
+export default function SkillPackagesPage() {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const { viewMode, setViewMode, showCardView } = useCardTableView("card");
@@ -665,7 +661,6 @@ export default function SkillPackagesPage({
 
   return (
     <PageShell
-      embedded={embedded}
       title={t("skillPackages.title")}
       subtitle={isMobile ? undefined : t("skillPackages.subtitle")}
       fill

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Checkbox, Modal, Segmented } from "antd";
 import { Upload as UploadIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -20,6 +20,7 @@ export type ZipImportSummary = {
 };
 
 export interface SkillImportModalProps {
+  extraFields?: ReactNode;
   open: boolean;
   importing: boolean;
   onClose: () => void;
@@ -51,6 +52,7 @@ export function SkillImportModal({
   onImportUrl,
   onImportZip,
   urlPrefixes = DEFAULT_SKILL_URL_PREFIXES,
+  extraFields,
 }: SkillImportModalProps) {
   const { t } = useTranslation();
   const [mode, setMode] = useState<"url" | "zip">("url");
@@ -199,6 +201,7 @@ export function SkillImportModal({
       }
       width={760}
     >
+      {extraFields}
       <Segmented
         block
         value={mode}

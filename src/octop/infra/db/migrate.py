@@ -2089,6 +2089,20 @@ def _apply_postgresql_migration(conn: Any, sql: str) -> None:
         conn.execute(stmt)
 
 
+def _ensure_shared_skills_schema(db: DatabasePool) -> None:
+    """Repair v26 after clamping an old ahead-of-max schema watermark."""
+    if _table_exists(db, "shared_skills") and _table_exists(db, "shared_skill_files"):
+        return
+    suffix = ".pg.sql" if db.dialect == "postgresql" else ".sql"
+    sql = (_MIGRATIONS_DIR / f"026_shared_skills{suffix}").read_text(encoding="utf-8")
+    if db.dialect == "postgresql":
+        with db.connect() as conn, conn.transaction():
+            _apply_postgresql_migration(conn, sql)
+    else:
+        with db.connect() as conn:
+            conn.executescript(sql)
+
+
 def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
     """Apply one SQLite migration.
 
@@ -2521,6 +2535,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_user_last_login_schema(db)
     _ensure_instance_lease_schema(db)
     _ensure_control_blobs_schema(db)
+    _ensure_shared_skills_schema(db)
     _ensure_thread_contributed_schema(db)
     _grant_default_nav_permissions(db)
     _grant_personalization_tab_permissions(db)
