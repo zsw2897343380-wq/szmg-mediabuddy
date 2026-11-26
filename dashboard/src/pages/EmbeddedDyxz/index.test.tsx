@@ -128,6 +128,11 @@ function compose(text = "请帮我写一篇新闻稿") {
 function send() {
   fireEvent.click(screen.getByRole("button", { name: "发送" }));
 }
+function invalidCredential() {
+  return new Error(
+    'Request failed: 401 - {"error":{"code":"DYXZ_INVALID_CREDENTIALS","details":{"diagnostic_reason":"profile_unauthorized","diagnostic_stage":"member_profile","upstream_status":401}}}',
+  );
+}
 
 describe("embedded chat login gate", () => {
   it("uses published templates without logging a guest in and sends the capsule ID after login", async () => {
@@ -261,6 +266,118 @@ describe("embedded chat login gate", () => {
     expect(mocks.send.mock.calls[0][0]).toBe("请帮我写一篇新闻稿");
     expect(mocks.send.mock.calls[0][2]).toBe("private-1");
     expect(getEmbeddedToken()).toBe("octop-1");
+    expect(mocks.exchange).toHaveBeenCalledTimes(1);
+  });
+  it("refreshes a rejected SDK cache once and sends the original draft once", async () => {
+    mocks.exchange.mockRejectedValueOnce(invalidCredential());
+    mocks.native
+      .mockResolvedValueOnce({ uid: "member-1", token: "stale-token" })
+      .mockResolvedValueOnce({ uid: "member-1", token: "fresh-token" });
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+    expect(mocks.native).toHaveBeenNthCalledWith(
+      2,
+      expect.any(AbortSignal),
+      expect.objectContaining({ refresh: true }),
+    );
+    expect(mocks.exchange).toHaveBeenNthCalledWith(
+      2,
+      { uid: "member-1", token: "fresh-token" },
+      expect.any(AbortSignal),
+    );
+    expect(mocks.send.mock.calls[0][0]).toBe("请帮我写一篇新闻稿");
+    const panel = screen.getByText(/临时登录诊断/).closest("details")!;
+    expect(panel.textContent).toContain("profile_unauthorized");
+    expect(panel.textContent).not.toContain("stale-token");
+    expect(panel.textContent).not.toContain("fresh-token");
+  });
+  it("retains the draft after a second credential rejection without looping", async () => {
+    mocks.exchange.mockRejectedValue(invalidCredential());
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await screen.findByRole("alert");
+    expect(mocks.native).toHaveBeenCalledTimes(2);
+    expect(mocks.exchange).toHaveBeenCalledTimes(2);
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+      "请帮我写一篇新闻稿",
+    );
+  });
+  it.each(["DYXZ_UNAVAILABLE", "DYXZ_NOT_CONFIGURED", "FORBIDDEN"])(
+    "does not clear SDK caches or retry %s",
+    async (code) => {
+      mocks.exchange.mockRejectedValueOnce(
+        new Error(`Request failed: 503 - {"error":{"code":"${code}"}}`),
+      );
+      render(<EmbeddedDyxz />);
+      compose();
+      send();
+      await screen.findByRole("alert");
+      expect(mocks.native).toHaveBeenCalledTimes(1);
+      expect(mocks.exchange).toHaveBeenCalledTimes(1);
+      expect(mocks.send).not.toHaveBeenCalled();
+    },
+  );
+  it("does not exchange or send a late refresh result after cancellation", async () => {
+    let resolve!: (value: unknown) => void;
+    mocks.native
+      .mockResolvedValueOnce({ uid: "member-1", token: "stale-token" })
+      .mockReturnValueOnce(
+        new Promise((done) => {
+          resolve = done;
+        }),
+      );
+    mocks.exchange.mockRejectedValueOnce(invalidCredential());
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(mocks.native).toHaveBeenCalledTimes(2));
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    await act(async () => resolve({ uid: "member-1", token: "fresh-token" }));
+    expect(mocks.exchange).toHaveBeenCalledTimes(1);
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+      "请帮我写一篇新闻稿",
+    );
+  });
+  it("clears the previous thread when refreshing reveals an account switch", async () => {
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+    mocks.session.mockRejectedValueOnce(
+      new Error('Request failed: 401 - {"error":{"code":"AUTH_FAILED"}}'),
+    );
+    mocks.exchange.mockRejectedValueOnce(invalidCredential());
+    mocks.native
+      .mockResolvedValueOnce({ uid: "member-1", token: "native-1" })
+      .mockResolvedValueOnce({ uid: "member-2", token: "native-2" });
+    mocks.agent.mockResolvedValue({ agent_id: "private-2" });
+    mocks.create.mockResolvedValue({ thread_id: "thread-2" });
+    compose("新账号的问题");
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
+    expect(mocks.remove).toHaveBeenCalledWith("thread-1");
+    expect(mocks.send.mock.calls[1][2]).toBe("private-2");
+    expect(mocks.send.mock.calls[1][4]).toBe("thread-2");
+  });
+  it("caps diagnostics at 30 entries and lets the user clear them", async () => {
+    mocks.exchange.mockRejectedValue(invalidCredential());
+    render(<EmbeddedDyxz />);
+    compose();
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      send();
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "发送" })).not.toBeDisabled(),
+      );
+    }
+    const panel = screen.getByText(/临时登录诊断/).closest("details")!;
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(30);
+    fireEvent.click(within(panel).getByRole("button", { name: "清空诊断" }));
+    expect(within(panel).queryAllByRole("listitem")).toHaveLength(0);
   });
   it("keeps the draft when native login rejects and supports retry", async () => {
     mocks.native.mockRejectedValueOnce(new Error("cancelled"));

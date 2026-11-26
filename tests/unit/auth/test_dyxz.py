@@ -65,7 +65,7 @@ def mock_profile(
     return requests
 
 
-def profile(mobile: str = PHONE) -> dict[str, Any]:
+def profile(mobile: str | None = PHONE) -> dict[str, Any]:
     return {
         "code": "0000",
         "data": {"userid": 123, "uid": "uid-123", "mobile": mobile, "nickname": "Member"},
@@ -106,6 +106,83 @@ async def test_qr_member_id_mismatch_is_rejected(service, monkeypatch):
     with pytest.raises(OctopError) as error:
         await service.verify(token="member-token", uid="456")
     assert error.value.code == ErrorCode.DYXZ_INVALID_CREDENTIALS
+
+
+@pytest.mark.parametrize(
+    ("status", "data", "reason"),
+    [
+        (401, profile(), "profile_unauthorized"),
+        (403, profile(), "profile_unauthorized"),
+        (200, {"code": "0401", "data": profile()["data"]}, "profile_rejected"),
+        (200, {"code": "0000", "data": None}, "profile_missing"),
+        (200, {"code": "0000", "data": {"uid": "uid-123"}}, "member_id_missing"),
+        (200, profile() | {"data": {"userid": 456}}, "member_id_mismatch"),
+        (200, profile(None), "mobile_missing"),
+        (200, profile("138****8000"), "mobile_invalid"),
+    ],
+)
+async def test_rejection_logs_only_failure_category(
+    service, monkeypatch, caplog, status, data, reason
+):
+    mock_profile(monkeypatch, data, status=status)
+    with pytest.raises(OctopError) as error:
+        await service.verify(token="private-member-token", uid="uid-123")
+    assert error.value.code == ErrorCode.DYXZ_INVALID_CREDENTIALS
+    assert error.value.details == {
+        "diagnostic_reason": reason,
+        "diagnostic_stage": "mobile_decode" if reason.startswith("mobile_") else "member_profile",
+        "upstream_status": status,
+    }
+    messages = [
+        record.getMessage() for record in caplog.records if record.name == "octop.infra.auth.dyxz"
+    ]
+    assert messages == [f"First Scene credential verification failed: {reason}"]
+    assert "private-member-token" not in str(messages)
+    assert "uid-123" not in str(messages)
+    assert PHONE not in str(messages)
+
+
+async def test_invalid_profile_json_is_diagnosable(service, monkeypatch, caplog):
+    original = httpx.AsyncClient
+    monkeypatch.setattr(
+        "octop.infra.auth.dyxz.httpx.AsyncClient",
+        lambda **kwargs: original(
+            transport=httpx.MockTransport(lambda _: httpx.Response(200, text="invalid-json")),
+            **kwargs,
+        ),
+    )
+    with pytest.raises(OctopError) as error:
+        await service.verify(token="private-member-token", uid="uid-123")
+    assert error.value.code == ErrorCode.DYXZ_INVALID_CREDENTIALS
+    assert "profile_invalid_json" in caplog.text
+    assert error.value.details["upstream_status"] == 200
+
+
+@pytest.mark.parametrize("timeout", [True, False])
+async def test_transport_diagnostics_never_expose_request_credentials(
+    service, monkeypatch, caplog, timeout
+):
+    original = httpx.AsyncClient
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        error = httpx.ReadTimeout if timeout else httpx.ConnectError
+        raise error(f"private-member-token {PHONE} {request.url}", request=request)
+
+    monkeypatch.setattr(
+        "octop.infra.auth.dyxz.httpx.AsyncClient",
+        lambda **kwargs: original(transport=httpx.MockTransport(handle), **kwargs),
+    )
+    with pytest.raises(OctopError) as error:
+        await service.verify(token="private-member-token", uid="uid-123")
+    assert error.value.code == ErrorCode.DYXZ_UNAVAILABLE
+    assert error.value.details == {
+        "diagnostic_reason": "profile_timeout" if timeout else "profile_transport_error",
+        "diagnostic_stage": "member_profile",
+    }
+    output = str(error.value.to_envelope()) + caplog.text
+    assert "private-member-token" not in output
+    assert PHONE not in output
+    assert "uid-123" not in output
 
 
 @pytest.mark.parametrize(

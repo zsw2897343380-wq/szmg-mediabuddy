@@ -40,6 +40,12 @@ import * as chatStore from "../Chat/hooks/chatStore";
 import { nativeCredential, NativeLoginError } from "./nativeLogin";
 import MfaVerification from "./MfaVerification";
 import EmbeddedMessages from "./EmbeddedMessages";
+import LoginDiagnostics from "./LoginDiagnostics";
+import {
+  safeLoginFailure,
+  type LoginDiagnosticEntry,
+  type LoginDiagnosticReporter,
+} from "./loginDiagnosticData";
 import styles from "./index.module.less";
 
 type Identity = { uid: string; token: string; expiresAt: number };
@@ -64,6 +70,10 @@ export default function EmbeddedDyxz() {
   const [sheet, setSheet] = useState<"history" | "menu" | null>(null);
   const [history, setHistory] = useState<OctopThread[]>([]);
   const [challenge, setChallenge] = useState<MfaChallengeResponse | null>(null);
+  const [loginDiagnostics, setLoginDiagnostics] = useState<
+    LoginDiagnosticEntry[]
+  >([]);
+  const diagnosticStart = useRef(Date.now());
   const mfaResolve = useRef<((result: LoginResponse) => void) | null>(null);
   const operation = useRef<AbortController | null>(null);
   const identity = useRef<Identity | null>(null);
@@ -74,6 +84,38 @@ export default function EmbeddedDyxz() {
   const stickToBottom = useRef(true);
   const chat = useChat(threadId, agentId);
   const { loadHistory } = chat;
+  const logLoginDiagnostic: LoginDiagnosticReporter = (stage, fields = {}) => {
+    setLoginDiagnostics((entries) =>
+      [
+        ...entries,
+        {
+          elapsed: Date.now() - diagnosticStart.current,
+          stage,
+          fields,
+        },
+      ].slice(-30),
+    );
+  };
+  async function traceLoginRequest<T>(
+    stage: string,
+    request: () => Promise<T>,
+  ): Promise<T> {
+    const started = Date.now();
+    logLoginDiagnostic(`${stage}.start`);
+    try {
+      const result = await request();
+      logLoginDiagnostic(`${stage}.success`, {
+        elapsed_ms: Date.now() - started,
+      });
+      return result;
+    } catch (error) {
+      logLoginDiagnostic(`${stage}.failed`, {
+        elapsed_ms: Date.now() - started,
+        ...safeLoginFailure(error),
+      });
+      throw error;
+    }
+  }
 
   useEffect(() => {
     const textarea = input.current;
@@ -121,16 +163,21 @@ export default function EmbeddedDyxz() {
   }
 
   async function authenticate(signal: AbortSignal): Promise<boolean> {
-    const credential = await nativeCredential(signal);
+    let credential = await nativeCredential(signal, {
+      onDiagnostic: logLoginDiagnostic,
+    });
     assertActive(signal);
     const previous = identity.current;
-    const changed = Boolean(previous && previous.uid !== credential.uid);
-    if (changed) {
+    const clearChangedAccount = () => {
+      if (!previous || previous.uid === credential.uid) return false;
       clearConversation();
       setUser(null);
       setEmbeddedToken("");
       setNotice(t("embedded.accountChanged"));
-    }
+      logLoginDiagnostic("identity.account_changed");
+      return true;
+    };
+    let changed = clearChangedAccount();
     if (
       previous?.uid === credential.uid &&
       previous.token === credential.token &&
@@ -138,7 +185,9 @@ export default function EmbeddedDyxz() {
       getEmbeddedToken()
     ) {
       try {
-        const me = await embeddedDyxzApi.session(signal);
+        const me = await traceLoginRequest("session", () =>
+          embeddedDyxzApi.session(signal),
+        );
         assertActive(signal);
         setUser(me);
         return false;
@@ -157,9 +206,31 @@ export default function EmbeddedDyxz() {
     }
     // Never retain an old local identity when native verification fails.
     setEmbeddedToken("");
-    let result = await dyxzApi.exchange(credential, signal);
+    let result: LoginResponse | MfaChallengeResponse;
+    try {
+      result = await traceLoginRequest("exchange", () =>
+        dyxzApi.exchange(credential, signal),
+      );
+    } catch (error) {
+      assertActive(signal);
+      if (parseApiError(error)?.code !== "DYXZ_INVALID_CREDENTIALS")
+        throw error;
+      // A signed-in app can outlive the SDK's cached member token. Refresh only
+      // once after a credential rejection; do not retry service/config errors.
+      logLoginDiagnostic("exchange.refresh_once");
+      credential = await nativeCredential(signal, {
+        refresh: true,
+        onDiagnostic: logLoginDiagnostic,
+      });
+      assertActive(signal);
+      changed = clearChangedAccount() || changed;
+      result = await traceLoginRequest("exchange_retry", () =>
+        dyxzApi.exchange(credential, signal),
+      );
+    }
     assertActive(signal);
     if (isMfaChallenge(result)) {
+      logLoginDiagnostic("identity.mfa_required");
       const pending = result;
       result = await new Promise<LoginResponse>((resolve, reject) => {
         const abort = () => {
@@ -179,7 +250,9 @@ export default function EmbeddedDyxz() {
     }
     assertActive(signal);
     setEmbeddedToken(result.access_token);
-    const me = await embeddedDyxzApi.session(signal);
+    const me = await traceLoginRequest("session", () =>
+      embeddedDyxzApi.session(signal),
+    );
     assertActive(signal);
     setUser(me);
     identity.current = {
@@ -202,6 +275,10 @@ export default function EmbeddedDyxz() {
       assertActive(controller.signal);
       await action(controller.signal, changed);
     } catch (error) {
+      logLoginDiagnostic(
+        controller.signal.aborted ? "operation.cancelled" : "operation.failed",
+        controller.signal.aborted ? {} : safeLoginFailure(error),
+      );
       if (controller.signal.aborted) setNotice(t("embedded.cancelled"));
       else if (error instanceof NativeLoginError)
         setNotice(t(`embedded.${error.reason}`));
@@ -216,7 +293,9 @@ export default function EmbeddedDyxz() {
 
   async function resolveAgent(signal: AbortSignal, changed: boolean) {
     if (agentId && !changed) return agentId;
-    const result = await embeddedDyxzApi.defaultAgent(signal);
+    const result = await traceLoginRequest("default_agent", () =>
+      embeddedDyxzApi.defaultAgent(signal),
+    );
     assertActive(signal);
     setAgentId(result.agent_id);
     return result.agent_id;
@@ -273,10 +352,12 @@ export default function EmbeddedDyxz() {
       }
       let target = changed ? null : threadId;
       if (!target) {
-        const created = await octopThreadsApi.create(agent, {
-          rebind: false,
-          signal,
-        });
+        const created = await traceLoginRequest("create_thread", () =>
+          octopThreadsApi.create(agent, {
+            rebind: false,
+            signal,
+          }),
+        );
         assertActive(signal);
         target = created.thread_id;
       }
@@ -589,6 +670,10 @@ export default function EmbeddedDyxz() {
             )}
           </main>
           <footer className={styles.footer}>
+            <LoginDiagnostics
+              entries={loginDiagnostics}
+              onClear={() => setLoginDiagnostics([])}
+            />
             {notice && (
               <p className={styles.notice} role="alert">
                 {notice}

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from octop.infra.auth.dyxz import DyxzIdentity, DyxzService
+from octop.infra.errors import ErrorCode, OctopError
 from tests.support.auth import bootstrap_admin
 
 
@@ -35,6 +36,28 @@ async def test_sdk_exchange_rejects_client_phone_or_source(app_client):
             "/api/auth/dyxz/exchange", json={"token": "token", "uid": "uid", field: value}
         )
         assert response.status_code == 422
+
+
+async def test_exchange_exposes_safe_test_build_diagnostics(app_client, monkeypatch):
+    c, _, home = app_client
+    await bootstrap_admin(c, home)
+    details = {
+        "diagnostic_reason": "profile_unauthorized",
+        "diagnostic_stage": "member_profile",
+        "upstream_status": 401,
+    }
+
+    async def rejected(self: DyxzService, **_: Any) -> DyxzIdentity:
+        raise OctopError.localized(ErrorCode.DYXZ_INVALID_CREDENTIALS, details=details)
+
+    monkeypatch.setattr(DyxzService, "verify", rejected)
+    response = await c.post(
+        "/api/auth/dyxz/exchange", json={"token": "private-sdk-token", "uid": "private-uid"}
+    )
+    assert response.status_code == 401
+    assert response.json()["error"]["details"] == details
+    assert "private-sdk-token" not in response.text
+    assert "private-uid" not in response.text
 
 
 async def test_sdk_status_can_be_explicitly_disabled(app_client, monkeypatch):

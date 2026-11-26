@@ -15,6 +15,9 @@ interface SdkResponse {
 }
 
 export interface DyxzSdk {
+  CommonUtil: {
+    clearLocalStorage: (key: string) => void;
+  };
   AuthUtil: {
     getCaptchaRequired: (options: {
       mobile: string;
