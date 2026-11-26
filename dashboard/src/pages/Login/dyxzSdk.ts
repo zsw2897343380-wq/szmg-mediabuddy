@@ -35,6 +35,8 @@ export interface DyxzSdk {
     }) => Promise<SdkResponse>;
   };
   LoginUtil: {
+    check: (options?: { bmsLogin?: boolean }) => Promise<unknown>;
+    checkSilent: () => { env: "Y" | "N"; login: boolean; ios: boolean };
     scanLogin: (options: { mustcheck: boolean }) => Promise<ScanResult>;
     scanCheckLogin: (options: {
       token: string;

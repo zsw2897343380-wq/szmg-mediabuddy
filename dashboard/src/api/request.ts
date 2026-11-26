@@ -1,5 +1,13 @@
 import { getApiUrl } from "./config";
 import {
+  isDyxzEmbedded,
+  getEmbeddedToken,
+  setEmbeddedToken,
+  getEmbeddedGeneration,
+  getEmbeddedAgent,
+  setEmbeddedAgent,
+} from "./embeddedSession";
+import {
   isLocalDesktopUser,
   registerDeviceSession,
   renewDesktopSession,
@@ -65,6 +73,7 @@ export function getRememberLoginPreference(): boolean {
  * share — or erase — another tab's login.
  */
 export function isSessionOnlyAuth(): boolean {
+  if (isDyxzEmbedded()) return true;
   return (
     sessionStorage.getItem(AUTH_TOKEN_KEY) != null &&
     localStorage.getItem(AUTH_TOKEN_KEY) == null
@@ -77,6 +86,11 @@ export function isSessionOnlyAuth(): boolean {
  * post the token back to the opener — ``sessionStorage`` is not shared.
  */
 export function setAuthToken(token: string, remember: boolean = true) {
+  if (isDyxzEmbedded()) {
+    setEmbeddedToken(token);
+    clearSetupRequired();
+    return;
+  }
   if (remember) {
     localStorage.setItem(AUTH_TOKEN_KEY, token);
     sessionStorage.removeItem(AUTH_TOKEN_KEY);
@@ -89,6 +103,7 @@ export function setAuthToken(token: string, remember: boolean = true) {
 
 /** Get JWT token from localStorage or (session-only) sessionStorage. */
 export function getAuthToken(): string {
+  if (isDyxzEmbedded()) return getEmbeddedToken();
   return (
     localStorage.getItem(AUTH_TOKEN_KEY) ||
     sessionStorage.getItem(AUTH_TOKEN_KEY) ||
@@ -98,6 +113,10 @@ export function getAuthToken(): string {
 
 /** Remove JWT token from both storages. */
 export function clearAuthToken() {
+  if (isDyxzEmbedded()) {
+    setEmbeddedToken("");
+    return;
+  }
   localStorage.removeItem(AUTH_TOKEN_KEY);
   sessionStorage.removeItem(AUTH_TOKEN_KEY);
   sessionStorage.removeItem(AUTH_REMEMBER_PREF_KEY);
@@ -109,8 +128,26 @@ export function clearAuthToken() {
 export function applyRenewedAccessToken(response: Response): void {
   const renewed = response.headers.get(ACCESS_TOKEN_RESPONSE_HEADER);
   if (renewed) {
+    if (isDyxzEmbedded()) {
+      setEmbeddedToken(renewed, true);
+      return;
+    }
     setAuthToken(renewed, !isSessionOnlyAuth());
   }
+}
+
+/** Discard responses from the other shell or a previous native identity. */
+function authScopeGuard(): () => void {
+  const embedded = isDyxzEmbedded();
+  const generation = getEmbeddedGeneration();
+  return () => {
+    if (
+      embedded !== isDyxzEmbedded() ||
+      (embedded && generation !== getEmbeddedGeneration())
+    ) {
+      throw new DOMException("Session changed", "AbortError");
+    }
+  };
 }
 
 let _redirectingToSetup = false;
@@ -121,6 +158,7 @@ let _redirectingToSetup = false;
  */
 function handleSetupRequired(): void {
   markSetupRequired();
+  if (isDyxzEmbedded()) return;
   if (_redirectingToSetup) return;
   // Already on a public bootstrap route — a 503 from a background prefetch
   // must not reload the page or we loop forever.
@@ -164,6 +202,7 @@ function assertNotSetupLocked(path: string): void {
 async function check503ForSetupRequired(
   path: string,
   response: Response,
+  assertScope: () => void,
 ): Promise<boolean> {
   if (response.status !== 503) return false;
   let body: unknown = null;
@@ -178,6 +217,7 @@ async function check503ForSetupRequired(
     typeof body === "object" &&
     (body as Record<string, unknown>).setup_required === true
   ) {
+    assertScope();
     markSetupRequired();
     clearAuthToken();
     if (!isSetupApiPath(path)) {
@@ -202,12 +242,13 @@ let activeAgentId: string | null = null;
 
 /** Setter used by AgentProvider; also clears when ``null``. */
 export function setActiveAgentId(id: string | null) {
-  activeAgentId = id;
+  if (isDyxzEmbedded()) setEmbeddedAgent(id);
+  else activeAgentId = id;
 }
 
 /** Read the active agent id (e.g. from non-React code). */
 export function getActiveAgentId(): string | null {
-  return activeAgentId;
+  return isDyxzEmbedded() ? getEmbeddedAgent() : activeAgentId;
 }
 
 /**
@@ -273,12 +314,13 @@ function buildHeaders(path: string, extra?: HeadersInit): HeadersInit {
     }
   }
 
+  const scopedAgentId = getActiveAgentId();
   if (
-    activeAgentId &&
+    scopedAgentId &&
     isAgentScopedPath(path) &&
     !headers["X-Octop-Agent-Id"]
   ) {
-    headers["X-Octop-Agent-Id"] = activeAgentId;
+    headers["X-Octop-Agent-Id"] = scopedAgentId;
   }
 
   return headers;
@@ -295,12 +337,13 @@ function buildAuthHeaders(path: string): Record<string, string> {
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
+  const scopedAgentId = getActiveAgentId();
   if (
-    activeAgentId &&
+    scopedAgentId &&
     isAgentScopedPath(path) &&
     !headers["X-Octop-Agent-Id"]
   ) {
-    headers["X-Octop-Agent-Id"] = activeAgentId;
+    headers["X-Octop-Agent-Id"] = scopedAgentId;
   }
   return headers;
 }
@@ -315,6 +358,10 @@ const SESSION_UNAUTHORIZED_CODES = new Set(["AUTH_FAILED", "TOKEN_EXPIRED"]);
  * requests report an expired session.
  */
 function handleUnauthorized(): void {
+  if (isDyxzEmbedded()) {
+    window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT));
+    return;
+  }
   if (_redirectingToLogin) return;
   const path = window.location.pathname;
   if (
@@ -353,11 +400,13 @@ async function errorCodeOf(response: Response): Promise<string | undefined> {
 async function throwIfUnauthorized(
   path: string,
   response: Response,
+  assertScope: () => void,
 ): Promise<void> {
   if (response.status !== 401 || path.startsWith("/auth/")) {
     return;
   }
   const code = await errorCodeOf(response);
+  assertScope();
   // Business 401s (peer login, etc.) are not a dead local session.
   if (
     code &&
@@ -397,7 +446,9 @@ async function retryWithDesktopSession(
   url: string,
   options: RequestInit,
   response: Response,
+  assertScope: () => void,
 ): Promise<Response | null> {
+  if (isDyxzEmbedded()) return null;
   if (response.status !== 401) return null;
   // A rejected login is a credential problem, not an expired session.
   if (path.startsWith("/auth/login") || path.startsWith("/auth/device/")) {
@@ -411,6 +462,7 @@ async function retryWithDesktopSession(
   // desktop local user is renewed in place.
   if (current && !isLocalDesktopUser(current)) return null;
   const issued = await renewDesktopSession();
+  assertScope();
   if (!issued?.access_token || !isLocalDesktopUser(issued.access_token)) {
     return null;
   }
@@ -426,6 +478,7 @@ export async function request<T = unknown>(
   options: RequestInit = {},
 ): Promise<T> {
   assertNotSetupLocked(path);
+  const assertScope = authScopeGuard();
 
   const url = getApiUrl(path);
 
@@ -435,19 +488,28 @@ export async function request<T = unknown>(
     ...options,
     headers,
   });
+  assertScope();
 
-  const retried = await retryWithDesktopSession(path, url, options, response);
+  const retried = await retryWithDesktopSession(
+    path,
+    url,
+    options,
+    response,
+    assertScope,
+  );
   if (retried) response = retried;
 
-  if (await check503ForSetupRequired(path, response)) {
+  if (await check503ForSetupRequired(path, response, assertScope)) {
     throw new SetupRequiredError();
   }
 
-  await throwIfUnauthorized(path, response);
+  await throwIfUnauthorized(path, response, assertScope);
+  assertScope();
   applyRenewedAccessToken(response);
   // Desktop: bind the shell's device credential the first chance we get, so the
   // next cold start can renew instead of landing on /login.
-  if (response.ok) void registerDeviceSession(getAuthToken());
+  if (response.ok && !isDyxzEmbedded())
+    void registerDeviceSession(getAuthToken());
 
   if (!response.ok) {
     if (response.status === 403 && isAgentScopedPath(path)) {
@@ -488,6 +550,7 @@ export async function requestBlob(
   onProgress?: (loaded: number, total: number) => void,
 ): Promise<Blob> {
   assertNotSetupLocked(path);
+  const assertScope = authScopeGuard();
 
   const url = getApiUrl(path);
   const headers = buildAuthHeaders(path);
@@ -496,11 +559,13 @@ export async function requestBlob(
     headers: { ...headers, ...(options.headers as Record<string, string>) },
   });
 
-  if (await check503ForSetupRequired(path, response)) {
+  assertScope();
+  if (await check503ForSetupRequired(path, response, assertScope)) {
     throw new SetupRequiredError();
   }
 
-  await throwIfUnauthorized(path, response);
+  await throwIfUnauthorized(path, response, assertScope);
+  assertScope();
   applyRenewedAccessToken(response);
 
   if (!response.ok) {
@@ -541,6 +606,7 @@ export async function probeAuthResource(
   options: RequestInit = {},
 ): Promise<void> {
   assertNotSetupLocked(path);
+  const assertScope = authScopeGuard();
 
   const url = getApiUrl(path);
   const headers = buildAuthHeaders(path);
@@ -549,11 +615,13 @@ export async function probeAuthResource(
     headers: { ...headers, ...(options.headers as Record<string, string>) },
   });
 
-  if (await check503ForSetupRequired(path, response)) {
+  assertScope();
+  if (await check503ForSetupRequired(path, response, assertScope)) {
     throw new SetupRequiredError();
   }
 
-  await throwIfUnauthorized(path, response);
+  await throwIfUnauthorized(path, response, assertScope);
+  assertScope();
   applyRenewedAccessToken(response);
 
   if (!response.ok) {
@@ -581,6 +649,7 @@ export async function requestStream(
   options: RequestInit = {},
 ): Promise<{ contentType: string; body: ReadableStream<Uint8Array> }> {
   assertNotSetupLocked(path);
+  const assertScope = authScopeGuard();
 
   const url = getApiUrl(path);
   const headers = buildAuthHeaders(path);
@@ -589,11 +658,13 @@ export async function requestStream(
     headers: { ...headers, ...(options.headers as Record<string, string>) },
   });
 
-  if (await check503ForSetupRequired(path, response)) {
+  assertScope();
+  if (await check503ForSetupRequired(path, response, assertScope)) {
     throw new SetupRequiredError();
   }
 
-  await throwIfUnauthorized(path, response);
+  await throwIfUnauthorized(path, response, assertScope);
+  assertScope();
   applyRenewedAccessToken(response);
 
   if (!response.ok) {
@@ -628,6 +699,7 @@ export async function requestUpload<T = unknown>(
   onProgress?: UploadProgressHandler,
 ): Promise<T> {
   assertNotSetupLocked(path);
+  const assertScope = authScopeGuard();
 
   const url = getApiUrl(path);
   const headers = buildAuthHeaders(path);
@@ -676,6 +748,12 @@ export async function requestUpload<T = unknown>(
 
     xhr.onload = () => {
       void (async () => {
+        try {
+          assertScope();
+        } catch (error) {
+          reject(error);
+          return;
+        }
         const status = xhr.status;
         const responseText = xhr.responseText;
         const responseHeaders = new Headers();
@@ -688,18 +766,19 @@ export async function requestUpload<T = unknown>(
           headers: responseHeaders,
         });
 
-        if (await check503ForSetupRequired(path, response)) {
+        if (await check503ForSetupRequired(path, response, assertScope)) {
           reject(new SetupRequiredError());
           return;
         }
 
         try {
-          await throwIfUnauthorized(path, response);
+          await throwIfUnauthorized(path, response, assertScope);
         } catch (err) {
           reject(err);
           return;
         }
 
+        assertScope();
         applyRenewedAccessToken(response);
 
         if (!response.ok) {
@@ -719,7 +798,7 @@ export async function requestUpload<T = unknown>(
         } catch {
           reject(new Error("Upload failed: invalid JSON response"));
         }
-      })();
+      })().catch(reject);
     };
 
     xhr.onerror = () => reject(new Error("Network error"));

@@ -12,12 +12,14 @@ import {
 import { useNativeWindowChrome } from "./hooks/useNativeWindowChrome";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { routerBasename } from "./utils/publicUrl";
+import { embeddedBasename, isDyxzEmbedded } from "./api/embeddedSession";
 import { useTranslation } from "react-i18next";
 import MainLayout from "./layouts/MainLayout";
 import LoginPage from "./pages/Login";
 import OidcComplete from "./pages/Login/OidcComplete";
 import SetupPage from "./pages/Setup";
 import InvitePage from "./pages/Invite";
+import EmbeddedApp from "./pages/EmbeddedDyxz/EmbeddedApp";
 import AuthGuard from "./components/AuthGuard";
 import PwaUpdatePrompt from "./components/PwaUpdatePrompt";
 import DesktopWindowDragBand from "./components/DesktopWindowDragBand";
@@ -165,16 +167,24 @@ function ThemedApp() {
 }
 
 function App() {
+  const embedded = isDyxzEmbedded();
   return (
     // `useTransitions` off: with router transitions on, React keeps the old
     // page mounted while a lazy route chunk downloads and never renders the
     // Suspense fallback, so a nav click looks like it did nothing.
-    <BrowserRouter basename={routerBasename()} useTransitions={false}>
+    <BrowserRouter
+      basename={embedded ? embeddedBasename() : routerBasename()}
+      useTransitions={false}
+    >
       <GlobalErrorBoundary>
         <GlobalStyle />
-        <ThemeProvider>
-          <ThemedApp />
-        </ThemeProvider>
+        {embedded ? (
+          <EmbeddedApp />
+        ) : (
+          <ThemeProvider>
+            <ThemedApp />
+          </ThemeProvider>
+        )}
       </GlobalErrorBoundary>
     </BrowserRouter>
   );

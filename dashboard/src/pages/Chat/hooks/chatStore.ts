@@ -9,6 +9,7 @@
 
 import { getApiUrl } from "../../../api/config";
 import { getAuthToken } from "../../../api/request";
+import { isDyxzEmbedded } from "../../../api/embeddedSession";
 import type { TokenUsage } from "../../../api/types";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import { buildDashboardChatWsUrl } from "../../../api/modules/wsChat";
@@ -223,6 +224,7 @@ export function consumePendingPrefillAttachments(): ChatAttachment[] {
 // Survives navigating away from /chat and back; keyed per agent + thread.
 
 const DRAFT_STORAGE_PREFIX = "octop:chat-draft:";
+const embeddedDrafts = new Map<string, string>();
 
 function draftStorageKey(
   agentId: string,
@@ -237,6 +239,8 @@ export function readInputDraft(
   threadId: string | null | undefined,
 ): string {
   if (!agentId) return "";
+  if (isDyxzEmbedded())
+    return embeddedDrafts.get(draftStorageKey(agentId, threadId)) ?? "";
   try {
     return sessionStorage.getItem(draftStorageKey(agentId, threadId)) ?? "";
   } catch {
@@ -251,6 +255,12 @@ export function writeInputDraft(
   text: string,
 ): void {
   if (!agentId) return;
+  if (isDyxzEmbedded()) {
+    const key = draftStorageKey(agentId, threadId);
+    if (text) embeddedDrafts.set(key, text);
+    else embeddedDrafts.delete(key);
+    return;
+  }
   try {
     const key = draftStorageKey(agentId, threadId);
     if (text) sessionStorage.setItem(key, text);
@@ -1168,6 +1178,14 @@ export function removeSession(sessionId: string) {
   clearStreamWatchdog(sessionId);
   clearInflightTail(sessionId);
   closeLiveSocket(sessionId, { intentional: true, userCancelled: true });
+}
+
+/** Drop cached conversations and live transports when the native account changes. */
+export function resetChatSessions(): void {
+  for (const id of sessionStates.keys()) removeSession(id);
+  _pendingPrefillText = "";
+  _pendingPrefillAttachments = [];
+  embeddedDrafts.clear();
 }
 
 /** Drop a session map key without destroying the underlying state object.

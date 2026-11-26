@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import type { ReactNode } from "react";
@@ -460,7 +461,14 @@ export function mapBridgeAgent(
   };
 }
 
-export function AgentProvider({ children }: { children: ReactNode }) {
+export function AgentProvider({
+  children,
+  persistSelection = true,
+}: {
+  children: ReactNode;
+  persistSelection?: boolean;
+}) {
+  const selection = useRef<string | null>(null);
   const user = useCurrentUser();
   const includeBridge = userCan(user, "bridge");
   const [agents, setAgents] = useState<OctopAgent[]>([]);
@@ -468,19 +476,23 @@ export function AgentProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const persistAndApply = useCallback((id: string | null) => {
-    setActiveAgentIdState((prev) => {
-      // Skip the re-render when the id hasn't changed.
-      if (prev === id) return prev;
-      if (id) {
-        localStorage.setItem(STORAGE_KEY, id);
-      } else {
-        localStorage.removeItem(STORAGE_KEY);
-      }
-      setActiveAgentId(id); // populates request.ts module-level cache
-      return id;
-    });
-  }, []);
+  const persistAndApply = useCallback(
+    (id: string | null) => {
+      selection.current = id;
+      setActiveAgentIdState((prev) => {
+        // Skip the re-render when the id hasn't changed.
+        if (prev === id) return prev;
+        if (persistSelection && id) {
+          localStorage.setItem(STORAGE_KEY, id);
+        } else if (persistSelection) {
+          localStorage.removeItem(STORAGE_KEY);
+        }
+        setActiveAgentId(id); // populates request.ts module-level cache
+        return id;
+      });
+    },
+    [persistSelection],
+  );
 
   const refresh = useCallback(
     async (options?: { silent?: boolean; force?: boolean }): Promise<void> => {
@@ -514,7 +526,9 @@ export function AgentProvider({ children }: { children: ReactNode }) {
 
         // Reconcile selection with what the server reports. Keep a
         // disconnected remote pin instead of jumping to the first local expert.
-        const stored = localStorage.getItem(STORAGE_KEY);
+        const stored = persistSelection
+          ? localStorage.getItem(STORAGE_KEY)
+          : selection.current;
         const haveStored = stored && merged.some((a) => a.agent_id === stored);
         if (haveStored) {
           persistAndApply(stored);
@@ -533,7 +547,7 @@ export function AgentProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [includeBridge, persistAndApply],
+    [includeBridge, persistAndApply, persistSelection],
   );
 
   // Initial fetch — fire once on mount. Login flow lives elsewhere; this

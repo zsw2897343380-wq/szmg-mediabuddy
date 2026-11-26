@@ -174,12 +174,15 @@ export const octopThreadsApi = {
       `/agents/${encodeURIComponent(agentId)}/threads?limit=${limit}`,
     ),
 
-  create: (agentId: string, options?: { rebind?: boolean }) =>
+  create: (
+    agentId: string,
+    options?: { rebind?: boolean; signal?: AbortSignal },
+  ) =>
     request<{ thread_id: string; session_key: string }>(
       `/agents/${encodeURIComponent(agentId)}/threads${
         options?.rebind === false ? "?rebind=false" : ""
       }`,
-      { method: "POST" },
+      { method: "POST", signal: options?.signal },
     ),
 
   historyMigrationStatus: (agentId: string) =>

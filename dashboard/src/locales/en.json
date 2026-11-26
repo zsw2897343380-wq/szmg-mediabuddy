@@ -8431,5 +8431,285 @@
     "conflict": "An uploaded skill already uses this slug",
     "editListing": "Edit shared skill",
     "lifecycleHint": "Published skills are available to all users. Unpublishing preserves installed personal copies and built-in agent capabilities."
+  },
+  "embedded": {
+    "features": "All features",
+    "home": "Back to chat home",
+    "loginRequired": "Sign in with First Scene to use this feature.",
+    "loginContinue": "Sign in and continue",
+    "sessionExpired": "Your session has expired. Sign in again to continue.",
+    "subtitle": "The AI workspace for media professionals",
+    "try": "Try these",
+    "shuffle": "Refresh",
+    "placeholder": "What can I help you with today?",
+    "input": "Message",
+    "send": "Send",
+    "stop": "Stop generating",
+    "cancel": "Cancel",
+    "back": "Back",
+    "history": "Task history",
+    "menu": "Menu",
+    "newChat": "New task",
+    "categories": "Task categories",
+    "noHistory": "No tasks yet. Sent messages will appear here.",
+    "guestHistory": "Start a chat and sign in to view your task history.",
+    "disclaimer": "AI-generated content. Verify important information.",
+    "authenticating": "Checking your app session. Complete sign-in in the native screen…",
+    "failed": "Sign-in or connection failed. Your draft is saved; please retry.",
+    "outside": "Open this page in the First Scene app to continue.",
+    "timeout": "Sign-in timed out. Complete app sign-in and try again.",
+    "cancelled": "Cancelled. Your draft is saved.",
+    "working": "Working…",
+    "more": "Load earlier messages",
+    "retry": "Retry",
+    "attach": "Add attachment",
+    "removeFile": "Remove attachment",
+    "mode": "Response mode",
+    "auto": "Auto",
+    "fast": "Quick answer",
+    "deep": "Deep thinking",
+    "accountChanged": "App account changed. A new chat was opened for this account.",
+    "catalog": [
+      {
+        "name": "Media assistant",
+        "color": "#7859ee",
+        "skills": [
+          {
+            "name": "Shenzhen updates",
+            "prompts": [
+              "Help me get started with shenzhen updates",
+              "Create a practical plan for shenzhen updates",
+              "Review my material for shenzhen updates",
+              "Suggest improvements for shenzhen updates"
+            ]
+          },
+          {
+            "name": "APEC coverage",
+            "prompts": [
+              "Help me get started with apec coverage",
+              "Create a practical plan for apec coverage",
+              "Review my material for apec coverage",
+              "Suggest improvements for apec coverage"
+            ]
+          },
+          {
+            "name": "Innovation",
+            "prompts": [
+              "Help me get started with innovation",
+              "Create a practical plan for innovation",
+              "Review my material for innovation",
+              "Suggest improvements for innovation"
+            ]
+          },
+          {
+            "name": "Data research",
+            "prompts": [
+              "Help me get started with data research",
+              "Create a practical plan for data research",
+              "Review my material for data research",
+              "Suggest improvements for data research"
+            ]
+          },
+          {
+            "name": "Image research",
+            "prompts": [
+              "Help me get started with image research",
+              "Create a practical plan for image research",
+              "Review my material for image research",
+              "Suggest improvements for image research"
+            ]
+          },
+          {
+            "name": "Video research",
+            "prompts": [
+              "Help me get started with video research",
+              "Create a practical plan for video research",
+              "Review my material for video research",
+              "Suggest improvements for video research"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Newsroom",
+        "color": "#4285ff",
+        "skills": [
+          {
+            "name": "Story planning",
+            "prompts": [
+              "Help me get started with story planning",
+              "Create a practical plan for story planning",
+              "Review my material for story planning",
+              "Suggest improvements for story planning"
+            ]
+          },
+          {
+            "name": "News writing",
+            "prompts": [
+              "Help me get started with news writing",
+              "Create a practical plan for news writing",
+              "Review my material for news writing",
+              "Suggest improvements for news writing"
+            ]
+          },
+          {
+            "name": "Fact checking",
+            "prompts": [
+              "Help me get started with fact checking",
+              "Create a practical plan for fact checking",
+              "Review my material for fact checking",
+              "Suggest improvements for fact checking"
+            ]
+          },
+          {
+            "name": "Video scripts",
+            "prompts": [
+              "Help me get started with video scripts",
+              "Create a practical plan for video scripts",
+              "Review my material for video scripts",
+              "Suggest improvements for video scripts"
+            ]
+          },
+          {
+            "name": "Presenter scripts",
+            "prompts": [
+              "Help me get started with presenter scripts",
+              "Create a practical plan for presenter scripts",
+              "Review my material for presenter scripts",
+              "Suggest improvements for presenter scripts"
+            ]
+          },
+          {
+            "name": "Coverage review",
+            "prompts": [
+              "Help me get started with coverage review",
+              "Create a practical plan for coverage review",
+              "Review my material for coverage review",
+              "Suggest improvements for coverage review"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Audio & video",
+        "color": "#9465ef",
+        "skills": [
+          {
+            "name": "Video scripts",
+            "prompts": [
+              "Help me get started with video scripts",
+              "Create a practical plan for video scripts",
+              "Review my material for video scripts",
+              "Suggest improvements for video scripts"
+            ]
+          },
+          {
+            "name": "Presenter scripts",
+            "prompts": [
+              "Help me get started with presenter scripts",
+              "Create a practical plan for presenter scripts",
+              "Review my material for presenter scripts",
+              "Suggest improvements for presenter scripts"
+            ]
+          },
+          {
+            "name": "Storyboarding",
+            "prompts": [
+              "Help me get started with storyboarding",
+              "Create a practical plan for storyboarding",
+              "Review my material for storyboarding",
+              "Suggest improvements for storyboarding"
+            ]
+          },
+          {
+            "name": "Editing plans",
+            "prompts": [
+              "Help me get started with editing plans",
+              "Create a practical plan for editing plans",
+              "Review my material for editing plans",
+              "Suggest improvements for editing plans"
+            ]
+          },
+          {
+            "name": "Cover design",
+            "prompts": [
+              "Help me get started with cover design",
+              "Create a practical plan for cover design",
+              "Review my material for cover design",
+              "Suggest improvements for cover design"
+            ]
+          },
+          {
+            "name": "Subtitle review",
+            "prompts": [
+              "Help me get started with subtitle review",
+              "Create a practical plan for subtitle review",
+              "Review my material for subtitle review",
+              "Suggest improvements for subtitle review"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Distribution",
+        "color": "#12a99f",
+        "skills": [
+          {
+            "name": "Distribution planning",
+            "prompts": [
+              "Help me get started with distribution planning",
+              "Create a practical plan for distribution planning",
+              "Review my material for distribution planning",
+              "Suggest improvements for distribution planning"
+            ]
+          },
+          {
+            "name": "Headlines",
+            "prompts": [
+              "Help me get started with headlines",
+              "Create a practical plan for headlines",
+              "Review my material for headlines",
+              "Suggest improvements for headlines"
+            ]
+          },
+          {
+            "name": "Platform operations",
+            "prompts": [
+              "Help me get started with platform operations",
+              "Create a practical plan for platform operations",
+              "Review my material for platform operations",
+              "Suggest improvements for platform operations"
+            ]
+          },
+          {
+            "name": "Event planning",
+            "prompts": [
+              "Help me get started with event planning",
+              "Create a practical plan for event planning",
+              "Review my material for event planning",
+              "Suggest improvements for event planning"
+            ]
+          },
+          {
+            "name": "Data analysis",
+            "prompts": [
+              "Help me get started with data analysis",
+              "Create a practical plan for data analysis",
+              "Review my material for data analysis",
+              "Suggest improvements for data analysis"
+            ]
+          },
+          {
+            "name": "Performance review",
+            "prompts": [
+              "Help me get started with performance review",
+              "Create a practical plan for performance review",
+              "Review my material for performance review",
+              "Suggest improvements for performance review"
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

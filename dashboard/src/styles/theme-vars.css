@@ -7,7 +7,8 @@
 
 /* ---------- LIGHT THEME ---------- */
 :root,
-html[data-theme="light"] {
+html[data-theme="light"],
+[data-embedded-theme="light"] {
   /* ---- Backgrounds ---- */
   --fn-bg-primary: #ffffff;
   --fn-bg-secondary: #f7f8fa;

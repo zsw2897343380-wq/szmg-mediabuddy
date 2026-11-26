@@ -1,0 +1,337 @@
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Link } from "react-router-dom";
+import zh from "../../locales/zh.json";
+const mocks = vi.hoisted(() => ({
+  native: vi.fn(),
+  exchange: vi.fn(),
+  agent: vi.fn(),
+  create: vi.fn(),
+  send: vi.fn(),
+  history: vi.fn(),
+  remove: vi.fn(),
+  load: vi.fn(),
+  session: vi.fn(),
+}));
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({
+    t: (key: string) =>
+      key
+        .split(".")
+        .reduce<unknown>(
+          (o, k) =>
+            o && typeof o === "object"
+              ? (o as Record<string, unknown>)[k]
+              : undefined,
+          zh,
+        ) || key,
+    i18n: { language: "zh" },
+  }),
+}));
+vi.mock("./nativeLogin", async (original) => ({
+  ...(await original<typeof import("./nativeLogin")>()),
+  nativeCredential: mocks.native,
+}));
+vi.mock("../../api/modules/dyxz", () => ({
+  dyxzApi: { exchange: mocks.exchange },
+}));
+vi.mock("../../api/modules/embeddedDyxz", () => ({
+  embeddedDyxzApi: { defaultAgent: mocks.agent, session: mocks.session },
+}));
+vi.mock("../../api/modules/octopThreads", () => ({
+  octopThreadsApi: { create: mocks.create, list: mocks.history },
+}));
+vi.mock("../../api/modules/upload", () => ({ uploadFile: vi.fn() }));
+vi.mock("../../api/modules/auth", () => ({
+  isMfaChallenge: (result: { mfa_required?: boolean }) =>
+    result.mfa_required === true,
+}));
+vi.mock("../Chat/hooks/useChat", () => ({
+  useChat: () => ({
+    messages: [],
+    isStreaming: false,
+    loadHistory: mocks.load,
+    sendMessage: mocks.send,
+  }),
+}));
+vi.mock("../Chat/hooks/chatStore", () => ({
+  removeSession: mocks.remove,
+  resetChatSessions: vi.fn(),
+}));
+vi.mock("../../hooks/useServerCapabilities", () => ({
+  useServerCapabilities: () => ({ mobileEnabled: false }),
+}));
+vi.mock("./EmbeddedRoutes", () => ({
+  default: () => (
+    <div>
+      business-page<Link to="/knowledge-bases">open-knowledge</Link>
+    </div>
+  ),
+}));
+vi.mock("./EmbeddedMessages", () => ({ default: () => null }));
+vi.mock("./MfaVerification", () => ({
+  default: ({ onComplete }: { onComplete: (r: unknown) => void }) => (
+    <button
+      onClick={() =>
+        onComplete({ access_token: "mfa-token", expires_in: 3600 })
+      }
+    >
+      verify-mfa
+    </button>
+  ),
+}));
+import EmbeddedPage from ".";
+function EmbeddedDyxz({ path = "/" }: { path?: string }) {
+  return (
+    <MemoryRouter initialEntries={[path]}>
+      <EmbeddedPage />
+    </MemoryRouter>
+  );
+}
+import { getEmbeddedToken, setEmbeddedToken } from "../../api/embeddedSession";
+import { UNAUTHORIZED_EVENT } from "../../api/request";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  setEmbeddedToken("");
+  mocks.native.mockResolvedValue({ uid: "member-1", token: "native-1" });
+  mocks.exchange.mockResolvedValue({
+    access_token: "octop-1",
+    expires_in: 3600,
+  });
+  mocks.agent.mockResolvedValue({ agent_id: "private-1" });
+  mocks.create.mockResolvedValue({ thread_id: "thread-1" });
+  mocks.history.mockResolvedValue([]);
+  mocks.session.mockResolvedValue({
+    id: 1,
+    username: "tester",
+    role: "user",
+    permissions: ["experts", "tasks", "knowledge_bases"],
+  });
+});
+function compose(text = "请帮我写一篇新闻稿") {
+  fireEvent.change(screen.getByRole("textbox", { name: "消息内容" }), {
+    target: { value: text },
+  });
+}
+function send() {
+  fireEvent.click(screen.getByRole("button", { name: "发送" }));
+}
+
+describe("embedded chat login gate", () => {
+  it("keeps a verified business session across internal page navigation", async () => {
+    render(<EmbeddedDyxz path="/experts" />);
+    await screen.findByText("business-page");
+    fireEvent.click(screen.getByRole("link", { name: "open-knowledge" }));
+    expect(screen.getByText("business-page")).toBeTruthy();
+    expect(mocks.native).toHaveBeenCalledTimes(1);
+  });
+  it("removes protected pages on session expiry and offers native login again", async () => {
+    render(<EmbeddedDyxz path="/tasks" />);
+    await screen.findByText("business-page");
+    act(() => {
+      setEmbeddedToken("");
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    });
+    expect(screen.queryByText("business-page")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "登录并继续" }));
+    await screen.findByText("business-page");
+    expect(mocks.native).toHaveBeenCalledTimes(2);
+  });
+  it("offers the ordinary user feature entries without authenticating a guest", () => {
+    render(<EmbeddedDyxz />);
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.menu }));
+    expect(
+      within(
+        screen.getByRole("navigation", { name: zh.embedded.features }),
+      ).getByRole("button", { name: zh.nav.assistant }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: zh.capabilityCenter.title }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: zh.nav.tasks })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: zh.nav.knowledgeBases }),
+    ).toBeTruthy();
+    expect(mocks.native).not.toHaveBeenCalled();
+  });
+  it("authenticates before entering a feature and preserves the home draft", async () => {
+    render(<EmbeddedDyxz />);
+    compose("保留这份草稿");
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.menu }));
+    fireEvent.click(screen.getByRole("button", { name: zh.nav.tasks }));
+    await screen.findByText("business-page");
+    expect(mocks.native).toHaveBeenCalledTimes(1);
+    expect(mocks.send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "返回聊天首页" }));
+    expect(
+      (screen.getByRole("textbox", { name: "消息内容" }) as HTMLTextAreaElement)
+        .value,
+    ).toBe("保留这份草稿");
+  });
+  it("gates direct feature links and lets a cancelled login retry", async () => {
+    mocks.native.mockRejectedValueOnce(new Error("cancelled"));
+    render(<EmbeddedDyxz path="/knowledge-bases" />);
+    await screen.findByRole("button", { name: "登录并继续" });
+    expect(screen.queryByText("business-page")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "登录并继续" }));
+    await screen.findByText("business-page");
+  });
+  it("uses the verified permissions for feature menu visibility", async () => {
+    mocks.session.mockResolvedValue({
+      id: 1,
+      role: "user",
+      permissions: ["tasks"],
+    });
+    render(<EmbeddedDyxz path="/tasks" />);
+    await screen.findByText("business-page");
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.menu }));
+    expect(screen.getByRole("button", { name: zh.nav.tasks })).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: zh.capabilityCenter.title }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: zh.nav.knowledgeBases }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: zh.sharedSkills.title }),
+    ).toBeNull();
+  });
+  it("refreshes a revoked Octop session before sending another turn", async () => {
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+    mocks.session.mockRejectedValueOnce(
+      new Error('Request failed: 401 - {"error":{"code":"AUTH_FAILED"}}'),
+    );
+    mocks.exchange.mockResolvedValue({
+      access_token: "renewed-octop",
+      expires_in: 3600,
+    });
+    compose("继续");
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
+    expect(mocks.exchange).toHaveBeenCalledTimes(2);
+    expect(getEmbeddedToken()).toBe("renewed-octop");
+  });
+  it("shows the guest workbench without loading SDK or authenticated APIs", () => {
+    render(<EmbeddedDyxz />);
+    expect(screen.getByRole("heading", { name: "MediaBuddy" })).toBeTruthy();
+    expect(mocks.native).not.toHaveBeenCalled();
+    expect(mocks.exchange).not.toHaveBeenCalled();
+    expect(mocks.agent).not.toHaveBeenCalled();
+    expect(mocks.history).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "历史任务" }));
+    expect(mocks.native).not.toHaveBeenCalled();
+  });
+  it("authenticates on first send and sends the draft exactly once", async () => {
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+    expect(mocks.exchange).toHaveBeenCalledWith(
+      { uid: "member-1", token: "native-1" },
+      expect.any(AbortSignal),
+    );
+    expect(mocks.send.mock.calls[0][0]).toBe("请帮我写一篇新闻稿");
+    expect(mocks.send.mock.calls[0][2]).toBe("private-1");
+    expect(getEmbeddedToken()).toBe("octop-1");
+  });
+  it("keeps the draft when native login rejects and supports retry", async () => {
+    mocks.native.mockRejectedValueOnce(new Error("cancelled"));
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+      "请帮我写一篇新闻稿",
+    );
+    expect(mocks.send).not.toHaveBeenCalled();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+  });
+  it("never sends a late native result after the user cancels", async () => {
+    let resolve!: (value: unknown) => void;
+    mocks.native.mockReturnValue(
+      new Promise((r) => {
+        resolve = r;
+      }),
+    );
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    await act(async () => resolve({ uid: "member-1", token: "native-1" }));
+    expect(mocks.exchange).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect((screen.getByRole("textbox") as HTMLTextAreaElement).value).toBe(
+      "请帮我写一篇新闻稿",
+    );
+  });
+  it("does not submit an IME confirmation Enter", async () => {
+    render(<EmbeddedDyxz />);
+    compose();
+    fireEvent.keyDown(screen.getByRole("textbox"), {
+      key: "Enter",
+      isComposing: true,
+    });
+    fireEvent.keyDown(screen.getByRole("textbox"), {
+      key: "Enter",
+      keyCode: 229,
+    });
+    expect(mocks.native).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+  });
+  it("checks native identity each send, while reusing a verified Octop session", async () => {
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+    compose("继续");
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
+    expect(mocks.native).toHaveBeenCalledTimes(2);
+    expect(mocks.exchange).toHaveBeenCalledTimes(1);
+  });
+  it("never sends into the previous user's thread after an app account switch", async () => {
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+    mocks.native.mockResolvedValue({ uid: "member-2", token: "native-2" });
+    mocks.agent.mockResolvedValue({ agent_id: "private-2" });
+    mocks.create.mockResolvedValue({ thread_id: "thread-2" });
+    compose("新的问题");
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
+    expect(mocks.remove).toHaveBeenCalledWith("thread-1");
+    expect(mocks.send.mock.calls[1][2]).toBe("private-2");
+    expect(mocks.send.mock.calls[1][4]).toBe("thread-2");
+  });
+  it("waits for required MFA before creating an assistant or sending", async () => {
+    mocks.exchange.mockResolvedValue({
+      mfa_required: true,
+      methods: ["totp"],
+      mfa_token: "challenge",
+    });
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await screen.findByRole("button", { name: "verify-mfa" });
+    expect(mocks.agent).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "verify-mfa" }));
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+    expect(getEmbeddedToken()).toBe("mfa-token");
+  });
+});
