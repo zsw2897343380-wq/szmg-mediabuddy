@@ -282,6 +282,16 @@ async function fetchAgents(includeBridge: boolean): Promise<FetchAgentsResult> {
     const { request } = await import("../api/request");
     local = await request<OctopAgent[]>("/agents");
   }
+  if (!local.some((agent) => agent.is_owner !== false)) {
+    const { request } = await import("../api/request");
+    const defaultAgent = await request<OctopAgent>("/agents/default", {
+      method: "POST",
+    });
+    local = [
+      ...local.filter((agent) => agent.agent_id !== defaultAgent.agent_id),
+      defaultAgent,
+    ];
+  }
   const { remote, liveConnectionIds, resolvedConnectionIds } = includeBridge
     ? await fetchBridgeShadowAgents()
     : {

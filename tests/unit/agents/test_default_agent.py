@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from octop.infra.agents.experts.catalog import ExpertCatalog
+from octop.infra.agents.experts.catalog import ExpertCatalog, default_library_root
 from octop.infra.agents.experts.default_agent import (
     DEFAULT_EXPERT_ID,
     SETUP_DEFAULT_AGENT_ID,
@@ -178,3 +178,15 @@ async def test_bootstrap_requires_catalog() -> None:
     registry.list_agents.return_value = []
     with pytest.raises(OctopError):
         await bootstrap_default_agent(registry, None, user_id=1, locale="zh")
+
+
+async def test_bundled_general_assistant_available_without_market(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OCTOP_PORTAL_ORIGIN", "")
+    catalog = ExpertCatalog(default_library_root())
+    catalog.refresh()
+    server = MagicMock()
+    server.expert_catalog = catalog
+    assert await materialize_market_expert(server, DEFAULT_EXPERT_ID)
+    assert catalog.get(DEFAULT_EXPERT_ID) is not None

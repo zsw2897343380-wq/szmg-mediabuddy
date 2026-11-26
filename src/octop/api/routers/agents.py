@@ -6,7 +6,7 @@ import json
 import logging
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import Response
 
 from octop.api.common.agent import (
@@ -25,6 +25,7 @@ from octop.infra.agents.experts.avatar import (
     read_workspace_avatar,
     write_workspace_avatar,
 )
+from octop.infra.agents.experts.default_agent import ensure_default_agent
 from octop.infra.agents.settings.compaction import COMPACTION_CONFIG_KEY, compaction_for_api
 from octop.infra.agents.settings.profile import (
     id_list_from_row,
@@ -40,6 +41,7 @@ from octop.infra.agents.settings.runtime_limits import (
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess
 from octop.infra.users.permissions import user_has_permission
+from octop.infra.utils.locale import resolve_request_locale
 
 logger = logging.getLogger(__name__)
 
@@ -338,6 +340,27 @@ async def list_agents(
             )
             for r in rows
         ],
+    )
+
+
+@router.post(
+    "/default",
+    summary="Ensure a personal default assistant",
+    description="Creates a bundled general assistant only when the current user has no owned agents. Does not require the expert market.",
+)
+async def default_agent(
+    request: Request,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    row = await ensure_default_agent(
+        server, user_id=user.id, locale=resolve_request_locale(request)
+    )
+    return _row_dict(
+        row,
+        viewer_user_id=user.id,
+        server=server,
+        bootstrap_pending=_bootstrap_pending_for(server, row.agent_id),
     )
 
 

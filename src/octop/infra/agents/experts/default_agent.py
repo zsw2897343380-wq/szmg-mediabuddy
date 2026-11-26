@@ -192,3 +192,32 @@ async def try_bootstrap_default_agent(
         )
     except Exception as exc:  # pragma: no cover - logged; user creation should still succeed
         logger.warning("could not auto-create default agent for user %s: %s", user_id, exc)
+
+
+async def ensure_default_agent(server: Any, *, user_id: int, locale: str) -> Any:
+    """Return an owned agent, creating the bundled general assistant if needed.
+
+    A stable per-user ID also prevents duplicate default agents when multiple
+    tabs or server replicas initialize the same account concurrently.
+    """
+    if server.app_runtime is None:
+        raise OctopError(ErrorCode.DEFAULT_EXPERT_FAILED, "agent runtime unavailable")
+    registry = server.app_runtime.agent_registry
+    owned = registry.list_agents(user_id)
+    if owned:
+        return owned[0]
+    try:
+        row = await bootstrap_first_expert(
+            server, user_id=user_id, locale=locale, agent_id=f"default-u{user_id}"
+        )
+    except Exception:
+        owned = registry.list_agents(user_id)
+        if owned:
+            return owned[0]
+        raise
+    if row is not None:
+        return row
+    owned = registry.list_agents(user_id)
+    if owned:
+        return owned[0]
+    raise OctopError(ErrorCode.DEFAULT_EXPERT_FAILED, "could not create default assistant")

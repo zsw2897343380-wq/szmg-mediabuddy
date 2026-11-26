@@ -7,6 +7,7 @@ shape matches production exactly.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -19,10 +20,10 @@ async def test_list_experts_hides_blank_template(env: Any) -> None:
     assert r.status_code == 200
     rows = r.json()
     ids = {row["id"] for row in rows}
-    # Product templates live in the expert market. The blank ``default`` scaffold
+    # The general assistant is bundled for offline first-chat initialization. The blank ``default`` scaffold
     # stays on disk for one-click create, and the list API hides it.
     assert "default" not in ids
-    assert "general-assistant" not in ids
+    assert "general-assistant" in ids
 
 
 async def test_get_expert_includes_prompt_files(env: Any) -> None:
@@ -360,8 +361,17 @@ async def test_get_expert_includes_file_contents(env: Any) -> None:
     assert isinstance(first["content"], str) and first["content"]
 
 
-async def test_get_expert_file_contents_limited_to_preview_paths(env: Any) -> None:
-    c, _srv, auth = env
+async def test_get_expert_file_contents_limited_to_preview_paths(
+    env: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.agents.experts.catalog import ExpertCatalog
+
+    c, srv, auth = env
+    # Use a fixture with skills to exercise preview filtering independently of
+    # the bundled general assistant's intentionally minimal contents.
+    catalog = ExpertCatalog(Path(__file__).parents[1] / "support" / "fixtures")
+    catalog.refresh()
+    monkeypatch.setattr(srv, "expert_catalog", catalog)
     r = await c.get("/api/experts/general-assistant", headers=auth)
     assert r.status_code == 200
     body = r.json()
