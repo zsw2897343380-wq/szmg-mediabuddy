@@ -1,11 +1,11 @@
 .page {
   --embed-bg: #fff;
   --embed-text: #24242b;
-  --embed-muted: #8a8b96;
+  --embed-muted: #71717e;
   --embed-line: #ececf0;
   --embed-soft: #f6f6f8;
   color-scheme: light;
-  min-height: 100vh;
+  height: 100vh;
   height: 100dvh;
   background: #f7f7f9;
   color: var(--embed-text);
@@ -29,9 +29,8 @@
     opacity: 0.4;
   }
   button:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible {
-    outline: 2px solid #7859ee;
+  select:focus-visible {
+    outline: 2px solid #555561;
     outline-offset: 3px;
   }
 }
@@ -43,10 +42,12 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
 }
 .header {
   padding: max(10px, env(safe-area-inset-top)) 18px 10px;
   min-height: 60px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -60,8 +61,9 @@
     border: 0;
     background: none;
     color: inherit;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
     display: grid;
     place-items: center;
   }
@@ -123,14 +125,15 @@
   overflow-y: auto;
   flex: 1;
   min-height: 0;
-  padding: 0 22px 20px;
+  padding: 0 20px 24px;
   overscroll-behavior: contain;
 }
 .hero {
   text-align: center;
-  padding: 36px 0 29px;
+  padding: 32px 0 24px;
   h1 {
-    font-size: clamp(1.8rem, 1.5rem + 1.3vw, 2.6rem);
+    font-size: clamp(28px, 5vw, 36px);
+    line-height: 1.25;
     letter-spacing: -1px;
     font-weight: 650;
     margin: 8px 0;
@@ -138,6 +141,8 @@
   p {
     color: var(--embed-muted);
     font-size: 14px;
+    margin: 10px 0 0;
+    line-height: 1.6;
   }
 }
 .brandMark {
@@ -156,34 +161,61 @@
   }
 }
 .tabs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 5px;
-  margin-bottom: 22px;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin-bottom: 20px;
+  padding: 4px;
+  border-bottom: 1px solid var(--embed-line);
   button {
+    position: relative;
+    flex: 1 0 72px;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     font-size: 13px;
-    padding: 9px 0 12px;
-    border-bottom: 2px solid transparent;
+    padding: 6px 4px 14px;
     white-space: nowrap;
   }
+  button > span:first-child {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--embed-soft);
+    font-size: 20px;
+  }
   button.active {
-    border-bottom-color: #24242b;
     font-weight: 600;
+    &::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      width: 24px;
+      height: 3px;
+      border-radius: 3px;
+      background: var(--embed-text);
+    }
+    > span:first-child {
+      background: #efedf8;
+    }
   }
 }
 .skills {
   display: flex;
   flex-wrap: wrap;
-  gap: 9px;
+  gap: 8px;
   button {
     border: 1px solid var(--embed-line);
-    border-radius: 18px;
-    padding: 8px 12px;
-    font-size: 12px;
+    border-radius: 22px;
+    min-height: 40px;
+    max-width: 100%;
+    padding: 9px 13px;
+    font-size: 13px;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
   }
   button.selected {
     border-color: #24242b;
@@ -197,26 +229,37 @@
   align-items: center;
   color: var(--embed-muted);
   font-size: 12px;
-  margin: 28px 0 8px;
+  margin: 24px 0 8px;
   button {
     display: flex;
     align-items: center;
     gap: 5px;
     padding: 8px 0 8px 10px;
+    min-height: 40px;
   }
 }
 .tasks {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   button {
-    padding: 15px 0;
+    padding: 14px 16px;
     width: 100%;
     text-align: left;
-    border-bottom: 1px solid var(--embed-line);
+    border: 1px solid var(--embed-line);
+    border-radius: 14px;
+    background: #fafafb;
+    min-height: 50px;
     font-size: 14px;
     display: flex;
     align-items: center;
     gap: 15px;
     line-height: 1.6;
     justify-content: space-between;
+    span {
+      overflow-wrap: anywhere;
+      min-width: 0;
+    }
   }
   svg {
     color: var(--embed-muted);
@@ -224,17 +267,23 @@
   }
 }
 .footer {
-  padding: 12px 16px max(9px, env(safe-area-inset-bottom));
+  padding: 12px 16px max(10px, env(safe-area-inset-bottom));
   background: var(--embed-bg);
   flex-shrink: 0;
 }
 .composer {
   border: 1px solid var(--embed-line);
   border-radius: 20px;
-  padding: 13px 14px 9px;
+  padding: 12px 12px 8px;
   background: var(--embed-bg);
-  box-shadow: 0 3px 16px #00000004;
+  box-shadow: 0 4px 20px #24242b06;
+  // Indicate focus on the whole composer instead of drawing a second box inside it.
+  &:focus-within {
+    border-color: #73737f;
+    box-shadow: 0 0 0 1px #73737f;
+  }
   textarea {
+    box-sizing: border-box;
     display: block;
     color: var(--embed-text);
     background: transparent;
@@ -243,8 +292,14 @@
     font-size: 16px;
     line-height: 1.6;
     border: 0;
-    min-height: 55px;
-    max-height: 160px;
+    padding: 2px 4px;
+    min-height: 56px;
+    max-height: min(144px, 25dvh);
+    overflow-y: auto;
+    outline: none;
+    &:focus-visible {
+      outline: none;
+    }
     &::placeholder {
       color: var(--embed-muted);
     }
@@ -256,8 +311,9 @@
   align-items: center;
   margin-top: 9px;
   button {
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
     display: grid;
     place-items: center;
     border-radius: 50%;
@@ -266,10 +322,11 @@
     margin-left: auto;
     border: 0;
     border-radius: 8px;
-    padding: 8px;
+    padding: 8px 10px;
+    min-height: 44px;
     color: var(--embed-text);
     background: var(--embed-soft);
-    font-size: 12px;
+    font-size: 14px;
     max-width: 155px;
   }
   button.send {
@@ -279,7 +336,7 @@
 }
 .disclaimer {
   text-align: center;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--embed-muted);
   margin: 10px 0 0;
 }
@@ -380,26 +437,43 @@
     border-right: 1px solid var(--embed-line);
   }
   .main {
-    padding-inline: 72px;
+    padding-inline: 48px;
   }
   .hero {
     padding-top: 45px;
   }
-  .brandMark {
-    display: block;
-  }
   .tabs {
     margin-top: 10px;
   }
-  .tabs button {
-    flex-direction: row;
-    justify-content: center;
-  }
   .footer {
-    padding-inline: 60px;
+    padding-inline: 40px;
   }
   .skills button {
     font-size: 13px;
+  }
+}
+@media (hover: hover) {
+  .header button:hover,
+  .tasks button:hover,
+  .skills button:not(.selected):hover {
+    background: #f0f0f4;
+  }
+}
+@media (forced-colors: active) {
+  .composer:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}
+@media (max-width: 480px) {
+  .hero {
+    padding: 24px 0 16px;
+    h1 {
+      margin: 0;
+    }
+  }
+  .section {
+    margin-top: 18px;
   }
 }
 @media (max-height: 740px) {

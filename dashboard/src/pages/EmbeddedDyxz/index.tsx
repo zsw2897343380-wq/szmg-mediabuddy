@@ -76,6 +76,13 @@ export default function EmbeddedDyxz() {
   const { loadHistory } = chat;
 
   useEffect(() => {
+    const textarea = input.current;
+    if (!textarea || !home) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [draft, home]);
+
+  useEffect(() => {
     const sessions = ownedSessions.current;
     setEmbeddedToken("");
     return () => {
