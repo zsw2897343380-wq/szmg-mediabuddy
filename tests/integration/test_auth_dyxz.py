@@ -64,7 +64,7 @@ async def test_sdk_status_can_be_explicitly_disabled(app_client, monkeypatch):
     c, _, home = app_client
     await bootstrap_admin(c, home)
     monkeypatch.setenv("OCTOP_DYXZ_ENABLED", "false")
-    assert (await c.get("/api/auth/dyxz/status")).json() == {"enabled": False}
+    assert (await c.get("/api/auth/dyxz/status")).json()["enabled"] is False
     response = await c.post("/api/auth/dyxz/exchange", json={"token": "token", "uid": "uid"})
     assert response.status_code == 503
     assert response.json()["error"]["code"] == "DYXZ_NOT_CONFIGURED"
@@ -73,9 +73,11 @@ async def test_sdk_status_can_be_explicitly_disabled(app_client, monkeypatch):
 async def test_sdk_status_enabled_without_configuration(app_client, monkeypatch):
     c, _, home = app_client
     await bootstrap_admin(c, home)
-    for key in ("ENABLED", "HMAC_SECRET", "MEMBER_KEY", "SM4_KEY"):
+    for key in ("ENABLED", "HMAC_SECRET", "MEMBER_KEY", "SM4_KEY", "ENV"):
         monkeypatch.delenv(f"OCTOP_DYXZ_{key}", raising=False)
-    assert (await c.get("/api/auth/dyxz/status")).json() == {"enabled": True}
+    assert (await c.get("/api/auth/dyxz/status")).json() == {"enabled": True, "environment": "test"}
+    monkeypatch.setenv("OCTOP_DYXZ_ENV", "prod")
+    assert (await c.get("/api/auth/dyxz/status")).json() == {"enabled": True, "environment": "prod"}
 
 
 async def test_sdk_respects_existing_mfa(app_client, monkeypatch):

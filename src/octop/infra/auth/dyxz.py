@@ -29,6 +29,7 @@ from octop.infra.users.manager import UserManager
 PROFILE_HOST = "memberrestysz.mp.sztv.com.cn"
 PROFILE_PATH = "/memberapi/api/users/profile"
 PROFILE_URL = f"https://{PROFILE_HOST}{PROFILE_PATH}"
+TEST_PROFILE_URL = f"https://te3console.mp.sztv.com.cn{PROFILE_PATH}"
 logger = logging.getLogger(__name__)
 _MOBILE = re.compile(r"1[2-9][0-9]{9}")
 
@@ -38,28 +39,44 @@ _DEFAULT_HMAC_SECRET = "s0eGo6GNp6K3seyy9SuaZJhwBoWD6A0x"
 _DEFAULT_MEMBER_KEY = "eihoexai7aisheiG4queeGaip4Geish0"
 _DEFAULT_SM4_KEY = "rqkiAZF7BOMtr6tW"
 
+_TEST_SM4_KEY = "BrffaA1F7Oc356t3"
+
 
 @dataclass(frozen=True)
 class DyxzConfig:
     enabled: bool = True
     hmac_secret: str = field(default=_DEFAULT_HMAC_SECRET, repr=False)
     member_key: str = field(default=_DEFAULT_MEMBER_KEY, repr=False)
-    sm4_key: str = field(default=_DEFAULT_SM4_KEY, repr=False)
+    sm4_key: str = field(default="", repr=False)
+    environment: str = "test"
+
+    def __post_init__(self) -> None:
+        if not self.sm4_key:
+            object.__setattr__(
+                self, "sm4_key", _TEST_SM4_KEY if self.environment == "test" else _DEFAULT_SM4_KEY
+            )
 
     @classmethod
     def from_env(cls) -> DyxzConfig:
+        environment = (os.environ.get("OCTOP_DYXZ_ENV") or "test").strip().lower()
         return cls(
             enabled=(os.environ.get("OCTOP_DYXZ_ENABLED") or "true").strip().lower()
             in {"1", "true"},
             hmac_secret=os.environ.get("OCTOP_DYXZ_HMAC_SECRET") or _DEFAULT_HMAC_SECRET,
             member_key=os.environ.get("OCTOP_DYXZ_MEMBER_KEY") or _DEFAULT_MEMBER_KEY,
-            sm4_key=os.environ.get("OCTOP_DYXZ_SM4_KEY") or _DEFAULT_SM4_KEY,
+            sm4_key=os.environ.get("OCTOP_DYXZ_SM4_KEY") or "",
+            environment=environment,
         )
+
+    @property
+    def profile_url(self) -> str:
+        return TEST_PROFILE_URL if self.environment == "test" else PROFILE_URL
 
     @property
     def configured(self) -> bool:
         return bool(
             self.enabled
+            and self.environment in {"test", "prod"}
             and self.hmac_secret
             and self.member_key
             and len(self.sm4_key.encode()) == 16
@@ -128,6 +145,10 @@ class DyxzService:
     def enabled(self) -> bool:
         return self._config.configured and self._users.count() > 0
 
+    @property
+    def environment(self) -> str:
+        return self._config.environment
+
     async def verify(self, *, token: str, uid: str) -> DyxzIdentity:
         if not self.enabled:
             raise OctopError.localized(
@@ -139,6 +160,8 @@ class DyxzService:
             )
         date = formatdate(usegmt=True)
         nonce = secrets.token_hex(16)
+        # SDK 2.0.0 uses this fixed signing host in BOTH environments, even
+        # when the request URL is the test gateway. Match its signing contract.
         signed = f"x-date: {date}\n@request-target: get {PROFILE_PATH}\nhost: {PROFILE_HOST}\nnonce: {nonce}"
         signature = base64.b64encode(
             hmac.digest(self._config.hmac_secret.encode(), signed.encode(), hashlib.sha512)
@@ -156,7 +179,7 @@ class DyxzService:
         try:
             async with httpx.AsyncClient(timeout=15, follow_redirects=False) as client:
                 response = await client.get(
-                    PROFILE_URL,
+                    self._config.profile_url,
                     params={"tenantId": "ysz", "token": token, "uid": uid, "source": "h5"},
                     headers=headers,
                 )
@@ -209,10 +232,13 @@ class DyxzService:
 
     async def authenticate(self, *, token: str, uid: str) -> User:
         identity = await self.verify(token=token, uid=uid)
-        provider = self._services.sso_repo.get_by_kind("dyxz")
+        # Separate providers allow the same verified phone to bind in each
+        # environment without colliding on unrelated member IDs.
+        provider_kind = "dyxz_test" if self.environment == "test" else "dyxz"
+        provider = self._services.sso_repo.get_by_kind(provider_kind)
         if provider is None:
             provider = self._services.sso_repo.upsert_by_kind(
-                "dyxz",
+                provider_kind,
                 enabled=True,
                 display_name="",
                 issuer="",

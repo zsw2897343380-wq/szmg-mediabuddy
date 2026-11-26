@@ -1,3 +1,5 @@
+import { dyxzApi } from "../../api/modules/dyxz";
+
 const SDK_URL =
   "https://gh5tc-cos.mp.sztv.com.cn/ysz_web_static/ysz-sdk-utils/2.0.0/yszsdk.min.js";
 
@@ -17,6 +19,8 @@ interface SdkResponse {
 export interface DyxzSdk {
   CommonUtil: {
     clearLocalStorage: (key: string) => void;
+    setEnv: (environment: 0 | 1) => void;
+    getEnv: () => 0 | 1;
   };
   AuthUtil: {
     getCaptchaRequired: (options: {
@@ -54,6 +58,7 @@ declare global {
 }
 
 let pending: Promise<DyxzSdk> | undefined;
+let configured: Promise<DyxzSdk> | undefined;
 
 export class DyxzSdkError extends Error {}
 
@@ -73,6 +78,30 @@ export async function dyxzRequest<T>(request: Promise<T>): Promise<T> {
 }
 
 export function loadDyxzSdk(): Promise<DyxzSdk> {
+  if (configured) return configured;
+  configured = (async () => {
+    const status = await dyxzRequest(dyxzApi.status());
+    if (!status.enabled || !["test", "prod"].includes(status.environment))
+      throw new DyxzSdkError();
+    const sdk = await loadScript();
+    sdk.CommonUtil.setEnv(status.environment === "test" ? 0 : 1);
+    // SDK member caches do not distinguish test/prod. Keep only a non-secret
+    // environment marker, and discard untagged/other-environment credentials.
+    const marker = "octop_dyxz_sdk_environment";
+    if (localStorage.getItem(marker) !== status.environment) {
+      sdk.CommonUtil.clearLocalStorage("SKSJ_AccessToken");
+      sdk.CommonUtil.clearLocalStorage("SKSJ_YszUserInfo");
+      localStorage.setItem(marker, status.environment);
+    }
+    return sdk;
+  })().catch((error: unknown) => {
+    configured = undefined;
+    throw error;
+  });
+  return configured;
+}
+
+function loadScript(): Promise<DyxzSdk> {
   if (window.yszSdkUtils) return Promise.resolve(window.yszSdkUtils);
   if (pending) return pending;
   pending = new Promise<DyxzSdk>((resolve, reject) => {

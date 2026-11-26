@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
+import hmac
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +16,7 @@ from cryptography.hazmat.primitives import padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
 from octop.config import OctopConfig
-from octop.infra.auth.dyxz import PROFILE_URL, DyxzConfig, DyxzService
+from octop.infra.auth.dyxz import PROFILE_HOST, PROFILE_PATH, PROFILE_URL, DyxzConfig, DyxzService
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
 from octop.infra.db.services import build_shared_services
@@ -36,7 +39,7 @@ async def service(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     services = build_shared_services(db=db, paths=paths, config=OctopConfig())
     users = UserManager(services)
     await users.create(username="admin", password="TestPass12", role="admin")
-    yield DyxzService(services, users, DyxzConfig(True, "test-secret", "test-member", KEY))
+    yield DyxzService(services, users, DyxzConfig(True, "test-secret", "test-member", KEY, "prod"))
     db.close()
 
 
@@ -222,11 +225,12 @@ async def test_disabled_login_never_calls_upstream(service, monkeypatch):
 
 
 def test_default_sdk_configuration_and_env_overrides(monkeypatch):
-    keys = ("ENABLED", "HMAC_SECRET", "MEMBER_KEY", "SM4_KEY")
+    keys = ("ENABLED", "HMAC_SECRET", "MEMBER_KEY", "SM4_KEY", "ENV")
     for key in keys:
         monkeypatch.delenv(f"OCTOP_DYXZ_{key}", raising=False)
     default = DyxzConfig.from_env()
     assert default.enabled and default.configured
+    assert default.environment == "test"
     assert len(default.hmac_secret) == len(default.member_key) == 32
     assert len(default.sm4_key.encode()) == 16
     assert default.hmac_secret not in repr(default)
@@ -245,6 +249,73 @@ def test_default_sdk_configuration_and_env_overrides(monkeypatch):
     monkeypatch.setenv("OCTOP_DYXZ_ENABLED", "true")
     monkeypatch.setenv("OCTOP_DYXZ_SM4_KEY", "invalid")
     assert not DyxzConfig.from_env().configured
+
+
+@pytest.mark.parametrize("environment", ["test", "prod"])
+async def test_environment_selects_endpoint_and_preserves_sdk_signing_contract(
+    service, monkeypatch, environment
+):
+    service._config = replace(service._config, environment=environment)
+    requests = mock_profile(monkeypatch, profile())
+    await service.verify(token="token", uid="uid-123")
+    request = requests[0]
+    expected_host = "te3console.mp.sztv.com.cn" if environment == "test" else PROFILE_HOST
+    assert request.url.host == expected_host
+    assert request.url.path == PROFILE_PATH
+    signed = (
+        f"x-date: {request.headers['x-date']}\n@request-target: get {PROFILE_PATH}"
+        f"\nhost: {PROFILE_HOST}\nnonce: {request.headers['Nonce']}"
+    )
+    signature = base64.b64encode(
+        hmac.digest(b"test-secret", signed.encode(), hashlib.sha512)
+    ).decode()
+    assert f'signature="{signature}"' in request.headers["Authorization"]
+
+
+def test_environment_uses_matching_defaults_and_rejects_unknown_values(monkeypatch):
+    monkeypatch.delenv("OCTOP_DYXZ_SM4_KEY", raising=False)
+    monkeypatch.setenv("OCTOP_DYXZ_ENABLED", "true")
+    monkeypatch.setenv("OCTOP_DYXZ_ENV", "test")
+    test = DyxzConfig.from_env()
+    monkeypatch.setenv("OCTOP_DYXZ_ENV", "prod")
+    prod = DyxzConfig.from_env()
+    assert test.configured and prod.configured
+    assert test.sm4_key != prod.sm4_key
+    assert DyxzConfig(environment="test").sm4_key == test.sm4_key
+    assert DyxzConfig(environment="prod").sm4_key == prod.sm4_key
+    assert test.hmac_secret == prod.hmac_secret
+    assert test.member_key == prod.member_key
+    monkeypatch.setenv("OCTOP_DYXZ_ENV", "typo")
+    assert not DyxzConfig.from_env().configured
+
+
+async def test_test_member_id_does_not_reuse_production_identity(service, monkeypatch):
+    payload = profile()
+    mock_profile(monkeypatch, payload)
+    prod_user = await service.authenticate(token="prod-token", uid="uid-123")
+    service._config = replace(service._config, environment="test")
+    other_phone = "13900139000"
+    payload["data"]["mobile"] = other_phone
+    test_user = await service.authenticate(token="test-token", uid="uid-123")
+    assert test_user.id != prod_user.id
+    identities = service._services.user_repo.list_sso_identities(test_user.id)
+    assert identities[0].subject == "123"
+    assert identities[0].kind == "dyxz_test"
+
+
+async def test_environment_switch_reuses_phone_without_overwriting_bindings(service, monkeypatch):
+    payload = profile()
+    mock_profile(monkeypatch, payload)
+    prod_user = await service.authenticate(token="prod-token", uid="uid-123")
+    service._config = replace(service._config, environment="test")
+    payload["data"]["userid"] = 456
+    test_user = await service.authenticate(token="test-token", uid="uid-123")
+    assert test_user.id == prod_user.id
+    identities = service._services.user_repo.list_sso_identities(test_user.id)
+    assert {(identity.kind, identity.subject) for identity in identities} == {
+        ("dyxz", "123"),
+        ("dyxz_test", "456"),
+    }
 
 
 async def test_new_account_source_password_and_repeated_concurrent_login(service, monkeypatch):

@@ -27,7 +27,7 @@ export default function LoginDiagnostics({
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary>
-        {t("embedded.diagnostics.title")} · 2026-11-26.1 ({entries.length}/30)
+        {t("embedded.diagnostics.title")} · 2026-11-26.2 ({entries.length}/30)
       </summary>
       <div className={styles.body}>
         <p>{t("embedded.diagnostics.hint")}</p>

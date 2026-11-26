@@ -17,6 +17,7 @@ router = APIRouter()
 
 class DyxzStatus(BaseModel):
     enabled: bool
+    environment: str = Field(description="SDK and member API environment: test or prod.")
 
 
 class DyxzExchangeBody(BaseModel):
@@ -56,7 +57,8 @@ class DyxzMfaResponse(BaseModel):
 
 @router.get("/dyxz/status", response_model=DyxzStatus, summary="First Scene login availability")
 async def status(server: Any = Depends(get_server)) -> DyxzStatus:
-    return DyxzStatus(enabled=DyxzService(server.services, server.user_manager).enabled)
+    service = DyxzService(server.services, server.user_manager)
+    return DyxzStatus(enabled=service.enabled, environment=service.environment)
 
 
 @router.post(

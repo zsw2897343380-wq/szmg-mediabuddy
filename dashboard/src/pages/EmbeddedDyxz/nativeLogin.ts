@@ -26,6 +26,7 @@ export async function nativeCredential(
     if (signal.aborted) throw new NativeLoginError("cancelled");
     const state = sdk.LoginUtil.checkSilent();
     options.onDiagnostic?.("sdk.environment", {
+      member_environment: sdk.CommonUtil.getEnv() === 0 ? "test" : "prod",
       env: state.env === "Y" ? "Y" : "N",
       login: state.login === true,
       ios: state.ios === true,

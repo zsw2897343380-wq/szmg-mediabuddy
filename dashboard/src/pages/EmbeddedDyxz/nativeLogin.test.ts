@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const sdk = vi.hoisted(() => ({
-  CommonUtil: { clearLocalStorage: vi.fn() },
+  CommonUtil: { clearLocalStorage: vi.fn(), getEnv: () => 0 },
   LoginUtil: { check: vi.fn(), checkSilent: vi.fn() },
 }));
 vi.mock("../Login/dyxzSdk", async (original) => ({
@@ -39,6 +39,7 @@ describe("SDK 2.0.0 native login", () => {
     const onDiagnostic = vi.fn();
     await nativeCredential(new AbortController().signal, { onDiagnostic });
     expect(onDiagnostic).toHaveBeenCalledWith("sdk.environment", {
+      member_environment: "test",
       env: "Y",
       login: true,
       ios: false,
