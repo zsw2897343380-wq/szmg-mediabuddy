@@ -652,6 +652,7 @@ async def update_shared_expert(
     row = await asyncio.to_thread(
         shared_management.update_listing,
         server.services.published_expert_repo,
+        server.services.shared_expert_category_repo,
         user,
         expert_id,
         **body.model_dump(),

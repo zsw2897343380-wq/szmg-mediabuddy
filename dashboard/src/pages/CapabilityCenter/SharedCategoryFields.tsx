@@ -1,99 +1,87 @@
 import { useId } from "react";
-import { AutoComplete, Input } from "antd";
 import { useTranslation } from "react-i18next";
-import type { SharedSkill } from "../../api/modules/sharedSkills";
+import type { SharedCategory } from "../../api/modules/sharedCategories";
 
 export default function SharedCategoryFields({
-  entries,
+  categories,
   primary,
   secondary,
   onPrimary,
   onSecondary,
   disabled = false,
-  defaultPrimary = "媒体技能",
-  defaultPrimaryLabel,
   secondaryLabel,
-  secondaryLabels = {},
 }: {
-  entries: Pick<SharedSkill, "primary_category" | "category">[];
+  categories: SharedCategory[];
   primary: string;
   secondary: string;
   onPrimary: (value: string) => void;
   onSecondary: (value: string) => void;
   disabled?: boolean;
-  defaultPrimary?: string;
-  defaultPrimaryLabel?: string;
   secondaryLabel?: string;
-  secondaryLabels?: Record<string, string>;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const recommended = defaultPrimaryLabel ?? defaultPrimary;
-  const primaries = [
-    ...new Set([defaultPrimary, ...entries.map((e) => e.primary_category)]),
-  ];
-  const categories = [
-    ...new Set(
-      entries
-        .filter((e) => e.primary_category === primary)
-        .map((e) => e.category)
-        .filter(Boolean),
-    ),
-  ];
+  const roots = categories.filter((entry) => entry.parent_id === null);
+  const root = roots.find((entry) => entry.category_key === primary);
+  const children = categories.filter(
+    (entry) => entry.parent_id === root?.category_id,
+  );
+  const fieldStyle = {
+    display: "block",
+    width: "100%",
+    marginTop: 8,
+    padding: 8,
+    borderRadius: 8,
+    border: "1px solid var(--fn-border-secondary)",
+    background: "var(--fn-bg-container)",
+    color: "var(--fn-text-primary)",
+  };
   return (
     <>
       <div style={{ marginBottom: 16 }}>
         <label htmlFor={`${id}-primary`}>
           {t("sharedSkills.primaryCategory")}
         </label>
-        <AutoComplete
+        <select
           id={`${id}-primary`}
-          value={primary === defaultPrimary ? recommended : primary}
-          onChange={(value) => {
-            onPrimary(
-              value === recommended ? defaultPrimary : value.slice(0, 80),
-            );
+          name="primary_category"
+          required
+          value={primary}
+          onChange={(event) => {
+            onPrimary(event.target.value);
             onSecondary("");
           }}
-          options={primaries.map((value) => ({
-            value: value === defaultPrimary ? recommended : value,
-          }))}
-          filterOption={(input, option) =>
-            !!option?.value.toLowerCase().includes(input.toLowerCase())
-          }
           disabled={disabled}
-          style={{ display: "block", marginTop: 8 }}
+          style={fieldStyle}
         >
-          <Input name="primary_category" required />
-        </AutoComplete>
+          <option value="">{t("sharedCategories.choose")}</option>
+          {roots.map((entry) => (
+            <option key={entry.category_id} value={entry.category_key}>
+              {entry.name}
+            </option>
+          ))}
+        </select>
       </div>
       <div style={{ marginBottom: 16 }}>
         <label htmlFor={`${id}-secondary`}>
           {secondaryLabel ?? t("capabilityCenter.skillCategory")}
         </label>
-        <AutoComplete
+        <select
           id={`${id}-secondary`}
-          value={secondaryLabels[secondary] ?? secondary}
-          onChange={(value) =>
-            onSecondary(
-              Object.entries(secondaryLabels).find(
-                ([, label]) => label === value,
-              )?.[0] ?? value.slice(0, 80),
-            )
-          }
-          options={categories.map((value) => ({
-            value: secondaryLabels[value] ?? value,
-          }))}
-          filterOption={(input, option) =>
-            !!option?.value.toLowerCase().includes(input.toLowerCase())
-          }
-          disabled={disabled}
-          style={{ display: "block", marginTop: 8 }}
+          name="category"
+          value={secondary}
+          onChange={(event) => onSecondary(event.target.value)}
+          disabled={disabled || !root}
+          style={fieldStyle}
         >
-          <Input name="category" />
-        </AutoComplete>
+          <option value="">{t("capabilityCenter.uncategorized")}</option>
+          {children.map((entry) => (
+            <option key={entry.category_id} value={entry.category_key}>
+              {entry.name}
+            </option>
+          ))}
+        </select>
       </div>
-      <p>{t("sharedSkills.categoryHint")}</p>
     </>
   );
 }

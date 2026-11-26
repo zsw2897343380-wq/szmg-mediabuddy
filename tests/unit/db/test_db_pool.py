@@ -35,7 +35,7 @@ def test_v26_shared_skills_upgrade_preserves_assets_and_publication(db: SqlitePo
     row = repo.get("legacy")
     assert row is not None
     assert (row["primary_category"], row["category"], row["published"], row["source"]) == (
-        "recommended",
+        "媒体技能",
         "News",
         1,
         "upload",
@@ -45,7 +45,7 @@ def test_v26_shared_skills_upgrade_preserves_assets_and_publication(db: SqlitePo
     run_migrations(db)
     assert repo.get("legacy")["published"] == 0
     with db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 28
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 29
 
 
 def test_v27_experts_upgrade_keeps_categories_and_listing_state(db: SqlitePool) -> None:
@@ -71,6 +71,35 @@ def test_v27_experts_upgrade_keeps_categories_and_listing_state(db: SqlitePool) 
     row = repo.get("existing")
     assert row is not None
     assert (row.primary_category, row.category, row.published) == ("Custom", "", False)
+
+
+def test_v28_shared_category_upgrade_moves_recommended_content(db: SqlitePool) -> None:
+    from octop.infra.db.repos.shared_skills import SharedSkillRepo
+
+    repo = SharedSkillRepo(db)
+    assert repo.publish("legacy-category", "1", [("SKILL.md", b"# Legacy")], category="Writing")
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE shared_skills SET primary_category = '为你推荐' WHERE slug = 'legacy-category'"
+        )
+        conn.execute("DROP TABLE shared_skill_categories")
+        conn.execute("DROP TABLE shared_expert_categories")
+        conn.execute("UPDATE _schema_version SET version = 28")
+    run_migrations(db)
+    with db.connect() as conn:
+        assert (
+            conn.execute(
+                "SELECT primary_category FROM shared_skills WHERE slug = 'legacy-category'"
+            ).fetchone()[0]
+            == "媒体技能"
+        )
+        assert (
+            conn.execute(
+                "SELECT 1 FROM shared_skill_categories WHERE category_key = 'Writing' "
+                "AND parent_id = '媒体技能'"
+            ).fetchone()
+            is not None
+        )
 
 
 def test_close_waits_for_in_flight_query(tmp_path: Path) -> None:
@@ -198,7 +227,7 @@ def test_run_migrations_idempotent(db: SqlitePool):
         sso_indexes = {
             r["name"] for r in conn.execute("PRAGMA index_list(sso_providers)").fetchall()
         }
-    assert v == 28
+    assert v == 29
     assert "login_failed_count" in cols
     assert "login_locked_until" in cols
     assert {"mfa_version", "mfa_failed_count", "mfa_locked_until", "password_version"}.issubset(
@@ -335,7 +364,7 @@ def test_migration_002_idempotent_when_column_already_present(tmp_path: Path) ->
     with pool.connect() as conn:
         v = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert v == 28
+    assert v == 29
     assert "mcp_servers" in cron_cols
     assert "skill_packages" in {
         r["name"]
@@ -480,7 +509,7 @@ def test_stuck_version_6_without_permissions_column_is_repaired(tmp_path: Path) 
     with pool.connect() as conn:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
-    assert version == 28
+    assert version == 29
     assert "permissions" in cols
 
 
@@ -505,7 +534,7 @@ def test_schema_v10_without_projection_tables_is_repaired(tmp_path: Path) -> Non
         }
         kb_cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert version == 28
+    assert version == 29
     assert {"thread_messages", "thread_history_projection", "trajectory_events"}.issubset(
         table_names
     )
@@ -540,7 +569,7 @@ def test_ahead_of_max_schema_version_clamps_to_max(tmp_path: Path) -> None:
             r["name"]
             for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
-    assert version == 28
+    assert version == 29
     assert "skill_package_id" in pkg_cols
     assert "published_expert_id" in pub_cols
     assert "user_invites" in invite_tables
@@ -634,7 +663,7 @@ def test_pre_squash_schema_version_clamped_and_knowledge_tables_filled(
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
         user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-    assert version == 28
+    assert version == 29
     assert "permissions" in user_cols
     assert {
         "published_experts",
@@ -840,7 +869,7 @@ def test_v14_to_v15_adds_sso_provider_kind_without_rebuilding(tmp_path: Path) ->
         bound = conn.execute(
             "SELECT sso_provider_id FROM users WHERE username = 'sso-admin'"
         ).fetchone()[0]
-    assert version == 28
+    assert version == 29
     assert int(row["id"]) == int(provider_id)
     assert row["kind"] == "oidc"
     assert row["extra"] == "{}"

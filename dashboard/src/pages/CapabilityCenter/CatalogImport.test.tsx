@@ -72,14 +72,44 @@ beforeEach(() => {
   mocks.importSkill.mockResolvedValue({});
   mocks.createSkill.mockResolvedValue({});
 });
-async function selectTarget() {
+async function selectTarget(selectPrimary = true) {
   render(
     <MemoryRouter>
-      <CatalogImport open onClose={() => {}} onImported={mocks.imported} />
+      <CatalogImport
+        open
+        onClose={() => {}}
+        onImported={mocks.imported}
+        categories={[
+          {
+            category_id: "媒体技能",
+            category_key: "媒体技能",
+            parent_id: null,
+            name: "媒体技能",
+            sort_order: 0,
+          },
+          {
+            category_id: "媒体技能:新闻写作",
+            category_key: "新闻写作",
+            parent_id: "媒体技能",
+            name: "新闻写作",
+            sort_order: 10,
+          },
+        ]}
+      />
     </MemoryRouter>,
   );
+  if (selectPrimary)
+    fireEvent.change(
+      screen.getByRole("combobox", { name: "sharedSkills.primaryCategory" }),
+      { target: { value: "媒体技能" } },
+    );
 }
 describe("database skill import", () => {
+  it("requires a configured primary category before importing", async () => {
+    await selectTarget(false);
+    fireEvent.click(screen.getByRole("button", { name: "Test URL import" }));
+    expect(mocks.importSkill).not.toHaveBeenCalled();
+  });
   it("publishes a URL directly without selecting a package", async () => {
     await selectTarget();
     fireEvent.click(screen.getByRole("button", { name: "Test URL import" }));

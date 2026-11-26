@@ -1,4 +1,18 @@
 {
+  "sharedCategories": {
+    "title": "分类管理",
+    "hint": "先配置一级和二级分类，再在导入或上架时选择；有关联内容的分类不能删除。",
+    "addPrimary": "新建一级分类",
+    "addSecondary": "新建二级分类",
+    "choose": "请选择已配置分类",
+    "create": "新建分类",
+    "rename": "编辑分类",
+    "name": "分类名称",
+    "moveUp": "上移 {{name}}",
+    "moveDown": "下移 {{name}}",
+    "moved": "已调整“{{name}}”的顺序",
+    "deleteConfirm": "确定删除“{{name}}”吗？"
+  },
   "sharedExperts": {
     "nameRequired": "请输入专家名称",
     "title": "共享专家管理",
@@ -298,6 +312,9 @@
     "DYXZ_INVALID_CREDENTIALS": "第一现场登录已失效或无法获取已验证的手机号，请重新登录。",
     "DYXZ_UNAVAILABLE": "第一现场服务暂时不可用，请稍后重试。",
     "CONFIG_CONFLICT": "配置已被其他管理员修改，请重新加载后再保存。",
+    "SHARED_CATEGORY_INVALID": "请选择已配置的分类，或输入有效的分类名称。",
+    "SHARED_CATEGORY_DUPLICATE": "同一层级已有同名分类。",
+    "SHARED_CATEGORY_IN_USE": "该分类下有关联内容或子分类，无法删除。",
     "CAPSULE_UNAVAILABLE": "当前场景胶囊已下架或删除，请重新选择。"
   },
   "nav": {

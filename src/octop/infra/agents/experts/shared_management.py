@@ -7,7 +7,9 @@ from typing import Any
 from octop.infra.agents.experts.catalog import ExpertCatalog
 from octop.infra.agents.experts.publish import resolve_published_expert_slug
 from octop.infra.agents.experts.snapshot_store import delete_snapshot, persist_snapshot_dir
+from octop.infra.catalog_categories import validate_assignment
 from octop.infra.db.repos.published_experts import PublishedExpertRepo, PublishedExpertRow
+from octop.infra.db.repos.shared_categories import SharedCategoryRepo
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
 from octop.infra.users.permissions import user_has_permission
@@ -18,13 +20,6 @@ from octop.infra.utils.ulid import new_ulid
 def require_manager(user: User) -> None:
     if not user_has_permission(user, "shared_experts_manage"):
         raise OctopError.localized(ErrorCode.FORBIDDEN)
-
-
-def validate_categories(primary_category: str, category: str) -> tuple[str, str]:
-    primary_category, category = primary_category.strip(), category.strip()
-    if not primary_category or len(primary_category) > 80 or len(category) > 80:
-        raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS)
-    return primary_category, category
 
 
 def management_list(repo: PublishedExpertRepo, user: User) -> list[PublishedExpertRow]:
@@ -38,6 +33,7 @@ def public_list(repo: PublishedExpertRepo) -> list[PublishedExpertRow]:
 
 def update_listing(
     repo: PublishedExpertRepo,
+    categories: SharedCategoryRepo,
     user: User,
     expert_id: str,
     *,
@@ -46,7 +42,7 @@ def update_listing(
     published: bool,
 ) -> PublishedExpertRow:
     require_manager(user)
-    primary_category, category = validate_categories(primary_category, category)
+    primary_category, category = validate_assignment(categories, primary_category, category)
     row = repo.update_listing(
         expert_id, primary_category=primary_category, category=category, published=published
     )
@@ -92,7 +88,9 @@ def publish_builtin(
     published: bool,
 ) -> PublishedExpertRow:
     require_manager(user)
-    primary_category, category = validate_categories(primary_category, category)
+    primary_category, category = validate_assignment(
+        services.shared_expert_category_repo, primary_category, category
+    )
     # Only packaged candidates, never a caller-controlled filesystem path.
     candidate = next(
         (
@@ -107,6 +105,7 @@ def publish_builtin(
     if candidate["listing_id"]:
         return update_listing(
             services.published_expert_repo,
+            services.shared_expert_category_repo,
             user,
             candidate["listing_id"],
             primary_category=primary_category,

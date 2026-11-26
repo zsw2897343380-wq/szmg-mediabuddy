@@ -35,7 +35,7 @@ from octop.infra.agents.experts.publish import (
     export_agent_workspace_to_dir,
     resolve_published_expert_slug,
 )
-from octop.infra.agents.experts.shared_management import require_manager, validate_categories
+from octop.infra.agents.experts.shared_management import require_manager
 from octop.infra.agents.experts.snapshot_store import (
     delete_snapshot,
     materialize_snapshot,
@@ -43,6 +43,7 @@ from octop.infra.agents.experts.snapshot_store import (
     read_snapshot_manifest,
 )
 from octop.infra.agents.manager import AgentCreateSpec
+from octop.infra.catalog_categories import validate_assignment
 from octop.infra.db.repos.published_experts import PublishedExpertRow
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.history.trajectory.settings import apply_enable_trajectory
@@ -256,7 +257,9 @@ async def publish_agent_expert(
 ) -> PublishedExpertRow:
     """Snapshot an owned agent workspace into a globally installable expert template."""
     require_manager(user)
-    primary_category, category = validate_categories(primary_category, category)
+    primary_category, category = validate_assignment(
+        services.shared_expert_category_repo, primary_category, category
+    )
     repo = services.published_expert_repo
     existing = repo.get_by_source_agent_id(source.agent_id)
     if existing is not None:

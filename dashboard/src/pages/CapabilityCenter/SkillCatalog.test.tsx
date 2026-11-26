@@ -12,6 +12,7 @@ import SkillCatalog from "./SkillCatalog";
 
 const mocks = vi.hoisted(() => ({
   catalog: vi.fn(),
+  categories: vi.fn(),
   listAgentSkills: vi.fn(),
   install: vi.fn(),
   getSkill: vi.fn(),
@@ -22,6 +23,9 @@ const mocks = vi.hoisted(() => ({
   agents: [{ agent_id: "a", name: "My expert", is_owner: true, config: {} }],
 }));
 vi.mock("../../api/modules/sharedSkills", () => ({ sharedSkillsApi: mocks }));
+vi.mock("../../api/modules/sharedCategories", () => ({
+  sharedCategoriesApi: { list: mocks.categories },
+}));
 vi.mock("../../context/AgentContext", () => ({
   useAgent: () => ({ agents: mocks.agents }),
 }));
@@ -117,8 +121,50 @@ beforeEach(() => {
   mocks.listAgentSkills.mockResolvedValue([]);
   mocks.install.mockResolvedValue({ copied: ["writer"] });
   mocks.getSkill.mockResolvedValue({ body: "Database body" });
+  mocks.categories.mockImplementation(async () => {
+    const skills = await mocks.catalog.mock.results.at(-1)?.value;
+    const roots = [
+      ...new Set(
+        skills.map(
+          (skill: { primary_category: string }) => skill.primary_category,
+        ),
+      ),
+    ];
+    return [
+      ...roots.map((key) => ({
+        category_id: key,
+        category_key: key,
+        parent_id: null,
+        name: key,
+        sort_order: 0,
+      })),
+      ...skills
+        .filter((skill: { category: string }) => !!skill.category)
+        .map((skill: { primary_category: string; category: string }) => ({
+          category_id: `${skill.primary_category}:${skill.category}`,
+          category_key: skill.category,
+          parent_id: skill.primary_category,
+          name: skill.category,
+          sort_order: 0,
+        })),
+    ];
+  });
 });
 describe("company skill catalog", () => {
+  it("shows a shared skill icon and falls back when the image fails", async () => {
+    const iconUrl = "https://example.com/media-buddy/icon.png";
+    mocks.catalog.mockResolvedValue([
+      { ...pack("p1", "Writer"), icon_url: iconUrl },
+    ]);
+    render(view());
+    const card = await screen.findByRole("button", { name: "Writer" });
+    const image = card.querySelector("img");
+    expect(image).toHaveAttribute("src", iconUrl);
+    fireEvent.error(image!);
+    expect(card.querySelector("img")).toBeNull();
+    expect(card.querySelector("svg")).not.toBeNull();
+  });
+
   it("selects the actual shared category without injecting Recommended", async () => {
     mocks.catalog.mockResolvedValue([
       {

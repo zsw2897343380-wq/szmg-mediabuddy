@@ -566,6 +566,9 @@
     "DYXZ_INVALID_CREDENTIALS": "第一现场登录已失效或无法获取已验证的手机号，请重新登录。",
     "DYXZ_UNAVAILABLE": "第一现场服务暂时不可用，请稍后重试。",
     "CONFIG_CONFLICT": "配置已被其他管理员修改，请重新加载后再保存。",
+    "SHARED_CATEGORY_INVALID": "请选择已配置的分类，或输入有效的分类名称。",
+    "SHARED_CATEGORY_DUPLICATE": "同一层级已有同名分类。",
+    "SHARED_CATEGORY_IN_USE": "该分类下有关联内容或子分类，无法删除。",
     "CAPSULE_UNAVAILABLE": "当前场景胶囊已下架或删除，请重新选择。"
   },
   "desktop": {

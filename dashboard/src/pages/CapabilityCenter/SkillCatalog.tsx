@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Checkbox, Empty, Input, Modal, Spin } from "antd";
-import { Check, FileCode2, Plus, RefreshCw, Search } from "lucide-react";
+import { Check, Plus, RefreshCw, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
@@ -9,11 +9,16 @@ import {
   type SharedSkill,
   type SharedSkillDetail,
 } from "../../api/modules/sharedSkills";
+import {
+  sharedCategoriesApi,
+  type SharedCategory,
+} from "../../api/modules/sharedCategories";
 import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { userCan } from "../../utils/permissions";
 import { apiErrorMessage } from "../../utils/apiError";
 import Markdown from "../../components/Markdown/LazyMarkdown";
+import SharedSkillIcon from "../../components/SharedSkillIcon";
 import SkillsTabs from "../Agent/Skills/components/SkillsTabs";
 import InstalledSkillsTab from "../Agent/Skills/components/InstalledSkillsTab";
 import { useSkills } from "../Agent/Skills/useSkills";
@@ -66,6 +71,9 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   const canImport = canInstall && userCan(user, "skills");
   const [personal, setPersonal] = useState(false);
   const [entries, setEntries] = useState<SharedSkill[]>([]);
+  const [configuredCategories, setConfiguredCategories] = useState<
+    SharedCategory[]
+  >([]);
   const [installation, setInstallation] = useState<{
     agentId: string | null;
     slugs: string[];
@@ -74,14 +82,13 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [category, setCategory] = useState<string | null>(null);
-  const categories = [
-    ...new Set(
-      entries
-        .filter((skill) => `shared:${skill.primary_category}` === section)
-        .map((skill) => skill.category)
-        .filter(Boolean),
-    ),
-  ].sort();
+  const selectedRoot = configuredCategories.find(
+    (entry) =>
+      entry.parent_id === null && `shared:${entry.category_key}` === section,
+  );
+  const categories = configuredCategories.filter(
+    (entry) => entry.parent_id === selectedRoot?.category_id,
+  );
   const [query, setQuery] = useState("");
   const [hideInstalled, setHideInstalled] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -106,18 +113,17 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
     let cancelled = false;
     setLoading(true);
     setError("");
-    sharedSkillsApi
-      .catalog()
-      .then((catalog) => {
+    Promise.all([sharedSkillsApi.catalog(), sharedCategoriesApi.list("skills")])
+      .then(([catalog, configured]) => {
         if (!cancelled) {
           setEntries(catalog);
+          setConfiguredCategories(configured);
+          const roots = configured.filter((entry) => entry.parent_id === null);
           setSection((current) =>
             current.startsWith("shared:") &&
-            !catalog.some(
-              (skill) => `shared:${skill.primary_category}` === current,
-            )
-              ? catalog.length
-                ? `shared:${catalog[0].primary_category}`
+            !roots.some((entry) => `shared:${entry.category_key}` === current)
+              ? roots.length
+                ? `shared:${roots[0].category_key}`
                 : "shared:"
               : current,
           );
@@ -187,13 +193,13 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
         )),
   );
   const tabs: { key: Section; label: string; allowed: boolean }[] = [
-    ...[...new Set(entries.map((skill) => skill.primary_category))].map(
-      (primary) => ({
-        key: `shared:${primary}` as const,
-        label: primary,
+    ...configuredCategories
+      .filter((entry) => entry.parent_id === null)
+      .map((entry) => ({
+        key: `shared:${entry.category_key}` as const,
+        label: entry.name,
         allowed: canCatalog,
-      }),
-    ),
+      })),
     {
       key: "market",
       label: "capabilityCenter.skillMarket",
@@ -363,14 +369,14 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
                   >
                     {t("experts.sceneAll")}
                   </button>
-                  {categories.map((name) => (
+                  {categories.map((entry) => (
                     <button
                       type="button"
-                      key={name}
-                      aria-pressed={category === name}
-                      onClick={() => setCategory(name)}
+                      key={entry.category_id}
+                      aria-pressed={category === entry.category_key}
+                      onClick={() => setCategory(entry.category_key)}
                     >
-                      {name}
+                      {entry.name}
                     </button>
                   ))}
                   {entries.some(
@@ -404,11 +410,7 @@ export default function SkillCatalog({ agentId }: { agentId: string | null }) {
                           onClick={() => void openDetail(entry)}
                         >
                           <span className={styles.icon}>
-                            {entry.icon_url ? (
-                              <img src={entry.icon_url} alt="" />
-                            ) : (
-                              <FileCode2 size={24} aria-hidden />
-                            )}
+                            <SharedSkillIcon url={entry.icon_url} />
                           </span>
                           <span className={styles.cardBody}>
                             <span className={styles.name}>

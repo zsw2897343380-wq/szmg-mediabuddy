@@ -13,9 +13,13 @@ const mocks = vi.hoisted(() => ({
   builtins: vi.fn(),
   updateListing: vi.fn(),
   publishBuiltin: vi.fn(),
+  categories: vi.fn(),
   permissions: ["shared_skills_manage"],
 }));
 vi.mock("../../api/modules/sharedSkills", () => ({ sharedSkillsApi: mocks }));
+vi.mock("../../api/modules/sharedCategories", () => ({
+  sharedCategoriesApi: { list: mocks.categories },
+}));
 vi.mock("../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ role: "user", permissions: mocks.permissions }),
 }));
@@ -65,6 +69,38 @@ beforeEach(() => {
   ]);
   mocks.updateListing.mockResolvedValue({});
   mocks.publishBuiltin.mockResolvedValue({});
+  mocks.categories.mockResolvedValue([
+    {
+      category_id: "媒体技能",
+      category_key: "媒体技能",
+      parent_id: null,
+      name: "媒体技能",
+    },
+    {
+      category_id: "推荐工具",
+      category_key: "推荐工具",
+      parent_id: null,
+      name: "推荐工具",
+    },
+    {
+      category_id: "媒体工具",
+      category_key: "媒体工具",
+      parent_id: null,
+      name: "媒体工具",
+    },
+    {
+      category_id: "推荐工具:写作",
+      category_key: "写作",
+      parent_id: "推荐工具",
+      name: "写作",
+    },
+    {
+      category_id: "媒体工具:图片",
+      category_key: "图片",
+      parent_id: "媒体工具",
+      name: "图片",
+    },
+  ]);
 });
 it("does not load or expose management for an ordinary user", () => {
   mocks.permissions = ["skill_packages"];

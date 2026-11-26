@@ -16,10 +16,14 @@ const mocks = vi.hoisted(() => ({
   publishBuiltin: vi.fn(),
   publish: vi.fn(),
   refresh: vi.fn(),
+  categories: vi.fn(),
   permissions: ["shared_experts_manage"],
 }));
 vi.mock("../../api/modules/publishedExperts", () => ({
   publishedExpertsApi: mocks,
+}));
+vi.mock("../../api/modules/sharedCategories", () => ({
+  sharedCategoriesApi: { list: mocks.categories },
 }));
 vi.mock("../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({
@@ -90,6 +94,32 @@ beforeEach(() => {
   mocks.updateListing.mockResolvedValue({});
   mocks.publishBuiltin.mockResolvedValue({});
   mocks.publish.mockResolvedValue({});
+  mocks.categories.mockResolvedValue([
+    {
+      category_id: "media",
+      category_key: "media",
+      parent_id: null,
+      name: "媒体专家",
+    },
+    {
+      category_id: "Industry",
+      category_key: "Industry",
+      parent_id: null,
+      name: "Industry",
+    },
+    {
+      category_id: "Industry:Reporting",
+      category_key: "Reporting",
+      parent_id: "Industry",
+      name: "Reporting",
+    },
+    {
+      category_id: "media:新闻",
+      category_key: "新闻",
+      parent_id: "media",
+      name: "新闻",
+    },
+  ]);
 });
 const show = () =>
   render(
@@ -154,6 +184,9 @@ it("offers only owned personal sources and supports saving an unpublished draft"
   fireEvent.click(
     dialog.getByRole("checkbox", { name: "sharedSkills.published" }),
   );
+  fireEvent.change(dialog.getByLabelText("sharedSkills.primaryCategory"), {
+    target: { value: "media" },
+  });
   fireEvent.click(dialog.getByRole("button", { name: "common.save" }));
   await waitFor(() =>
     expect(mocks.publish).toHaveBeenCalledWith("mine", {

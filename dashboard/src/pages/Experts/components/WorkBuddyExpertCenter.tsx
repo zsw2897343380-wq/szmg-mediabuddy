@@ -15,6 +15,10 @@ import {
   type PublishedExpert,
 } from "../../../api/modules/publishedExperts";
 import {
+  sharedCategoriesApi,
+  type SharedCategory,
+} from "../../../api/modules/sharedCategories";
+import {
   expertMarketApi,
   type MarketExpert,
 } from "../../../api/modules/expertMarket";
@@ -29,7 +33,6 @@ import {
   discoveryExpert,
   filterDiscoveryExperts,
   matchesInstalledSource,
-  MEDIA_EXPERT_CATEGORIES,
   orderMediaExperts,
   type DiscoveryExpert,
   type DiscoverySort,
@@ -65,6 +68,9 @@ export default function WorkBuddyExpertCenter({
   const navigate = useNavigate();
   const { setActiveAgent } = useAgent();
   const [market, setMarket] = useState<MarketExpert[]>([]);
+  const [configuredCategories, setConfiguredCategories] = useState<
+    SharedCategory[]
+  >([]);
   const [marketLoading, setMarketLoading] = useState(false);
   const [marketError, setMarketError] = useState("");
   const [query, setQuery] = useState("");
@@ -98,6 +104,34 @@ export default function WorkBuddyExpertCenter({
     if (section === "expert") void loadMarket();
   }, [section, loadMarket]);
 
+  useEffect(() => {
+    let cancelled = false;
+    sharedCategoriesApi
+      .list("experts")
+      .then((rows) => {
+        if (!cancelled) {
+          setConfiguredCategories(rows);
+          const roots = rows.filter((entry) => entry.parent_id === null);
+          setSection((current) => {
+            if (current === "expert") return current;
+            const key = current === "media" ? "media" : current.slice(7);
+            if (roots.some((entry) => entry.category_key === key))
+              return current;
+            const first = roots[0]?.category_key;
+            return first
+              ? first === "media"
+                ? "media"
+                : `shared:${first}`
+              : "expert";
+          });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(
     () => () => {
       generation.current += 1;
@@ -105,14 +139,16 @@ export default function WorkBuddyExpertCenter({
     [],
   );
 
-  const sharedPrimaries = [
-    ...new Set(
-      publishedExperts
-        .filter((expert) => expert.published !== false)
-        .map((expert) => expert.primary_category ?? "media"),
-    ),
-  ].filter((value) => value !== "media");
+  const sharedPrimaries = configuredCategories.filter(
+    (entry) => entry.parent_id === null,
+  );
   const primary = section.startsWith("shared:") ? section.slice(7) : "media";
+  const selectedRoot =
+    section === "expert" || section === "team"
+      ? undefined
+      : configuredCategories.find(
+          (entry) => entry.parent_id === null && entry.category_key === primary,
+        );
   // Only explicitly published snapshots appear in shared categories.
   const entries = useMemo(() => {
     const items = [
@@ -141,22 +177,25 @@ export default function WorkBuddyExpertCenter({
       ? Array.from(
           new Set(entries.map((entry) => entry.category).filter(Boolean)),
         )
-      : [
-          ...new Set([
-            ...(section === "media" ? MEDIA_EXPERT_CATEGORIES : []),
-            ...entries.map((entry) => entry.category).filter(Boolean),
-          ]),
-        ];
+      : configuredCategories
+          .filter((entry) => entry.parent_id === selectedRoot?.category_id)
+          .map((entry) => entry.category_key);
   const visible = useMemo(
     () => filterDiscoveryExperts(entries, query, category, sort),
     [entries, query, category, sort],
   );
   const categoryLabel = (value: string) => {
     if (!value) return t("experts.sceneAll");
-    return t(
-      `experts.${section === "expert" ? "scenes" : "mediaCategories"}.${value}`,
-      { defaultValue: value },
-    );
+    if (section !== "expert") {
+      return (
+        configuredCategories.find(
+          (entry) =>
+            entry.parent_id === selectedRoot?.category_id &&
+            entry.category_key === value,
+        )?.name ?? value
+      );
+    }
+    return t(`experts.scenes.${value}`, { defaultValue: value });
   };
   const openDetail = async (entry: DiscoveryExpert) => {
     const current = ++generation.current;
@@ -248,7 +287,7 @@ export default function WorkBuddyExpertCenter({
       <div className={styles.centerScroll}>
         {!query.trim() &&
           section !== "team" &&
-          (section === "media" || entries.length > 0) && (
+          (selectedRoot || entries.length > 0) && (
             <section
               className={styles.featuredScenes}
               aria-label={t("experts.workbuddy.featuredScenes")}
@@ -311,31 +350,28 @@ export default function WorkBuddyExpertCenter({
             >
               {t("experts.workbuddy.experts")}
             </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={section === "media"}
-              onClick={() => {
-                setSection("media");
-                onSectionChange(false);
-                setCategory("");
-              }}
-            >
-              {t("experts.workbuddy.mediaExperts")}
-            </button>
-            {sharedPrimaries.map((value) => (
+            {sharedPrimaries.map((entry) => (
               <button
-                key={value}
+                key={entry.category_id}
                 type="button"
                 role="tab"
-                aria-selected={section === `shared:${value}`}
+                aria-selected={
+                  section ===
+                  (entry.category_key === "media"
+                    ? "media"
+                    : `shared:${entry.category_key}`)
+                }
                 onClick={() => {
-                  setSection(`shared:${value}`);
+                  setSection(
+                    entry.category_key === "media"
+                      ? "media"
+                      : `shared:${entry.category_key}`,
+                  );
                   onSectionChange(false);
                   setCategory("");
                 }}
               >
-                {value}
+                {entry.name}
               </button>
             ))}
             <button

@@ -1,4 +1,18 @@
 {
+  "sharedCategories": {
+    "title": "Categories",
+    "hint": "Configure primary and secondary categories before importing or publishing. Categories in use cannot be deleted.",
+    "addPrimary": "Add primary category",
+    "addSecondary": "Add secondary category",
+    "choose": "Choose a configured category",
+    "create": "Create category",
+    "rename": "Edit category",
+    "name": "Category name",
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down",
+    "moved": "Updated the order of {{name}}",
+    "deleteConfirm": "Delete “{{name}}”?"
+  },
   "sharedExperts": {
     "nameRequired": "Enter an expert name",
     "title": "Shared expert management",
@@ -298,6 +312,9 @@
     "DYXZ_INVALID_CREDENTIALS": "First Scene login has expired or the verified phone is unavailable. Please sign in again.",
     "DYXZ_UNAVAILABLE": "First Scene is unavailable. Please try again later.",
     "CONFIG_CONFLICT": "Configuration changed. Reload before saving your edits.",
+    "SHARED_CATEGORY_INVALID": "Select a configured category or enter a valid category name.",
+    "SHARED_CATEGORY_DUPLICATE": "A category with this name already exists at this level.",
+    "SHARED_CATEGORY_IN_USE": "This category contains content or subcategories and cannot be deleted.",
     "CAPSULE_UNAVAILABLE": "This capsule is no longer available. Please select another."
   },
   "nav": {

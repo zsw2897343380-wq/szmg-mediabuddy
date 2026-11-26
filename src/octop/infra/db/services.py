@@ -32,6 +32,7 @@ from octop.infra.db.repos.resource_group_grants import ResourceGroupGrantRepo
 from octop.infra.db.repos.secrets import SecretRepo
 from octop.infra.db.repos.sessions import SessionRepo
 from octop.infra.db.repos.settings import SettingsRepo
+from octop.infra.db.repos.shared_categories import SharedCategoryRepo
 from octop.infra.db.repos.shared_skills import SharedSkillRepo
 from octop.infra.db.repos.skill_packages import SkillPackageRepo
 from octop.infra.db.repos.sso import SsoRepo
@@ -74,6 +75,8 @@ class RepoBundle:
     connector_repo: ConnectorRepo
     skill_package_repo: SkillPackageRepo
     shared_skill_repo: SharedSkillRepo
+    shared_skill_category_repo: SharedCategoryRepo
+    shared_expert_category_repo: SharedCategoryRepo
     published_expert_repo: PublishedExpertRepo
     knowledge_repo: KnowledgeRepo
     voice_provider_repo: SealedVoiceProviderRepo
@@ -115,6 +118,8 @@ class RepoBundle:
             connector_repo=ConnectorRepo(db),
             skill_package_repo=SkillPackageRepo(db),
             shared_skill_repo=SharedSkillRepo(db),
+            shared_skill_category_repo=SharedCategoryRepo(db, "skills"),
+            shared_expert_category_repo=SharedCategoryRepo(db, "experts"),
             published_expert_repo=PublishedExpertRepo(db),
             knowledge_repo=KnowledgeRepo(db),
             voice_provider_repo=SealedVoiceProviderRepo(VoiceProviderRepo(db), secret_repo),
@@ -222,6 +227,14 @@ class SharedServices:
     @property
     def shared_skill_repo(self) -> SharedSkillRepo:
         return self.repos.shared_skill_repo
+
+    @property
+    def shared_skill_category_repo(self) -> SharedCategoryRepo:
+        return self.repos.shared_skill_category_repo
+
+    @property
+    def shared_expert_category_repo(self) -> SharedCategoryRepo:
+        return self.repos.shared_expert_category_repo
 
     @property
     def published_expert_repo(self) -> PublishedExpertRepo:

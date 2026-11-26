@@ -10,6 +10,8 @@ from urllib.error import HTTPError, URLError
 
 from octop.infra.agents.builtin_skills import render_builtin_skill_files
 from octop.infra.agents.manager import skills_disabled_set
+from octop.infra.catalog_categories import validate_assignment
+from octop.infra.db.repos.shared_categories import SharedCategoryRepo
 from octop.infra.db.repos.shared_skills import SharedSkillRepo
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.skills.install import resolve_url_import
@@ -29,8 +31,9 @@ from octop.infra.utils.locale import Locale
 
 
 class SharedSkillCatalog:
-    def __init__(self, repo: SharedSkillRepo) -> None:
+    def __init__(self, repo: SharedSkillRepo, categories: SharedCategoryRepo) -> None:
         self.repo = repo
+        self.categories = categories
 
     def _summary(self, row: dict[str, Any], locale: Locale) -> dict[str, Any]:
         meta, _ = parse_frontmatter(row["manifest"])
@@ -57,13 +60,6 @@ class SharedSkillCatalog:
     def _require_manager(user: User) -> None:
         if not user_has_permission(user, "shared_skills_manage"):
             raise OctopError.localized(ErrorCode.FORBIDDEN)
-
-    @staticmethod
-    def _categories(primary_category: str, category: str) -> tuple[str, str]:
-        primary_category, category = primary_category.strip(), category.strip()
-        if not primary_category or len(primary_category) > 80 or len(category) > 80:
-            raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS)
-        return primary_category, category
 
     def management_list(self, user: User, locale: Locale) -> list[dict[str, Any]]:
         self._require_manager(user)
@@ -130,7 +126,9 @@ class SharedSkillCatalog:
         published: bool,
     ) -> None:
         self._require_manager(user)
-        primary_category, category = self._categories(primary_category, category)
+        primary_category, category = validate_assignment(
+            self.categories, primary_category, category
+        )
         if not self.repo.update_listing(
             slug, primary_category=primary_category, category=category, published=published
         ):
@@ -156,7 +154,9 @@ class SharedSkillCatalog:
         source: str = "upload",
     ) -> str:
         self._require_manager(user)
-        primary_category, category = self._categories(primary_category, category)
+        primary_category, category = validate_assignment(
+            self.categories, primary_category, category
+        )
         try:
             slug = validate_skill_slug(slug)
             normalized = list(normalize_skill_files(files))

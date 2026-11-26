@@ -2,10 +2,8 @@ import { useEffect, useState } from "react";
 import { Checkbox } from "antd";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
-import {
-  sharedSkillsApi,
-  type SharedSkill,
-} from "../../api/modules/sharedSkills";
+import { sharedSkillsApi } from "../../api/modules/sharedSkills";
+import type { SharedCategory } from "../../api/modules/sharedCategories";
 import { apiErrorMessage, parseApiError } from "../../utils/apiError";
 import SharedCategoryFields from "./SharedCategoryFields";
 import { SkillImportModal } from "../Agent/Skills/components/SkillImportModal";
@@ -14,22 +12,22 @@ export default function CatalogImport({
   open,
   onClose,
   onImported,
-  entries = [],
+  categories = [],
 }: {
   open: boolean;
   onClose: () => void;
   onImported: () => void;
-  entries?: SharedSkill[];
+  categories?: SharedCategory[];
 }) {
   const { t } = useTranslation();
   const [importing, setImporting] = useState(false);
   const [category, setCategory] = useState("");
-  const [primary, setPrimary] = useState("媒体技能");
+  const [primary, setPrimary] = useState("");
   const [published, setPublished] = useState(true);
   useEffect(() => {
     if (!open) {
       setCategory("");
-      setPrimary("媒体技能");
+      setPrimary("");
       setPublished(true);
     }
   }, [open]);
@@ -41,7 +39,7 @@ export default function CatalogImport({
       extraFields={
         <div style={{ marginBottom: 16 }}>
           <SharedCategoryFields
-            entries={entries}
+            categories={categories}
             primary={primary}
             secondary={category}
             onPrimary={setPrimary}

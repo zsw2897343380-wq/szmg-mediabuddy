@@ -2,8 +2,27 @@
 
 from typing import Any
 
+import pytest
+
 from octop.infra.users.permissions import BASELINE_PERMISSIONS
 from tests.support.auth import create_user
+
+
+@pytest.fixture(autouse=True)
+def configured_categories(env: Any) -> None:
+    _, server, _ = env
+    with server.services.db.transaction() as conn:
+        for root, child in (("行业专家", "新闻"), ("编辑部", "选题")):
+            conn.execute(
+                "INSERT INTO shared_expert_categories(category_id, category_key, name, sort_order) "
+                "VALUES (?, ?, ?, 10)",
+                (root, root, root),
+            )
+            conn.execute(
+                "INSERT INTO shared_expert_categories(category_id, category_key, parent_id, name, sort_order) "
+                "VALUES (?, ?, ?, ?, 10)",
+                (f"{root}:{child}", child, root, child),
+            )
 
 
 async def test_private_creation_is_not_shared_and_cannot_publish(env: Any) -> None:

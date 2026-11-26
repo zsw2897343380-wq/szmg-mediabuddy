@@ -94,7 +94,9 @@ class SkillResult(BaseModel):
 
 def catalog(server: OctopServer = Depends(get_server)) -> SharedSkillCatalog:
     assert server.services is not None
-    return SharedSkillCatalog(server.services.shared_skill_repo)
+    return SharedSkillCatalog(
+        server.services.shared_skill_repo, server.services.shared_skill_category_repo
+    )
 
 
 @router.get("", response_model=list[SharedSkillSummary], summary="List shared skills")

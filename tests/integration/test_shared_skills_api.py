@@ -10,6 +10,23 @@ import pytest
 from tests.support.auth import create_agent, create_user
 
 
+@pytest.fixture(autouse=True)
+def configured_categories(env: Any) -> None:
+    _, server, _ = env
+    with server.services.db.transaction() as conn:
+        conn.execute(
+            "INSERT INTO shared_skill_categories(category_id, category_key, name, sort_order) "
+            "VALUES ('媒体工具', '媒体工具', '媒体工具', 10)"
+        )
+        for root in ("媒体技能", "媒体工具"):
+            for child in ("新闻写作", "财经", "系统工具"):
+                conn.execute(
+                    "INSERT INTO shared_skill_categories(category_id, category_key, parent_id, name, sort_order) "
+                    "VALUES (?, ?, ?, ?, 10)",
+                    (f"{root}:{child}", child, root, child),
+                )
+
+
 def payload(category: str = "新闻写作") -> dict[str, Any]:
     return {
         "slug": "news",

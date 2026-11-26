@@ -2132,6 +2132,25 @@ def _ensure_shared_expert_listing_schema(db: DatabasePool) -> None:
                     conn.execute(statement.strip())
 
 
+def _ensure_shared_catalog_category_tables(db: DatabasePool) -> None:
+    if _table_exists(db, "shared_skill_categories") and _table_exists(
+        db, "shared_expert_categories"
+    ):
+        return
+    suffix = ".pg.sql" if db.dialect == "postgresql" else ".sql"
+    sql = (
+        (_MIGRATIONS_DIR / f"029_shared_catalog_categories{suffix}")
+        .read_text(encoding="utf-8")
+        .replace("UPDATE _schema_version SET version = 29;", "")
+    )
+    if db.dialect == "postgresql":
+        with db.connect() as conn, conn.transaction():
+            _apply_postgresql_migration(conn, sql)
+    else:
+        with db.connect() as conn:
+            conn.executescript(sql)
+
+
 def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
     """Apply one SQLite migration.
 
@@ -2576,6 +2595,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_control_blobs_schema(db)
     _ensure_shared_skill_categories_schema(db)
     _ensure_shared_expert_listing_schema(db)
+    _ensure_shared_catalog_category_tables(db)
     _ensure_thread_contributed_schema(db)
     _grant_default_nav_permissions(db)
     _grant_personalization_tab_permissions(db)

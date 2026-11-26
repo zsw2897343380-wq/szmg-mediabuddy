@@ -158,6 +158,10 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "description": "Independent database-backed skills shared with all users.",
     },
     {
+        "name": "shared-categories",
+        "description": "Manage ordered primary and secondary categories for shared skills and experts.",
+    },
+    {
         "name": "skill-packages",
         "description": "Instance-global skill package catalog and package skill content.",
     },
