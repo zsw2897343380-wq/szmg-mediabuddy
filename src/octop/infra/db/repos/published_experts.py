@@ -21,6 +21,10 @@ class PublishedExpertRow:
     color: str
     created_at: int
     updated_at: int
+    primary_category: str = "media"
+    category: str = ""
+    published: bool = True
+    builtin_template_id: str | None = None
 
     @classmethod
     def from_row(cls, r: DbRow) -> PublishedExpertRow:
@@ -36,6 +40,10 @@ class PublishedExpertRow:
             color=r["color"],
             created_at=int(r["created_at"]),
             updated_at=int(r["updated_at"]),
+            primary_category=r["primary_category"],
+            category=r["category"],
+            published=bool(r["published"]),
+            builtin_template_id=r["builtin_template_id"],
         )
 
 
@@ -84,14 +92,19 @@ class PublishedExpertRepo:
         source_agent_id: str | None = None,
         icon_name: str = "",
         color: str = "",
+        primary_category: str = "media",
+        category: str = "",
+        published: bool = True,
+        builtin_template_id: str | None = None,
     ) -> PublishedExpertRow:
         ts = now_ts()
         with self._db.transaction() as conn:
             conn.execute(
                 "INSERT INTO published_experts("
                 "published_expert_id, slug, name, description, created_by, "
-                "source_agent_id, icon_name, color, created_at, updated_at"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "source_agent_id, icon_name, color, created_at, updated_at, "
+                "primary_category, category, published, builtin_template_id"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     id,
                     slug,
@@ -103,6 +116,10 @@ class PublishedExpertRepo:
                     color,
                     ts,
                     ts,
+                    primary_category,
+                    category,
+                    int(published),
+                    builtin_template_id,
                 ),
             )
         row = self.get(id)
@@ -144,6 +161,17 @@ class PublishedExpertRepo:
         if row is None:
             raise RuntimeError(f"published expert update failed: {expert_id}")
         return row
+
+    def update_listing(
+        self, expert_id: str, *, primary_category: str, category: str, published: bool
+    ) -> PublishedExpertRow | None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE published_experts SET primary_category = ?, category = ?, "
+                "published = ?, updated_at = ? WHERE published_expert_id = ?",
+                (primary_category, category, int(published), now_ts(), expert_id),
+            )
+        return self.get(expert_id)
 
     def delete(self, expert_id: str) -> None:
         with self._db.transaction() as conn:

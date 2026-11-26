@@ -1,4 +1,24 @@
 {
+  "sharedExperts": {
+    "nameRequired": "Enter an expert name",
+    "title": "Shared expert management",
+    "subtitle": "Manage shared experts, categories and publication status",
+    "lifecycleHint": "New personal experts remain private. Only explicit publications enter this catalog. Unlisting retains the snapshot and installed personal copies.",
+    "catalog": "Shared catalog",
+    "mine": "My experts",
+    "builtin": "Built-in experts",
+    "expert": "Expert",
+    "category": "Secondary category",
+    "fromMine": "Personal expert",
+    "fromBuiltin": "Built-in",
+    "refreshSnapshot": "Refresh snapshot",
+    "publish": "Configure and publish",
+    "search": "Search experts and categories",
+    "name": "Expert name",
+    "description": "Description",
+    "editListing": "Expert publication settings",
+    "snapshotUpdated": "Expert snapshot updated"
+  },
   "app": {
     "pageTitle": "MediaBuddy"
   },

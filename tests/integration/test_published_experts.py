@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from octop.infra.users.permissions import BASELINE_PERMISSIONS
 from tests.support.auth import create_user
 
 posix_only = pytest.mark.skipif(
@@ -18,7 +19,12 @@ async def _owner_and_peer(
     env: tuple[Any, Any, dict[str, str]],
 ) -> tuple[Any, Any, dict[str, str], dict[str, str], str]:
     client, server, admin_auth = env
-    owner_auth = await create_user(client, admin_auth, username="publish_owner")
+    owner_auth = await create_user(
+        client,
+        admin_auth,
+        username="publish_owner",
+        permissions=sorted(BASELINE_PERMISSIONS | {"shared_experts_manage"}),
+    )
     peer_auth = await create_user(client, admin_auth, username="publish_peer")
     created = await client.post(
         "/api/agents/from-expert/default",
@@ -210,7 +216,12 @@ async def test_install_keeps_source_quick_prompts_when_publish_body_omits_them(
     env: tuple[Any, Any, dict[str, str]],
 ) -> None:
     client, _server, admin_auth = env
-    owner_auth = await create_user(client, admin_auth, username="quickcard_owner")
+    owner_auth = await create_user(
+        client,
+        admin_auth,
+        username="quickcard_owner",
+        permissions=sorted(BASELINE_PERMISSIONS | {"shared_experts_manage"}),
+    )
     peer_auth = await create_user(client, admin_auth, username="quickcard_peer")
     created = await client.post(
         "/api/agents/from-expert/default",
@@ -264,7 +275,12 @@ async def test_install_keeps_source_task_examples_when_publish_body_omits_them(
     env: tuple[Any, Any, dict[str, str]],
 ) -> None:
     client, _server, admin_auth = env
-    owner_auth = await create_user(client, admin_auth, username="taskex_owner")
+    owner_auth = await create_user(
+        client,
+        admin_auth,
+        username="taskex_owner",
+        permissions=sorted(BASELINE_PERMISSIONS | {"shared_experts_manage"}),
+    )
     peer_auth = await create_user(client, admin_auth, username="taskex_peer")
     created = await client.post(
         "/api/agents/from-expert/default",

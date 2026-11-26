@@ -45,7 +45,32 @@ def test_v26_shared_skills_upgrade_preserves_assets_and_publication(db: SqlitePo
     run_migrations(db)
     assert repo.get("legacy")["published"] == 0
     with db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 27
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 28
+
+
+def test_v27_experts_upgrade_keeps_categories_and_listing_state(db: SqlitePool) -> None:
+    from octop.infra.db.repos.published_experts import PublishedExpertRepo
+
+    repo = PublishedExpertRepo(db)
+    repo.create(id="existing", slug="workbuddy-hot-news-writer", name="News", created_by="1")
+    with db.transaction() as conn:
+        conn.execute("DROP INDEX idx_published_experts_builtin")
+        for column in ("primary_category", "category", "published", "builtin_template_id"):
+            conn.execute(f"ALTER TABLE published_experts DROP COLUMN {column}")
+        conn.execute("UPDATE _schema_version SET version = 27")
+    run_migrations(db)
+    row = repo.get("existing")
+    assert row is not None
+    assert (row.primary_category, row.category, row.published) == (
+        "media",
+        "article-production",
+        True,
+    )
+    repo.update_listing("existing", primary_category="Custom", category="", published=False)
+    run_migrations(db)
+    row = repo.get("existing")
+    assert row is not None
+    assert (row.primary_category, row.category, row.published) == ("Custom", "", False)
 
 
 def test_close_waits_for_in_flight_query(tmp_path: Path) -> None:
@@ -173,7 +198,7 @@ def test_run_migrations_idempotent(db: SqlitePool):
         sso_indexes = {
             r["name"] for r in conn.execute("PRAGMA index_list(sso_providers)").fetchall()
         }
-    assert v == 27
+    assert v == 28
     assert "login_failed_count" in cols
     assert "login_locked_until" in cols
     assert {"mfa_version", "mfa_failed_count", "mfa_locked_until", "password_version"}.issubset(
@@ -310,7 +335,7 @@ def test_migration_002_idempotent_when_column_already_present(tmp_path: Path) ->
     with pool.connect() as conn:
         v = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert v == 27
+    assert v == 28
     assert "mcp_servers" in cron_cols
     assert "skill_packages" in {
         r["name"]
@@ -455,7 +480,7 @@ def test_stuck_version_6_without_permissions_column_is_repaired(tmp_path: Path) 
     with pool.connect() as conn:
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
         version = conn.execute("SELECT version FROM _schema_version").fetchone()[0]
-    assert version == 27
+    assert version == 28
     assert "permissions" in cols
 
 
@@ -480,7 +505,7 @@ def test_schema_v10_without_projection_tables_is_repaired(tmp_path: Path) -> Non
         }
         kb_cols = {r["name"] for r in conn.execute("PRAGMA table_info(knowledge_bases)").fetchall()}
         cron_cols = {r["name"] for r in conn.execute("PRAGMA table_info(cron_jobs)").fetchall()}
-    assert version == 27
+    assert version == 28
     assert {"thread_messages", "thread_history_projection", "trajectory_events"}.issubset(
         table_names
     )
@@ -515,7 +540,7 @@ def test_ahead_of_max_schema_version_clamps_to_max(tmp_path: Path) -> None:
             r["name"]
             for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
-    assert version == 27
+    assert version == 28
     assert "skill_package_id" in pkg_cols
     assert "published_expert_id" in pub_cols
     assert "user_invites" in invite_tables
@@ -609,7 +634,7 @@ def test_pre_squash_schema_version_clamped_and_knowledge_tables_filled(
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
         user_cols = {r["name"] for r in conn.execute("PRAGMA table_info(users)").fetchall()}
-    assert version == 27
+    assert version == 28
     assert "permissions" in user_cols
     assert {
         "published_experts",
@@ -815,7 +840,7 @@ def test_v14_to_v15_adds_sso_provider_kind_without_rebuilding(tmp_path: Path) ->
         bound = conn.execute(
             "SELECT sso_provider_id FROM users WHERE username = 'sso-admin'"
         ).fetchone()[0]
-    assert version == 27
+    assert version == 28
     assert int(row["id"]) == int(provider_id)
     assert row["kind"] == "oidc"
     assert row["extra"] == "{}"

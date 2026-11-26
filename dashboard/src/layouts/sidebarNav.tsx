@@ -78,6 +78,7 @@ export const SIDEBAR_NAV_KEYS = [
   "acp",
   "admin-users",
   "admin-shared-skills",
+  "admin-shared-experts",
   "models",
   "admin-storage",
   "admin-plugins",
@@ -133,6 +134,7 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "acp",
   "admin-users",
   "admin-shared-skills",
+  "admin-shared-experts",
   "models",
   "admin-storage",
   "admin-plugins",
@@ -283,6 +285,14 @@ export function buildNavSections(
       path: "/admin/shared-skills",
       icon: <Share2 size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "sharedSkills.title",
+    });
+  }
+  if (navAllowed(user, "admin-shared-experts")) {
+    adminItems.push({
+      key: "admin-shared-experts",
+      path: "/admin/shared-experts",
+      icon: <Share2 size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "sharedExperts.title",
     });
   }
   if (navAllowed(user, "admin-users")) {

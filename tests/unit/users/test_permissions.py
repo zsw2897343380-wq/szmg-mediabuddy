@@ -37,6 +37,12 @@ def test_user_has_permission_admin_bypass() -> None:
 
 
 def test_shared_management_requires_explicit_grant() -> None:
+    assert "shared_experts_manage" not in BASELINE_PERMISSIONS
+    assert "shared_experts_manage" in ASSIGNABLE_PERMISSION_KEYS
+    assert not user_has_permission(
+        _FakeUser(False, ["shared_skills_manage"]), "shared_experts_manage"
+    )
+    assert user_has_permission(_FakeUser(False, ["shared_experts_manage"]), "shared_experts_manage")
     assert "shared_skills_manage" not in BASELINE_PERMISSIONS
     assert "shared_skills_manage" in ASSIGNABLE_PERMISSION_KEYS
     assert not user_has_permission(_FakeUser(False, ["skill_packages"]), "shared_skills_manage")

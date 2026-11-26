@@ -38,6 +38,7 @@ import styles from "./discovery.module.less";
 
 interface Props {
   publishedExperts: PublishedExpert[];
+  canManageShared?: boolean;
   agents: OctopAgent[];
   loading: boolean;
   lang: "zh" | "en";
@@ -50,6 +51,7 @@ interface Props {
 
 export default function WorkBuddyExpertCenter({
   publishedExperts,
+  canManageShared = false,
   agents,
   loading,
   lang,
@@ -67,7 +69,9 @@ export default function WorkBuddyExpertCenter({
   const [marketError, setMarketError] = useState("");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
-  const [catalogSection, setSection] = useState<"expert" | "media">("media");
+  const [catalogSection, setSection] = useState<
+    "expert" | "media" | `shared:${string}`
+  >("media");
   const section = showTeams ? "team" : catalogSection;
   const [sort, setSort] = useState<DiscoverySort>("reco");
   const [selected, setSelected] = useState<DiscoveryExpert | null>(null);
@@ -101,7 +105,15 @@ export default function WorkBuddyExpertCenter({
     [],
   );
 
-  // Instance publications (including newly created ones) are the media catalog.
+  const sharedPrimaries = [
+    ...new Set(
+      publishedExperts
+        .filter((expert) => expert.published !== false)
+        .map((expert) => expert.primary_category ?? "media"),
+    ),
+  ].filter((value) => value !== "media");
+  const primary = section.startsWith("shared:") ? section.slice(7) : "media";
+  // Only explicitly published snapshots appear in shared categories.
   const entries = useMemo(() => {
     const items = [
       ...(section === "expert"
@@ -111,18 +123,30 @@ export default function WorkBuddyExpertCenter({
             ),
           ]
         : []),
-      ...(section === "media" ? publishedExperts : []).map((expert) =>
+      ...(section !== "expert" && section !== "team"
+        ? publishedExperts.filter(
+            (expert) =>
+              expert.published !== false &&
+              (expert.primary_category ?? "media") === primary,
+          )
+        : []
+      ).map((expert) =>
         discoveryExpert({ kind: "published", expert }, agents, lang),
       ),
     ];
     return section === "expert" ? items : orderMediaExperts(items);
-  }, [publishedExperts, market, agents, lang, section]);
+  }, [publishedExperts, market, agents, lang, section, primary]);
   const categories =
     section === "expert"
       ? Array.from(
           new Set(entries.map((entry) => entry.category).filter(Boolean)),
         )
-      : MEDIA_EXPERT_CATEGORIES;
+      : [
+          ...new Set([
+            ...(section === "media" ? MEDIA_EXPERT_CATEGORIES : []),
+            ...entries.map((entry) => entry.category).filter(Boolean),
+          ]),
+        ];
   const visible = useMemo(
     () => filterDiscoveryExperts(entries, query, category, sort),
     [entries, query, category, sort],
@@ -130,7 +154,7 @@ export default function WorkBuddyExpertCenter({
   const categoryLabel = (value: string) => {
     if (!value) return t("experts.sceneAll");
     return t(
-      `experts.${section === "media" ? "mediaCategories" : "scenes"}.${value}`,
+      `experts.${section === "expert" ? "scenes" : "mediaCategories"}.${value}`,
       { defaultValue: value },
     );
   };
@@ -211,6 +235,11 @@ export default function WorkBuddyExpertCenter({
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
+          {canManageShared && (
+            <Button onClick={() => navigate("/admin/shared-experts")}>
+              {t("sharedExperts.title")}
+            </Button>
+          )}
           <Button icon={<UserRound size={16} />} onClick={onManage}>
             {t("experts.myExperts")}
           </Button>
@@ -294,6 +323,21 @@ export default function WorkBuddyExpertCenter({
             >
               {t("experts.workbuddy.mediaExperts")}
             </button>
+            {sharedPrimaries.map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={section === `shared:${value}`}
+                onClick={() => {
+                  setSection(`shared:${value}`);
+                  onSectionChange(false);
+                  setCategory("");
+                }}
+              >
+                {value}
+              </button>
+            ))}
             <button
               type="button"
               role="tab"

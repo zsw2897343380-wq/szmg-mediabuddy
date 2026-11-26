@@ -129,4 +129,5 @@ dashboard/.npm-cache
 docs/*
 !docs/first-scene-login.md
 !docs/shared-skills.md
+!docs/shared-experts.md
 

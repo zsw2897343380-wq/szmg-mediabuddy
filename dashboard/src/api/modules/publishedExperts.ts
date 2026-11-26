@@ -15,6 +15,10 @@ export interface PublishedExpert {
   skill_count?: number;
   created_at: string;
   updated_at: string;
+  primary_category?: string;
+  category?: string;
+  published?: boolean;
+  builtin_template_id?: string | null;
   welcome_message?: { zh?: string; en?: string };
   quick_prompts?: {
     title?: { zh?: string; en?: string };
@@ -25,7 +29,22 @@ export interface PublishedExpert {
   }[];
 }
 
-export interface PublishExpertBody {
+export interface ExpertListingBody {
+  primary_category: string;
+  category: string;
+  published: boolean;
+}
+
+export type ManagedExpert = PublishedExpert & ExpertListingBody;
+
+export interface BuiltinExpertCandidate extends ExpertListingBody {
+  template_id: string;
+  name: string;
+  description: string;
+  listing_id: string | null;
+}
+
+export interface PublishExpertBody extends Partial<ExpertListingBody> {
   name: string;
   description?: string;
   slug?: string;
@@ -88,6 +107,25 @@ const publishedPath = (expertId: string) =>
   `/experts/published/${encodeURIComponent(expertId)}`;
 
 export const publishedExpertsApi = {
+  management: () => request<ManagedExpert[]>("/experts/management/listings"),
+  builtins: () =>
+    request<BuiltinExpertCandidate[]>("/experts/management/builtins"),
+  updateListing: (id: string, body: ExpertListingBody) =>
+    request<ManagedExpert>(
+      `/experts/management/listings/${encodeURIComponent(id)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(body),
+      },
+    ),
+  publishBuiltin: (id: string, body: ExpertListingBody) =>
+    request<ManagedExpert>(
+      `/experts/management/builtins/${encodeURIComponent(id)}`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    ),
   list: () => request<PublishedExpert[]>("/experts/published"),
 
   get: (expertId: string) =>

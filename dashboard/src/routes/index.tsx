@@ -30,6 +30,7 @@ const AdminPluginsPage = lazy(() => import("../pages/Admin/Plugins"));
 const AgentConfigPage = lazy(() => import("../pages/Agent/Config"));
 
 const SharedSkillsPage = lazy(() => import("../pages/Admin/SharedSkills"));
+const SharedExpertsPage = lazy(() => import("../pages/Admin/SharedExperts"));
 
 // Misc
 const PwaDebugPage = lazy(() => import("../pages/PwaDebug"));
@@ -92,6 +93,7 @@ export const pathToKey: Record<string, string> = {
   // Admin
   "/admin/users": "admin-users",
   "/admin/shared-skills": "admin-shared-skills",
+  "/admin/shared-experts": "admin-shared-experts",
   "/admin/backend": "admin-storage",
   "/admin/plugins": "admin-plugins",
   "/admin/advanced": "admin-advanced",
@@ -230,6 +232,7 @@ export const routeConfigs: RouteConfig[] = [
   // Admin (RequirePermission wrapper applied in MainLayout)
   { path: "/admin/users", element: <OctopAdminUsersPage /> },
   { path: "/admin/shared-skills", element: <SharedSkillsPage /> },
+  { path: "/admin/shared-experts", element: <SharedExpertsPage /> },
   {
     path: "/admin/sso",
     element: <Navigate to="/admin/users?tab=oidc" replace />,

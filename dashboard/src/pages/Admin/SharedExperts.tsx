@@ -1,0 +1,419 @@
+import { useCallback, useEffect, useState } from "react";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Form,
+  Input,
+  Modal,
+  Space,
+  Table,
+  Tabs,
+  Tag,
+} from "antd";
+import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
+import {
+  publishedExpertsApi,
+  type ManagedExpert,
+  type BuiltinExpertCandidate,
+} from "../../api/modules/publishedExperts";
+import { useAgent } from "../../context/AgentContext";
+import { useCurrentUser } from "../../hooks/useCurrentUser";
+import { userCan } from "../../utils/permissions";
+import { apiErrorMessage } from "../../utils/apiError";
+import PageShell from "../../layouts/PageShell";
+import SharedCategoryFields from "../CapabilityCenter/SharedCategoryFields";
+import { MEDIA_EXPERT_CATEGORIES } from "../Experts/components/expertDiscovery";
+
+type Row = {
+  key: string;
+  name: string;
+  description: string;
+  primary_category: string;
+  category: string;
+  published: boolean;
+  listing?: ManagedExpert;
+  agentId?: string;
+  templateId?: string;
+};
+
+export default function SharedExpertsPage() {
+  const { t } = useTranslation();
+  const user = useCurrentUser();
+  const canManage = userCan(user, "shared_experts_manage");
+  const { agents } = useAgent();
+  const [params] = useSearchParams();
+  const sourceAgent = params.get("agent");
+  const [entries, setEntries] = useState<ManagedExpert[]>([]);
+  const [builtins, setBuiltins] = useState<BuiltinExpertCandidate[]>([]);
+  const [tab, setTab] = useState(sourceAgent ? "mine" : "shared");
+  const [query, setQuery] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [revision, setRevision] = useState(0);
+  const [editing, setEditing] = useState<Row | null>(null);
+  const [primary, setPrimary] = useState("media");
+  const [category, setCategory] = useState("");
+  const [published, setPublished] = useState(true);
+  const [name, setName] = useState("");
+  const [description, setDescription] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  useEffect(() => {
+    if (!canManage) return;
+    let cancelled = false;
+    setLoading(true);
+    setError("");
+    Promise.all([
+      publishedExpertsApi.management(),
+      publishedExpertsApi.builtins(),
+    ])
+      .then(([shared, system]) => {
+        if (!cancelled) {
+          setEntries(shared);
+          setBuiltins(system);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled)
+          setError(apiErrorMessage(err, t("experts.loadFailed"), t));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [canManage, revision, t]);
+
+  const ownAgents = agents.filter((agent) => agent.user_id === user?.id);
+  const rows: Row[] =
+    tab === "shared"
+      ? entries.map((entry) => ({
+          ...entry,
+          key: entry.id,
+          listing: entry,
+        }))
+      : tab === "builtin"
+      ? builtins.map((builtin) => ({
+          ...builtin,
+          key: builtin.template_id,
+          templateId: builtin.template_id,
+          listing: entries.find((entry) => entry.id === builtin.listing_id),
+        }))
+      : ownAgents
+          .filter((agent) => !sourceAgent || agent.agent_id === sourceAgent)
+          .map((agent) => {
+            const listing = entries.find(
+              (entry) => entry.source_agent_id === agent.agent_id,
+            );
+            return {
+              key: agent.agent_id,
+              agentId: agent.agent_id,
+              name: listing?.name ?? agent.name,
+              description: listing?.description ?? agent.description ?? "",
+              listing,
+              primary_category: listing?.primary_category ?? "media",
+              category: listing?.category ?? "",
+              published: listing?.published ?? false,
+            };
+          });
+  const visible = rows.filter((row) =>
+    [row.name, row.description, row.primary_category, row.category].some(
+      (value) => value.toLowerCase().includes(query.trim().toLowerCase()),
+    ),
+  );
+  const edit = (row: Row) => {
+    setEditing(row);
+    setPrimary(row.primary_category);
+    setCategory(row.category);
+    setPublished(row.listing ? row.published : true);
+    setName(row.name);
+    setDescription(row.description);
+    setSaveError("");
+  };
+  const save = async () => {
+    if (!editing || saving) return;
+    if (!primary.trim()) {
+      setSaveError(t("sharedSkills.primaryRequired"));
+      return;
+    }
+    if (!editing.listing && editing.agentId && !name.trim()) {
+      setSaveError(t("sharedExperts.nameRequired"));
+      return;
+    }
+    setSaving(true);
+    setSaveError("");
+    const body = {
+      primary_category: primary.trim(),
+      category: category.trim(),
+      published,
+    };
+    try {
+      if (editing.listing)
+        await publishedExpertsApi.updateListing(editing.listing.id, body);
+      else if (editing.templateId)
+        await publishedExpertsApi.publishBuiltin(editing.templateId, body);
+      else if (editing.agentId)
+        await publishedExpertsApi.publish(editing.agentId, {
+          ...body,
+          name: name.trim(),
+          description,
+        });
+      setEditing(null);
+      reload();
+    } catch (err) {
+      setSaveError(apiErrorMessage(err, t("common.saveFailed"), t));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const mutate = async (row: ManagedExpert, refresh: boolean) => {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      if (refresh) {
+        await publishedExpertsApi.refresh(row.id);
+        setNotice(t("sharedExperts.snapshotUpdated"));
+      } else
+        await publishedExpertsApi.updateListing(row.id, {
+          primary_category: row.primary_category,
+          category: row.category,
+          published: !row.published,
+        });
+      reload();
+    } catch (err) {
+      setError(apiErrorMessage(err, t("common.saveFailed"), t));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <PageShell
+      title={t("sharedExperts.title")}
+      subtitle={t("sharedExperts.subtitle")}
+      actions={
+        canManage && (
+          <Button onClick={reload} disabled={loading}>
+            {t("common.refresh")}
+          </Button>
+        )
+      }
+    >
+      {!canManage ? (
+        <Alert type="warning" message={t("common.noPermission")} />
+      ) : (
+        <>
+          <Alert
+            type="info"
+            showIcon
+            message={t("sharedExperts.lifecycleHint")}
+            style={{ marginBottom: 16 }}
+          />
+          {error && <Alert type="error" role="alert" message={error} />}
+          {notice && <Alert type="success" role="status" message={notice} />}
+          <Tabs
+            activeKey={tab}
+            onChange={setTab}
+            items={[
+              { key: "shared", label: t("sharedExperts.catalog") },
+              { key: "mine", label: t("sharedExperts.mine") },
+              { key: "builtin", label: t("sharedExperts.builtin") },
+            ]}
+          />
+          <Input.Search
+            aria-label={t("sharedExperts.search")}
+            placeholder={t("sharedExperts.search")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            allowClear
+            style={{ maxWidth: 360, marginBottom: 16 }}
+          />
+          <Table<Row>
+            rowKey="key"
+            dataSource={visible}
+            loading={loading}
+            scroll={{ x: 950 }}
+            pagination={{ pageSize: 15, showSizeChanger: false }}
+            columns={[
+              {
+                title: t("sharedExperts.expert"),
+                dataIndex: "name",
+                render: (_, row) => (
+                  <>
+                    <strong>{row.name}</strong>
+                    <div>{row.description}</div>
+                  </>
+                ),
+              },
+              {
+                title: t("sharedSkills.source"),
+                render: (_, row) =>
+                  t(
+                    row.templateId || row.listing?.builtin_template_id
+                      ? "sharedExperts.fromBuiltin"
+                      : "sharedExperts.fromMine",
+                  ),
+              },
+              {
+                title: t("sharedSkills.primaryCategory"),
+                dataIndex: "primary_category",
+                render: (value) =>
+                  value === "media"
+                    ? t("experts.workbuddy.mediaExperts")
+                    : value,
+              },
+              {
+                title: t("sharedExperts.category"),
+                dataIndex: "category",
+                render: (value) =>
+                  value
+                    ? t(`experts.mediaCategories.${value}`, {
+                        defaultValue: value,
+                      })
+                    : t("capabilityCenter.uncategorized"),
+              },
+              {
+                title: t("sharedSkills.status"),
+                dataIndex: "published",
+                render: (value) => (
+                  <Tag color={value ? "green" : undefined}>
+                    {t(
+                      value
+                        ? "sharedSkills.published"
+                        : "sharedSkills.unpublished",
+                    )}
+                  </Tag>
+                ),
+              },
+              {
+                title: t("sharedSkills.actions"),
+                render: (_, row) => (
+                  <Space wrap>
+                    <Button disabled={saving} onClick={() => edit(row)}>
+                      {t(row.listing ? "common.edit" : "sharedExperts.publish")}
+                    </Button>
+                    {row.listing && (
+                      <Button
+                        disabled={saving}
+                        onClick={() => void mutate(row.listing!, false)}
+                      >
+                        {t(
+                          row.published
+                            ? "sharedSkills.unpublish"
+                            : "sharedSkills.publish",
+                        )}
+                      </Button>
+                    )}
+                    {row.listing?.source_agent_id &&
+                      ownAgents.some(
+                        (agent) =>
+                          agent.agent_id === row.listing?.source_agent_id,
+                      ) && (
+                        <Button
+                          disabled={saving}
+                          onClick={() => void mutate(row.listing!, true)}
+                        >
+                          {t("sharedExperts.refreshSnapshot")}
+                        </Button>
+                      )}
+                  </Space>
+                ),
+              },
+            ]}
+          />
+          <Modal
+            open={!!editing}
+            title={editing?.name}
+            footer={null}
+            closable={!saving}
+            maskClosable={!saving}
+            onCancel={() => {
+              if (!saving) setEditing(null);
+            }}
+          >
+            <Form
+              layout="vertical"
+              onFinish={() => void save()}
+              aria-label={t("sharedExperts.editListing")}
+            >
+              {editing?.agentId && !editing.listing && (
+                <>
+                  <Form.Item
+                    label={t("sharedExperts.name")}
+                    htmlFor="shared-expert-name"
+                    required
+                  >
+                    <Input
+                      id="shared-expert-name"
+                      name="name"
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      required
+                      disabled={saving}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    label={t("sharedExperts.description")}
+                    htmlFor="shared-expert-description"
+                  >
+                    <Input.TextArea
+                      id="shared-expert-description"
+                      name="description"
+                      value={description}
+                      onChange={(event) => setDescription(event.target.value)}
+                      disabled={saving}
+                    />
+                  </Form.Item>
+                </>
+              )}
+              <SharedCategoryFields
+                entries={entries}
+                primary={primary}
+                secondary={category}
+                onPrimary={setPrimary}
+                onSecondary={setCategory}
+                disabled={saving}
+                defaultPrimary="media"
+                defaultPrimaryLabel={t("experts.workbuddy.mediaExperts")}
+                secondaryLabel={t("sharedExperts.category")}
+                secondaryLabels={Object.fromEntries(
+                  MEDIA_EXPERT_CATEGORIES.map((value) => [
+                    value,
+                    t(`experts.mediaCategories.${value}`),
+                  ]),
+                )}
+              />
+              <Checkbox
+                name="published"
+                checked={published}
+                onChange={(event) => setPublished(event.target.checked)}
+                disabled={saving}
+              >
+                {t("sharedSkills.published")}
+              </Checkbox>
+              {saveError && (
+                <Alert
+                  type="error"
+                  role="alert"
+                  message={saveError}
+                  style={{ marginTop: 16 }}
+                />
+              )}
+              <div style={{ marginTop: 20 }}>
+                <Button type="primary" htmlType="submit" loading={saving}>
+                  {t("common.save")}
+                </Button>
+              </div>
+            </Form>
+          </Modal>
+        </>
+      )}
+    </PageShell>
+  );
+}

@@ -35,6 +35,7 @@ from octop.infra.agents.experts.publish import (
     export_agent_workspace_to_dir,
     resolve_published_expert_slug,
 )
+from octop.infra.agents.experts.shared_management import require_manager, validate_categories
 from octop.infra.agents.experts.snapshot_store import (
     delete_snapshot,
     materialize_snapshot,
@@ -217,9 +218,11 @@ def _snapshot_meta(
     )
 
 
-def require_published_expert(services: Any, expert_id: str) -> PublishedExpertRow:
+def require_published_expert(
+    services: Any, expert_id: str, *, include_unpublished: bool = False
+) -> PublishedExpertRow:
     row = services.published_expert_repo.get(expert_id)
-    if row is None:
+    if row is None or (not include_unpublished and not row.published):
         raise OctopError(ErrorCode.NOT_FOUND, f"published expert {expert_id!r} not found")
     return cast(PublishedExpertRow, row)
 
@@ -247,8 +250,13 @@ async def publish_agent_expert(
     welcome_message_en: str = "",
     quick_prompts: tuple[dict[str, Any], ...] = (),
     task_examples: dict[str, list[str]] | None = None,
+    primary_category: str = "media",
+    category: str = "",
+    published: bool = True,
 ) -> PublishedExpertRow:
     """Snapshot an owned agent workspace into a globally installable expert template."""
+    require_manager(user)
+    primary_category, category = validate_categories(primary_category, category)
     repo = services.published_expert_repo
     existing = repo.get_by_source_agent_id(source.agent_id)
     if existing is not None:
@@ -298,6 +306,9 @@ async def publish_agent_expert(
                 source_agent_id=source.agent_id,
                 icon_name=icon_name,
                 color=color,
+                primary_category=primary_category,
+                category=category,
+                published=published,
             ),
         )
     except _DB_INTEGRITY_ERRORS as exc:
@@ -328,7 +339,7 @@ async def refresh_published_expert(
     task_examples: dict[str, list[str]] | None = None,
 ) -> PublishedExpertRow:
     """Replace a published snapshot using its still-owned source agent workspace."""
-    row = require_published_expert(services, expert_id)
+    row = require_published_expert(services, expert_id, include_unpublished=True)
     assert_can_mutate_published(row, user)
     if row.source_agent_id is None:
         raise OctopError(ErrorCode.NOT_FOUND, "published expert source agent not found")
@@ -387,11 +398,16 @@ async def refresh_published_expert(
 
 
 async def unpublish_expert(*, services: Any, user: User, expert_id: str) -> None:
-    """Remove a published expert's listing and snapshot without deleting installed forks."""
-    row = require_published_expert(services, expert_id)
+    """Hide the listing while preserving its snapshot and installed personal copies."""
+    row = require_published_expert(services, expert_id, include_unpublished=True)
     assert_can_mutate_published(row, user)
-    services.published_expert_repo.delete(row.id)
-    await asyncio.to_thread(_discard_snapshot, services, row.id)
+    await asyncio.to_thread(
+        services.published_expert_repo.update_listing,
+        row.id,
+        primary_category=row.primary_category,
+        category=row.category,
+        published=False,
+    )
 
 
 async def install_published_expert(

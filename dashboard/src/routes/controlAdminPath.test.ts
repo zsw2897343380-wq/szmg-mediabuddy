@@ -9,6 +9,26 @@ import {
 import { isWorkbenchPath, resolveSelectedKey, routeConfigs } from "./index";
 
 describe("pathPermissionKeys", () => {
+  it("separates expert catalog management from skill management", () => {
+    expect(
+      canAccessPath(
+        { role: "user", permissions: ["shared_experts_manage"] },
+        "/admin/shared-experts",
+      ),
+    ).toBe(true);
+    expect(
+      canAccessPath(
+        { role: "user", permissions: ["shared_skills_manage"] },
+        "/admin/shared-experts",
+      ),
+    ).toBe(false);
+    expect(resolveSelectedKey("/admin/shared-experts")).toBe(
+      "admin-shared-experts",
+    );
+    expect(
+      routeConfigs.some((route) => route.path === "/admin/shared-experts"),
+    ).toBe(true);
+  });
   it("allows delegated shared management without other admin permissions", () => {
     const manager = { role: "user", permissions: ["shared_skills_manage"] };
     expect(canAccessPath(manager, "/admin/shared-skills")).toBe(true);

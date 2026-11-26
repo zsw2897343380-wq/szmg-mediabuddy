@@ -23,6 +23,7 @@ from octop.infra.agents.subagents.catalog import slugify
 from octop.infra.db.repos.published_experts import PublishedExpertRepo, PublishedExpertRow
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
+from octop.infra.users.permissions import user_has_permission
 
 _EXCLUDED_PARTS = frozenset(
     {
@@ -77,10 +78,9 @@ class PublishedExpertSnapshotMeta:
 
 
 def assert_can_mutate_published(row: PublishedExpertRow, user: User) -> None:
-    """Allow a published expert's creator or an administrator to mutate it."""
-    if user.is_admin or str(user.id) == row.created_by:
-        return
-    raise OctopError(ErrorCode.FORBIDDEN, "published expert can only be modified by its creator")
+    """Only shared catalog managers may change publication state or snapshots."""
+    if not user_has_permission(user, "shared_experts_manage"):
+        raise OctopError.localized(ErrorCode.FORBIDDEN)
 
 
 def resolve_published_expert_slug(

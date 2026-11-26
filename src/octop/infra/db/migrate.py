@@ -2111,6 +2111,27 @@ def _ensure_shared_skill_categories_schema(db: DatabasePool) -> None:
     _ensure_column(db, "shared_skills", "source", "TEXT NOT NULL DEFAULT 'upload'")
 
 
+def _ensure_shared_expert_listing_schema(db: DatabasePool) -> None:
+    _ensure_published_experts_schema(db)
+    needs_categories = "category" not in _table_columns(db, "published_experts")
+    _ensure_column(db, "published_experts", "primary_category", "TEXT NOT NULL DEFAULT 'media'")
+    _ensure_column(db, "published_experts", "category", "TEXT NOT NULL DEFAULT ''")
+    _ensure_column(db, "published_experts", "published", "INTEGER NOT NULL DEFAULT 1")
+    _ensure_column(db, "published_experts", "builtin_template_id", "TEXT")
+    with db.connect() as conn:
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_published_experts_builtin "
+            "ON published_experts(builtin_template_id)"
+        )
+
+    if needs_categories:
+        sql = (_MIGRATIONS_DIR / "028_shared_expert_management.sql").read_text(encoding="utf-8")
+        with db.transaction() as conn:
+            for statement in sql.split(";"):
+                if statement.strip().startswith("UPDATE published_experts"):
+                    conn.execute(statement.strip())
+
+
 def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
     """Apply one SQLite migration.
 
@@ -2284,6 +2305,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         _ensure_user_mfa_schema(db)
         _ensure_instance_lease_schema(db)
         _ensure_thread_contributed_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 28:
+        _ensure_shared_expert_listing_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
@@ -2549,6 +2575,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_instance_lease_schema(db)
     _ensure_control_blobs_schema(db)
     _ensure_shared_skill_categories_schema(db)
+    _ensure_shared_expert_listing_schema(db)
     _ensure_thread_contributed_schema(db)
     _grant_default_nav_permissions(db)
     _grant_personalization_tab_permissions(db)

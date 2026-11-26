@@ -54,6 +54,9 @@ def _p(
 
 
 PERMISSIONS: dict[str, PermissionDef] = {
+    "shared_experts_manage": _p(
+        "shared_experts_manage", "admin", "共享专家管理", "Shared expert management"
+    ),
     "shared_skills_manage": _p(
         "shared_skills_manage", "admin", "共享技能管理", "Shared skill management"
     ),

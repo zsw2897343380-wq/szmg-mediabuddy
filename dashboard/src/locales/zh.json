@@ -1,4 +1,24 @@
 {
+  "sharedExperts": {
+    "nameRequired": "请输入专家名称",
+    "title": "共享专家管理",
+    "subtitle": "管理所有人可召唤的专家、分类和上下架状态",
+    "lifecycleHint": "个人新建的专家不会自动共享。只有在此明确发布的专家才进入共享目录；下架后保留快照，已召唤的个人副本不受影响。",
+    "catalog": "共享目录",
+    "mine": "我的专家",
+    "builtin": "系统内置",
+    "expert": "专家",
+    "category": "二级分类",
+    "fromMine": "个人专家",
+    "fromBuiltin": "系统内置",
+    "refreshSnapshot": "更新快照",
+    "publish": "配置并发布",
+    "search": "搜索专家、分类",
+    "name": "专家名称",
+    "description": "简介",
+    "editListing": "专家发布设置",
+    "snapshotUpdated": "专家快照已更新"
+  },
   "app": {
     "pageTitle": "MediaBuddy"
   },

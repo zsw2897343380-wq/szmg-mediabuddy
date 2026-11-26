@@ -95,6 +95,38 @@ beforeEach(() => {
 });
 
 describe("WorkBuddy expert center on main", () => {
+  it("uses managed primary and secondary categories and hides unpublished entries", () => {
+    render(
+      <Center
+        publishedExperts={[
+          {
+            ...expert,
+            primary_category: "行业专家",
+            category: "调查",
+            published: true,
+          },
+          {
+            ...planner,
+            primary_category: "隐藏分类",
+            category: "计划",
+            published: false,
+          },
+        ]}
+      />,
+    );
+    expect(screen.queryByRole("tab", { name: "隐藏分类" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /新闻写作专家/ })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "行业专家" }));
+    expect(
+      screen.getAllByRole("button", { name: /新闻写作专家/ }).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /策划专家/ })).toBeNull();
+    expect(
+      within(
+        screen.getByRole("group", { name: "experts.workbuddy.categories" }),
+      ).getByRole("button", { name: /调查/ }),
+    ).toBeInTheDocument();
+  });
   it("shows newly published experts without requiring a legacy slug", () => {
     render(
       <Center

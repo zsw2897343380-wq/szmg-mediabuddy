@@ -37,6 +37,7 @@ SIDEBAR_NAV_KEYS = frozenset(
         "acp",
         "admin-users",
         "admin-shared-skills",
+        "admin-shared-experts",
         "models",
         "admin-storage",
         "admin-plugins",

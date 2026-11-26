@@ -36,7 +36,7 @@ def test_published_experts_dir_is_under_instance_root(tmp_path: Path) -> None:
     assert PathLayout(tmp_path).published_experts_dir == tmp_path / "published_experts"
 
 
-def test_only_creator_or_admin_can_mutate_published_expert() -> None:
+def test_only_manager_or_admin_can_mutate_published_expert() -> None:
     row = PublishedExpertRow(
         id="01",
         pk=1,
@@ -50,7 +50,13 @@ def test_only_creator_or_admin_can_mutate_published_expert() -> None:
         created_at=0,
         updated_at=0,
     )
-    owner = User(id=7, username="owner", role=Role.USER, display_name=None)
+    owner = User(
+        id=7,
+        username="owner",
+        role=Role.USER,
+        display_name=None,
+        permissions=["shared_experts_manage"],
+    )
     admin = User(id=8, username="admin", role=Role.ADMIN, display_name=None)
     other = User(id=9, username="other", role=Role.USER, display_name=None)
 
@@ -532,7 +538,13 @@ async def test_publish_agent_expert_maps_sqlite_integrity_error(
         paths=SimpleNamespace(published_experts_dir=tmp_path),
     )
     registry = SimpleNamespace(get_row=lambda _agent_id: None, get_config=lambda _agent_id: {})
-    user = User(id=1, username="owner", role=Role.USER, display_name=None)
+    user = User(
+        id=1,
+        username="owner",
+        role=Role.USER,
+        display_name=None,
+        permissions=["shared_experts_manage"],
+    )
     source = SimpleNamespace(
         agent_id="agt",
         description="",

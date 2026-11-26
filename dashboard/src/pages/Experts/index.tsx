@@ -49,6 +49,7 @@ import {
 } from "../../api/modules/publishedExperts";
 import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
+import { userCan } from "../../utils/permissions";
 import { useCardTableView } from "../../hooks/useCardTableView";
 import type { OctopAgent } from "../../context/AgentContext";
 import { AgentCard } from "./components/AgentCard";
@@ -828,6 +829,7 @@ export default function ExpertsPage({
     >
       {embedded && activeTab !== "my" ? (
         <WorkBuddyExpertCenter
+          canManageShared={userCan(currentUser, "shared_experts_manage")}
           publishedExperts={publishedExperts}
           agents={ownedAgents}
           loading={publishedExpertLoading}

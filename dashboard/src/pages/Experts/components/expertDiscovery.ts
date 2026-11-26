@@ -146,7 +146,7 @@ export function discoveryExpert(
     category:
       source.kind === "market"
         ? source.expert.scene || ""
-        : mediaCategoryForSlug(source.expert.slug),
+        : source.expert.category ?? mediaCategoryForSlug(source.expert.slug),
     source,
     installedCount: agents.filter((agent) =>
       matchesInstalledSource(agent, source),

@@ -18,13 +18,14 @@ import tempfile
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import apply_agent_audience, require_agent_owner_row, user_owns_agent
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
 from octop.api.common.validators import assert_user_backend_root_dirs
-from octop.api.deps import current_user, get_server
+from octop.api.deps import current_user, get_server, require_permission
+from octop.infra.agents.experts import shared_management
 from octop.infra.agents.experts.avatar import (
     display_published_expert_icon_url,
     public_portrait_icon_url,
@@ -87,7 +88,7 @@ from octop.infra.market import (
     list_market_experts,
 )
 from octop.infra.market.errors import local_network_error
-from octop.infra.utils.locale import resolve_user_locale
+from octop.infra.utils.locale import resolve_request_locale, resolve_user_locale
 
 logger = logging.getLogger(__name__)
 
@@ -180,7 +181,42 @@ class FromExpertBody(AgentRuntimeFields):
     group_ids: list[str] | None = None
 
 
-class PublishExpertBody(BaseModel):
+class ExpertListingBody(BaseModel):
+    primary_category: str = Field(
+        default="media",
+        min_length=1,
+        max_length=80,
+        description="Top-level shared category; media is Media experts",
+    )
+    category: str = Field(default="", max_length=80, description="Secondary shared category")
+    published: bool = True
+
+
+class SharedExpertSummary(ExpertListingBody):
+    id: str
+    slug: str
+    name: str
+    description: str
+    created_by: str
+    creator_username: str | None
+    source_agent_id: str | None
+    builtin_template_id: str | None
+    icon_name: str | None
+    icon_url: str | None
+    color: str | None
+    skill_count: int
+    created_at: int
+    updated_at: int
+
+
+class BuiltinExpertCandidate(ExpertListingBody):
+    template_id: str
+    name: str
+    description: str
+    listing_id: str | None
+
+
+class PublishExpertBody(ExpertListingBody):
     name: str = Field(min_length=1)
     description: str = ""
     slug: str | None = None
@@ -563,6 +599,10 @@ def _published_summary_dict(row: Any, server: Any) -> dict[str, Any]:
         "created_by": row.created_by,
         "creator_username": _published_creator_username(server, row.created_by),
         "source_agent_id": row.source_agent_id,
+        "primary_category": row.primary_category,
+        "category": row.category,
+        "published": row.published,
+        "builtin_template_id": row.builtin_template_id,
         "icon_name": row.icon_name or None,
         "icon_url": display_published_expert_icon_url(
             expert_id=row.id,
@@ -583,16 +623,99 @@ def _require_published_expert(server: Any, expert_id: str) -> Any:
     return require_published_expert(server.services, expert_id)
 
 
-@router.get("/experts/published", summary="List published expert templates")
+@router.get(
+    "/experts/management/listings",
+    response_model=list[SharedExpertSummary],
+    summary="Manage all shared experts, including unpublished entries",
+)
+async def manage_shared_experts(
+    user: Any = Depends(require_permission("shared_experts_manage")),
+    server: Any = Depends(get_server),
+) -> list[dict[str, Any]]:
+    rows = await asyncio.to_thread(
+        shared_management.management_list, server.services.published_expert_repo, user
+    )
+    return await asyncio.to_thread(lambda: [_published_summary_dict(row, server) for row in rows])
+
+
+@router.put(
+    "/experts/management/listings/{expert_id}",
+    response_model=SharedExpertSummary,
+    summary="Change shared expert categories and publication status",
+)
+async def update_shared_expert(
+    expert_id: str,
+    body: ExpertListingBody,
+    user: Any = Depends(require_permission("shared_experts_manage")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    row = await asyncio.to_thread(
+        shared_management.update_listing,
+        server.services.published_expert_repo,
+        user,
+        expert_id,
+        **body.model_dump(),
+    )
+    return await asyncio.to_thread(_published_summary_dict, row, server)
+
+
+@router.get(
+    "/experts/management/builtins",
+    response_model=list[BuiltinExpertCandidate],
+    summary="List packaged expert templates available for sharing",
+)
+async def shared_builtin_candidates(
+    request: Request,
+    user: Any = Depends(require_permission("shared_experts_manage")),
+    server: Any = Depends(get_server),
+) -> list[dict[str, Any]]:
+    return await asyncio.to_thread(
+        shared_management.builtin_candidates,
+        server.services.published_expert_repo,
+        server.expert_catalog,
+        user,
+        resolve_request_locale(request),
+    )
+
+
+@router.post(
+    "/experts/management/builtins/{template_id}",
+    response_model=SharedExpertSummary,
+    summary="Publish a packaged expert snapshot into the shared catalog",
+)
+async def publish_shared_builtin(
+    template_id: str,
+    body: ExpertListingBody,
+    request: Request,
+    user: Any = Depends(require_permission("shared_experts_manage")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    row = await asyncio.to_thread(
+        shared_management.publish_builtin,
+        server.services,
+        server.expert_catalog,
+        user,
+        template_id,
+        resolve_request_locale(request),
+        **body.model_dump(),
+    )
+    return await asyncio.to_thread(_published_summary_dict, row, server)
+
+
+@router.get(
+    "/experts/published",
+    response_model=list[SharedExpertSummary],
+    summary="List published expert templates",
+)
 async def list_published_experts(
     _: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> list[dict[str, Any]]:
     """List expert snapshots published by users and available for private installation."""
-    return [
-        _published_summary_dict(row, server)
-        for row in server.services.published_expert_repo.list_all()
-    ]
+    rows = await asyncio.to_thread(
+        shared_management.public_list, server.services.published_expert_repo
+    )
+    return await asyncio.to_thread(lambda: [_published_summary_dict(row, server) for row in rows])
 
 
 @router.get(
@@ -663,7 +786,7 @@ async def get_published_expert(
 async def publish_agent_expert(
     agent_id: str,
     body: PublishExpertBody,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("shared_experts_manage")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Snapshot an owned agent workspace into a globally installable expert template."""
@@ -685,6 +808,9 @@ async def publish_agent_expert(
         name=body.name,
         description=body.description,
         slug=body.slug,
+        primary_category=body.primary_category,
+        category=body.category,
+        published=body.published,
         welcome_message_zh=welcome_zh,
         welcome_message_en=welcome_en,
         quick_prompts=tuple(_quick_prompt_body_dict(p) for p in (body.quick_prompts or [])),
@@ -699,11 +825,11 @@ async def publish_agent_expert(
 async def refresh_published_expert(
     expert_id: str,
     body: RefreshPublishedExpertBody | None = None,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("shared_experts_manage")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Replace a published snapshot using its still-owned source agent workspace."""
-    row = _require_published_expert(server, expert_id)
+    row = require_published_expert(server.services, expert_id, include_unpublished=True)
     if row.source_agent_id is None:
         raise OctopError(ErrorCode.NOT_FOUND, "published expert source agent not found")
     source = require_agent_owner_row(row.source_agent_id, user=user, as_user=None, server=server)
@@ -743,10 +869,10 @@ async def refresh_published_expert(
 )
 async def unpublish_expert(
     expert_id: str,
-    user: Any = Depends(current_user),
+    user: Any = Depends(require_permission("shared_experts_manage")),
     server: Any = Depends(get_server),
 ) -> Response:
-    """Remove a published expert's listing and snapshot without deleting installed forks."""
+    """Hide the shared listing, retaining its snapshot and installed personal copies."""
     assert server.services is not None
     await unpublish_owned_expert(services=server.services, user=user, expert_id=expert_id)
     return Response(status_code=204)
