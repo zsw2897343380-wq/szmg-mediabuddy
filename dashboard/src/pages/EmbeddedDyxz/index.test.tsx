@@ -233,36 +233,24 @@ describe("embedded chat login gate", () => {
     await screen.findByText("business-page");
     expect(mocks.native).toHaveBeenCalledTimes(2);
   });
-  it("offers the ordinary user feature entries without authenticating a guest", () => {
+  it("hides the feature menu and starts a new task directly", async () => {
     render(<EmbeddedDyxz />);
-    fireEvent.click(screen.getByRole("button", { name: zh.embedded.menu }));
+    expect(screen.queryByRole("button", { name: zh.embedded.menu })).toBeNull();
     expect(
-      within(
-        screen.getByRole("navigation", { name: zh.embedded.features }),
-      ).getByRole("button", { name: zh.nav.assistant }),
-    ).toBeTruthy();
+      screen.queryByRole("navigation", { name: zh.embedded.features }),
+    ).toBeNull();
     expect(
-      screen.getByRole("button", { name: zh.capabilityCenter.title }),
+      screen.getByRole("button", { name: zh.embedded.newChat }),
     ).toBeTruthy();
-    expect(screen.getByRole("button", { name: zh.nav.tasks })).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: zh.nav.knowledgeBases }),
-    ).toBeTruthy();
-    expect(mocks.native).not.toHaveBeenCalled();
-  });
-  it("authenticates before entering a feature and preserves the home draft", async () => {
-    render(<EmbeddedDyxz />);
-    compose("保留这份草稿");
-    fireEvent.click(screen.getByRole("button", { name: zh.embedded.menu }));
-    fireEvent.click(screen.getByRole("button", { name: zh.nav.tasks }));
-    await screen.findByText("business-page");
-    expect(mocks.native).toHaveBeenCalledTimes(1);
-    expect(mocks.send).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "返回聊天首页" }));
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.newChat }));
+    expect(screen.getByRole("heading", { name: "MediaBuddy" })).toBeTruthy();
     expect(
       (screen.getByRole("textbox", { name: "消息内容" }) as HTMLTextAreaElement)
         .value,
-    ).toBe("保留这份草稿");
+    ).toBe("");
   });
   it("gates direct feature links and lets a cancelled login retry", async () => {
     mocks.native.mockRejectedValueOnce(new Error("cancelled"));
@@ -272,25 +260,12 @@ describe("embedded chat login gate", () => {
     fireEvent.click(screen.getByRole("button", { name: "登录并继续" }));
     await screen.findByText("business-page");
   });
-  it("uses the verified permissions for feature menu visibility", async () => {
-    mocks.session.mockResolvedValue({
-      id: 1,
-      role: "user",
-      permissions: ["tasks"],
-    });
+  it("keeps the new task entry on a direct feature page", async () => {
     render(<EmbeddedDyxz path="/tasks" />);
     await screen.findByText("business-page");
-    fireEvent.click(screen.getByRole("button", { name: zh.embedded.menu }));
-    expect(screen.getByRole("button", { name: zh.nav.tasks })).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: zh.capabilityCenter.title }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: zh.nav.knowledgeBases }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: zh.sharedSkills.title }),
-    ).toBeNull();
+    expect(screen.queryByRole("button", { name: zh.embedded.menu })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.newChat }));
+    expect(screen.getByRole("heading", { name: "MediaBuddy" })).toBeTruthy();
   });
   it("refreshes a revoked Octop session before sending another turn", async () => {
     render(<EmbeddedDyxz />);

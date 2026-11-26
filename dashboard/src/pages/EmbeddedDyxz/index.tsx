@@ -30,7 +30,6 @@ import {
 import { CurrentUserProvider } from "../../hooks/useCurrentUser";
 import PageLoading from "../../components/PageLoading";
 import { UNAUTHORIZED_EVENT } from "../../api/request";
-import EmbeddedNavigation from "./EmbeddedNavigation";
 import { getEmbeddedToken, setEmbeddedToken } from "../../api/embeddedSession";
 import { isImeComposing } from "../../utils/ime";
 import { apiErrorMessage, parseApiError } from "../../utils/apiError";
@@ -67,7 +66,7 @@ export default function EmbeddedDyxz() {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [sheet, setSheet] = useState<"history" | "menu" | null>(null);
+  const [sheet, setSheet] = useState<"history" | null>(null);
   const [history, setHistory] = useState<OctopThread[]>([]);
   const [challenge, setChallenge] = useState<MfaChallengeResponse | null>(null);
   const [loginDiagnostics, setLoginDiagnostics] = useState<
@@ -345,12 +344,6 @@ export default function EmbeddedDyxz() {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, expired);
   }, [t]);
 
-  useEffect(() => {
-    const openMenu = () => setSheet("menu");
-    window.addEventListener("octop:toggle-nav", openMenu);
-    return () => window.removeEventListener("octop:toggle-nav", openMenu);
-  }, []);
-
   function send() {
     const text = draft.trim();
     if (!text && !files.length) return;
@@ -459,10 +452,9 @@ export default function EmbeddedDyxz() {
               <strong>MediaBuddy</strong>
               <button
                 type="button"
-                aria-label={t("embedded.menu")}
-                aria-expanded={sheet === "menu"}
-                aria-controls="embedded-navigation"
-                onClick={() => setSheet("menu")}
+                aria-label={t("embedded.newChat")}
+                disabled={busy || chat.isStreaming}
+                onClick={newChat}
               >
                 <SquarePlus size={22} />
               </button>
@@ -523,10 +515,9 @@ export default function EmbeddedDyxz() {
             <strong>MediaBuddy</strong>
             <button
               type="button"
-              aria-label={t("embedded.menu")}
-              aria-expanded={sheet === "menu"}
-              aria-controls="embedded-navigation"
-              onClick={() => setSheet("menu")}
+              aria-label={t("embedded.newChat")}
+              disabled={busy || chat.isStreaming}
+              onClick={newChat}
             >
               <SquarePlus size={22} />
             </button>
@@ -821,31 +812,11 @@ export default function EmbeddedDyxz() {
           open={sheet !== null}
           onClose={() => setSheet(null)}
           height="auto"
-          title={t(sheet === "history" ? "embedded.history" : "embedded.menu")}
+          title={t("embedded.history")}
           styles={{ body: { maxHeight: "60dvh", overflowY: "auto" } }}
         >
-          <div className={styles.sheet} id="embedded-navigation">
-            {sheet === "menu" ? (
-              <>
-                <button
-                  type="button"
-                  disabled={busy || chat.isStreaming}
-                  onClick={newChat}
-                >
-                  {t("embedded.newChat")}
-                </button>
-                <EmbeddedNavigation
-                  user={user}
-                  disabled={busy || chat.isStreaming}
-                  onNavigate={(path) => {
-                    setSheet(null);
-                    if (path === location.pathname)
-                      setRetry((value) => value + 1);
-                    else navigate(path);
-                  }}
-                />
-              </>
-            ) : history.length ? (
+          <div className={styles.sheet}>
+            {history.length ? (
               history.map((item) => (
                 <button
                   type="button"
