@@ -1,0 +1,104 @@
+"""Validated configuration and its safe anonymous projection."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+Id = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Template(StrictModel):
+    id: Id
+    title: Name
+    title_en: str = Field(default="", max_length=160)
+    prompt: str = Field(min_length=1, max_length=20000)
+    prompt_en: str = Field(default="", max_length=20000)
+
+
+class PublicCapsule(StrictModel):
+    id: Id
+    name: Name
+    name_en: str = Field(default="", max_length=160)
+    icon: str = Field(default="✨", max_length=16)
+    enabled: bool = True
+    templates: list[Template] = Field(min_length=1, max_length=50)
+
+
+class Capsule(PublicCapsule):
+    system_prompt: str = Field(default="", max_length=20000)
+
+
+class PublicMode(StrictModel):
+    id: Id
+    name: Name
+    name_en: str = Field(default="", max_length=160)
+    icon: str = Field(default="✨", max_length=16)
+    enabled: bool = True
+    default_capsule_id: str = ""
+    capsules: list[PublicCapsule] = Field(default_factory=list, max_length=100)
+
+
+class Mode(PublicMode):
+    capsules: list[Capsule] = Field(default_factory=list, max_length=100)  # type: ignore[assignment]
+
+
+class PublicConfig(StrictModel):
+    title: Name = "MediaBuddy"
+    title_en: str = Field(default="MediaBuddy", max_length=160)
+    subtitle: str = Field(default="你的媒体工作伙伴", max_length=300)
+    subtitle_en: str = Field(default="Your media work companion", max_length=300)
+    modes: list[PublicMode] = Field(default_factory=list, max_length=20)
+
+
+class StarterConfig(PublicConfig):
+    modes: list[Mode] = Field(min_length=1, max_length=20)  # type: ignore[assignment]
+
+    @model_validator(mode="after")
+    def validate_structure(self) -> StarterConfig:
+        ids: set[str] = set()
+        for mode in self.modes:
+            for item_id in [mode.id, *(c.id for c in mode.capsules)]:
+                if item_id in ids:
+                    raise ValueError("Duplicate mode or capsule ID")
+                ids.add(item_id)
+            active = [c for c in mode.capsules if c.enabled]
+            if mode.enabled and not active:
+                raise ValueError("An enabled mode needs an enabled capsule")
+            if mode.default_capsule_id and mode.default_capsule_id not in {c.id for c in active}:
+                raise ValueError("Default capsule must be enabled and belong to its mode")
+            for capsule in mode.capsules:
+                if len({t.id for t in capsule.templates}) != len(capsule.templates):
+                    raise ValueError("Duplicate template ID")
+                if any(not t.prompt.strip() for t in capsule.templates):
+                    raise ValueError("Template prompt cannot be blank")
+        if not any(m.enabled for m in self.modes):
+            raise ValueError("At least one mode must be enabled")
+        return self
+
+    def public(self) -> PublicConfig:
+        data = self.model_dump()
+        data["modes"] = [m for m in data["modes"] if m["enabled"]]
+        for mode in data["modes"]:
+            mode["capsules"] = [c for c in mode["capsules"] if c["enabled"]]
+            for capsule in mode["capsules"]:
+                capsule.pop("system_prompt")
+        return PublicConfig.model_validate(data)
+
+
+class StarterState(StrictModel):
+    revision: int = 0
+    published_at: str | None = None
+    draft: StarterConfig
+    published: StarterConfig
+
+
+class SaveStarter(StrictModel):
+    revision: int = Field(ge=0, description="Last loaded revision; stale edits are rejected.")
+    config: StarterConfig

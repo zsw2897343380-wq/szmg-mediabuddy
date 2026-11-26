@@ -38,6 +38,7 @@ SIDEBAR_NAV_KEYS = frozenset(
         "admin-users",
         "admin-shared-skills",
         "admin-shared-experts",
+        "admin-chat-starters",
         "models",
         "admin-storage",
         "admin-plugins",

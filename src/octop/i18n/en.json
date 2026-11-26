@@ -564,7 +564,9 @@
     "WEBAUTHN_LOGIN_DISABLED": "Passkey sign-in on the login page is turned off. An administrator can enable it under App settings → Passkeys.",
     "DYXZ_NOT_CONFIGURED": "First Scene login is not configured.",
     "DYXZ_INVALID_CREDENTIALS": "First Scene login has expired or the verified phone is unavailable. Please sign in again.",
-    "DYXZ_UNAVAILABLE": "First Scene is unavailable. Please try again later."
+    "DYXZ_UNAVAILABLE": "First Scene is unavailable. Please try again later.",
+    "CONFIG_CONFLICT": "Configuration changed. Reload before saving your edits.",
+    "CAPSULE_UNAVAILABLE": "This capsule is no longer available. Please select another."
   },
   "desktop": {
     "install_log_deps": "Installing Python dependencies…",

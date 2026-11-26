@@ -14,6 +14,11 @@ const NAV_PERMISSION_CHIPS: readonly {
   /** Stay in the parent nav group as chips, beside siblings such as Channels. */
   inline?: boolean;
 }[] = [
+  {
+    key: "admin-chat-starters",
+    labelKey: "chatStarters.title",
+    permissions: ["chat_starters_manage"],
+  },
   { key: "chat", labelKey: "nav.chat", permissions: [] },
   { key: "experts", labelKey: "nav.experts", permissions: ["experts"] },
   { key: "tasks", labelKey: "nav.tasks", permissions: ["tasks"] },
@@ -150,6 +155,7 @@ const DEFAULT_GROUPS: readonly { id: string; items: readonly string[] }[] = [
   {
     id: "admin",
     items: [
+      "admin-chat-starters",
       "admin-users",
       "models",
       "admin-storage",

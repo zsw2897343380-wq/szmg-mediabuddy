@@ -1,0 +1,64 @@
+import { request } from "../request";
+import { getApiUrl } from "../config";
+
+export interface StarterTemplate {
+  id: string;
+  title: string;
+  title_en: string;
+  prompt: string;
+  prompt_en: string;
+}
+export interface StarterCapsule {
+  id: string;
+  name: string;
+  name_en: string;
+  icon: string;
+  enabled: boolean;
+  templates: StarterTemplate[];
+  system_prompt?: string;
+}
+export interface StarterMode {
+  id: string;
+  name: string;
+  name_en: string;
+  icon: string;
+  enabled: boolean;
+  default_capsule_id: string;
+  capsules: StarterCapsule[];
+}
+export interface StarterConfig {
+  title: string;
+  title_en: string;
+  subtitle: string;
+  subtitle_en: string;
+  modes: StarterMode[];
+}
+export interface StarterState {
+  revision: number;
+  published_at: string | null;
+  draft: StarterConfig;
+  published: StarterConfig;
+}
+export const chatStartersApi = {
+  // Public welcome data must not be cancelled when native login rotates the
+  // embedded session. No identity or private configuration travels here.
+  published: async (): Promise<StarterConfig> => {
+    const response = await fetch(getApiUrl("/chat-starters"), {
+      cache: "no-store",
+      credentials: "omit",
+    });
+    if (!response.ok) throw new Error(`Request failed: ${response.status}`);
+    return response.json();
+  },
+  management: () =>
+    request<StarterState>("/admin/chat-starters", { cache: "no-store" }),
+  defaults: () => request<StarterConfig>("/admin/chat-starters/defaults"),
+  save: (config: StarterConfig, revision: number, publish: boolean) =>
+    request<StarterState>(
+      `/admin/chat-starters/${publish ? "publish" : "draft"}`,
+      {
+        method: publish ? "POST" : "PUT",
+        body: JSON.stringify({ config, revision }),
+      },
+    ),
+};

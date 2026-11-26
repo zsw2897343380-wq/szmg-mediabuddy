@@ -1663,6 +1663,8 @@ class GlobalProcessor:
         )
 
         message_kwargs: dict[str, Any] = {}
+        if "capsule_id" in meta:
+            message_kwargs["octop_capsule_id"] = meta["capsule_id"]
         composer = meta.get(COMPOSER_CTX_KEY)
         if isinstance(composer, dict) and composer:
             message_kwargs[COMPOSER_CTX_KEY] = composer

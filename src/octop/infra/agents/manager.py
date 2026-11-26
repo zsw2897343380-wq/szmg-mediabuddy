@@ -4603,6 +4603,7 @@ class AgentManager:
 
         from octop.infra.agents.middleware.binary_read_guard import BinaryReadGuardMiddleware
         from octop.infra.agents.middleware.browser_profile import BrowserProfileMiddleware
+        from octop.infra.agents.middleware.chat_capsule import ChatCapsuleMiddleware
         from octop.infra.agents.middleware.mcp_output_schema import (
             McpOutputSchemaMiddleware,
             harness_handles_mcp_tool_errors,
@@ -4632,6 +4633,7 @@ class AgentManager:
             ),
             ReasoningRequestMiddleware(),
             TeamDispatchBriefingMiddleware(),
+            ChatCapsuleMiddleware(self._repos.settings_repo),
             KnowledgeSearchHintMiddleware(),
             BrowserProfileMiddleware(),
             BinaryReadGuardMiddleware(),

@@ -121,6 +121,7 @@ export const NAV_PERMISSIONS = {
   "admin-users": PERM.usersPage,
   "admin-shared-skills": ["shared_skills_manage"],
   "admin-shared-experts": ["shared_experts_manage"],
+  "admin-chat-starters": ["chat_starters_manage"],
   models: PERM.modelsPage,
   "admin-storage": PERM.storage,
   "admin-plugins": PERM.plugins,
@@ -213,6 +214,8 @@ export function userCanKey(
 export function pathPermissionKeys(pathname: string): PermissionKeys | null {
   if (pathname.startsWith("/admin/shared-skills"))
     return ["shared_skills_manage"];
+  if (pathname.startsWith("/admin/chat-starters"))
+    return ["chat_starters_manage"];
   if (pathname.startsWith("/admin/shared-experts"))
     return ["shared_experts_manage"];
   if (pathname === "/skills") {

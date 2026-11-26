@@ -1,3 +1,4 @@
+import { starterFixture } from "../../hooks/chatStarters.fixture";
 import {
   act,
   fireEvent,
@@ -34,6 +35,9 @@ vi.mock("react-i18next", () => ({
         ) || key,
     i18n: { language: "zh" },
   }),
+}));
+vi.mock("../../api/modules/chatStarters", () => ({
+  chatStartersApi: { published: vi.fn(async () => starterFixture) },
 }));
 vi.mock("./nativeLogin", async (original) => ({
   ...(await original<typeof import("./nativeLogin")>()),
@@ -126,6 +130,18 @@ function send() {
 }
 
 describe("embedded chat login gate", () => {
+  it("uses published templates without logging a guest in and sends the capsule ID after login", async () => {
+    render(<EmbeddedDyxz />);
+    fireEvent.click(await screen.findByRole("button", { name: "会议日报" }));
+    expect(
+      (screen.getByRole("textbox", { name: "消息内容" }) as HTMLTextAreaElement)
+        .value,
+    ).toBe(starterFixture.modes[0].capsules[1].templates[0].prompt);
+    expect(mocks.native).not.toHaveBeenCalled();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalled());
+    expect(mocks.send.mock.calls[0][15]).toBe("apec");
+  });
   it("keeps a verified business session across internal page navigation", async () => {
     render(<EmbeddedDyxz path="/experts" />);
     await screen.findByText("business-page");

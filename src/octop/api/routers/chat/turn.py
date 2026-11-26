@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -261,6 +262,12 @@ async def prepare_dashboard_turn(
     """Validate MCP/skills, resolve thread, return data for gateway enqueue."""
     row = require_agent_row(agent_id, user=user, as_user=None, server=server)
     default_model = (row.default_model or "").strip() or None
+    if turn.capsule_id:
+        from octop.infra.chat_starters.service import resolve_capsule  # noqa: PLC0415
+
+        await asyncio.get_running_loop().run_in_executor(
+            None, resolve_capsule, server.services.settings_repo, turn.capsule_id
+        )
 
     mcp_servers = await validate_chat_mcp_servers(server, user_id=user.id, names=turn.mcp_servers)
     skills = await validate_chat_skills(
@@ -375,6 +382,8 @@ def build_dashboard_inbound(
         metadata["knowledge_base_ids"] = list(turn.knowledge_base_ids)
     if prepared.skills is not None:
         metadata["skills"] = prepared.skills
+    if turn.capsule_id is not None:
+        metadata["capsule_id"] = turn.capsule_id
     if prepared.model_ref:
         metadata["model"] = prepared.model_ref
     if turn.reasoning_mode is not None:

@@ -564,7 +564,9 @@
     "WEBAUTHN_LOGIN_DISABLED": "登录页的通行密钥登录已关闭。管理员可在「应用设置 → 通行密钥」中开启。",
     "DYXZ_NOT_CONFIGURED": "尚未配置第一现场登录。",
     "DYXZ_INVALID_CREDENTIALS": "第一现场登录已失效或无法获取已验证的手机号，请重新登录。",
-    "DYXZ_UNAVAILABLE": "第一现场服务暂时不可用，请稍后重试。"
+    "DYXZ_UNAVAILABLE": "第一现场服务暂时不可用，请稍后重试。",
+    "CONFIG_CONFLICT": "配置已被其他管理员修改，请重新加载后再保存。",
+    "CAPSULE_UNAVAILABLE": "当前场景胶囊已下架或删除，请重新选择。"
   },
   "desktop": {
     "install_log_deps": "正在安装 Python 依赖…",

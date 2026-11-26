@@ -54,6 +54,7 @@ def _p(
 
 
 PERMISSIONS: dict[str, PermissionDef] = {
+    "chat_starters_manage": _p("chat_starters_manage", "admin", "胶囊与场景配置", "Chat starters"),
     "shared_experts_manage": _p(
         "shared_experts_manage", "admin", "共享专家管理", "Shared expert management"
     ),

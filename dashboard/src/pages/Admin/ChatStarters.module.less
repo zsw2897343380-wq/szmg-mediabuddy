@@ -1,0 +1,45 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.toolbar {
+  display: flex;
+  margin-block: 16px;
+}
+.templateCard {
+  margin-block: 16px;
+}
+.welcomeForm {
+  max-width: 650px;
+}
+.preview {
+  max-width: 850px;
+  margin: 0 auto;
+  text-align: center;
+}
+.templates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-block: 24px;
+  button {
+    min-height: 48px;
+    height: auto;
+    white-space: normal;
+    text-align: start;
+  }
+}
+@media (max-width: 600px) {
+  .templates {
+    grid-template-columns: 1fr;
+  }
+  .page {
+    :global(input),
+    :global(textarea) {
+      font-size: 16px;
+    }
+  }
+}

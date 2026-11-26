@@ -3205,6 +3205,7 @@ async function sendTurnWebSocket(
   hitlPolicy?: { mode: string; tools?: string[] } | null,
   clientMessageId?: string | null,
   sessionMode?: string | null,
+  capsuleId?: string | null,
 ): Promise<boolean> {
   const state = getOrCreate(sessionId);
   const resolvedThreadId = (threadId || sessionId).trim();
@@ -3289,6 +3290,7 @@ async function sendTurnWebSocket(
       if (reasoningEffort) payload.reasoning_effort = reasoningEffort;
       if (conversationMode) payload.conversation_mode = conversationMode;
       if (sessionMode) payload.session_mode = sessionMode;
+      if (capsuleId != null) payload.capsule_id = capsuleId;
       if (hitlPolicy) payload.hitl_policy = hitlPolicy;
       ws.send(JSON.stringify(payload));
     };
@@ -3522,6 +3524,7 @@ export async function sendTurn(
   hitlPolicy?: { mode: string; tools?: string[] } | null,
   clientMessageId?: string | null,
   sessionMode?: string | null,
+  capsuleId?: string | null,
 ): Promise<void> {
   const state = getOrCreate(sessionId);
   rememberRoomAgent(state, agentId);
@@ -3629,6 +3632,7 @@ export async function sendTurn(
     hitlPolicy,
     clientMessageId,
     sessionMode,
+    capsuleId,
   );
   if (!wsOk) {
     state.messages = [

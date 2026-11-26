@@ -30,6 +30,7 @@ interface UseChatSendParams {
   reasoningEffort: string | null;
   conversationMode?: "ask" | "plan" | "craft";
   sessionMode?: string;
+  capsuleId?: string | null;
   hitlPolicy?: HitlSessionPolicy;
   defaultModel?: string | null;
   sendMessage: (
@@ -48,6 +49,7 @@ interface UseChatSendParams {
     conversationMode?: "ask" | "plan" | "craft" | null,
     hitlPolicy?: HitlSessionPolicy | null,
     sessionMode?: string | null,
+    capsuleId?: string | null,
   ) => void;
   createSession: () => { session: Session; resolvedId: Promise<string> };
   /** Called when auto-recording starts successfully from a pending message. */
@@ -82,6 +84,7 @@ export function useChatSend({
   reasoningEffort,
   conversationMode = "craft",
   sessionMode,
+  capsuleId,
   hitlPolicy,
   defaultModel,
   sendMessage,
@@ -159,6 +162,7 @@ export function useChatSend({
           mode,
           policy,
           sessionMode,
+          capsuleId,
         );
       };
 
@@ -215,6 +219,7 @@ export function useChatSend({
           policy,
           userMsg.id,
           sessionMode,
+          capsuleId,
         );
         navigate(`/chat/${agent}/${tid}`, { replace: true });
       });
@@ -234,6 +239,7 @@ export function useChatSend({
       reasoningEffort,
       conversationMode,
       sessionMode,
+      capsuleId,
       hitlPolicy,
       defaultModel,
       t,

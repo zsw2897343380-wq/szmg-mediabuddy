@@ -31,6 +31,11 @@ class ChatTurnBody(BaseModel):
         default=None,
         description="Existing conversation thread. Omit to reuse or create the dashboard session thread.",
     )
+    capsule_id: str | None = Field(
+        default=None,
+        max_length=80,
+        description="Published capsule selected for this conversation; empty clears selection.",
+    )
     session_key: str | None = Field(
         default=None,
         description="Dashboard session key. Defaults to the per-user dashboard key for this agent.",
@@ -98,6 +103,7 @@ class ChatTurnBody(BaseModel):
         model = payload.get("model") or payload.get("default_model")
         return cls(
             messages=messages,
+            capsule_id=payload.get("capsule_id"),
             thread_id=str(payload["thread_id"]) if payload.get("thread_id") else None,
             session_key=str(payload["session_key"]) if payload.get("session_key") else None,
             mcp_servers=payload.get("mcp_servers")
@@ -153,6 +159,11 @@ class UserTurnWsFrame(BaseModel):
 
     type: Literal["user_turn", "ping"] = "user_turn"
     text: str | None = None
+    capsule_id: str | None = Field(
+        default=None,
+        max_length=80,
+        description="Published capsule selected for this conversation; empty clears selection.",
+    )
     session_key: str | None = None
     thread_id: str | None = None
     model: str | None = None

@@ -1,3 +1,4 @@
+import { useChatStarters } from "@/hooks/useChatStarters";
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
@@ -65,8 +66,6 @@ import ChatInput, { type ChatInputHandle } from "./components/ChatInput";
 import WelcomeScreen, {
   WelcomeComposerHeader,
   WelcomeSuggestions,
-  type WelcomeScene,
-  type WelcomeCategory,
 } from "./components/WelcomeScreen";
 import AgentNotReadyScreen from "./components/AgentNotReadyScreen";
 import ModelConfigEmpty from "./components/ModelConfigEmpty";
@@ -174,9 +173,7 @@ function ChatPageInner() {
   );
   // Imperative handle to push a new prefill into the already-mounted ChatInput.
   const chatInputRef = useRef<ChatInputHandle | null>(null);
-  const [welcomeScene, setWelcomeScene] = useState<WelcomeScene>("office");
-  const [welcomeCategory, setWelcomeCategory] =
-    useState<WelcomeCategory | null>(null);
+  const starters = useChatStarters();
 
   // Clear the router state after consuming prefillInput so it doesn't persist
   // on subsequent visits or page refreshes.
@@ -746,6 +743,9 @@ function ChatPageInner() {
   );
 
   const { handleSend } = useChatSend({
+    capsuleId: messages.some((m) => m.role === "user")
+      ? undefined
+      : starters.capsule?.id ?? "",
     resolvedAgentId,
     activeThreadId,
     selectedModel,
@@ -1643,11 +1643,7 @@ function ChatPageInner() {
                 <WelcomeScreen
                   agentName={activeAgent?.name ?? null}
                   welcomeSuffix={welcomeSuffix}
-                  scene={welcomeScene}
-                  onSceneChange={(scene) => {
-                    setWelcomeScene(scene);
-                    setWelcomeCategory(null);
-                  }}
+                  starters={starters}
                   isTeam={isTeamChat}
                 />
               ) : (
@@ -1957,12 +1953,7 @@ function ChatPageInner() {
               </div>
             ) : null}
             {showWelcome && agentChatReady && !noAgents && (
-              <WelcomeComposerHeader
-                scene={welcomeScene}
-                selectedCategory={welcomeCategory}
-                onCategoryChange={setWelcomeCategory}
-                onPromptClick={handlePromptClick}
-              />
+              <WelcomeComposerHeader starters={starters} />
             )}
             <ChatInput
               ref={chatInputRef}
@@ -2039,9 +2030,7 @@ function ChatPageInner() {
                 <WelcomeSuggestions
                   quickCards={expertQuickCards}
                   onPromptClick={handlePromptClick}
-                  scene={welcomeScene}
-                  selectedCategory={welcomeCategory}
-                  generalChat={expertQuickCards.length === 0}
+                  starters={starters}
                 />
                 <p className={styles.welcomeDisclaimer}>
                   {t("chatWelcome.aiDisclaimer")}

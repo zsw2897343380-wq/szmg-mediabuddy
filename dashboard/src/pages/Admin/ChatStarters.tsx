@@ -1,0 +1,767 @@
+import { useEffect, useState } from "react";
+import {
+  Alert,
+  Button,
+  Card,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Select,
+  Space,
+  Switch,
+  Table,
+  Tabs,
+  Tag,
+  Typography,
+} from "antd";
+import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import PageShell from "../../layouts/PageShell";
+import {
+  chatStartersApi,
+  type StarterCapsule,
+  type StarterConfig,
+  type StarterMode,
+  type StarterState,
+} from "../../api/modules/chatStarters";
+import { apiErrorMessage } from "../../utils/apiError";
+import { useCurrentUser } from "../../hooks/useCurrentUser";
+import { userCan } from "../../utils/permissions";
+import styles from "./ChatStarters.module.less";
+
+const id = () => crypto.randomUUID();
+function move<T>(items: T[], index: number, delta: number): T[] {
+  const result = [...items];
+  [result[index], result[index + delta]] = [
+    result[index + delta],
+    result[index],
+  ];
+  return result;
+}
+
+export default function ChatStartersPage() {
+  const { t } = useTranslation();
+  const canManage = userCan(useCurrentUser(), "chat_starters_manage");
+  const [state, setState] = useState<StarterState | null>(null);
+  const [config, setConfig] = useState<StarterConfig | null>(null);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [reload, setReload] = useState(0);
+  const [modeFilter, setModeFilter] = useState("");
+  const [previewMode, setPreviewMode] = useState("");
+  const [previewCapsule, setPreviewCapsule] = useState("");
+  const [previewPrompt, setPreviewPrompt] = useState("");
+  const [editing, setEditing] = useState<{
+    kind: "mode" | "capsule";
+    modeId: string;
+    id: string;
+    fresh: boolean;
+  } | null>(null);
+  const [form] = Form.useForm();
+  useEffect(() => {
+    if (!canManage) return;
+    let active = true;
+    setBusy(true);
+    chatStartersApi
+      .management()
+      .then((data) => {
+        if (active) {
+          setState(data);
+          setConfig(data.draft);
+          setDirty(false);
+          setError("");
+        }
+      })
+      .catch((e) => {
+        if (active)
+          setError(apiErrorMessage(e, t("chatStarters.loadFailed"), t));
+      })
+      .finally(() => {
+        if (active) setBusy(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [reload, t, canManage]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  const update = (next: StarterConfig) => {
+    setConfig(next);
+    setDirty(true);
+    setStatus("");
+  };
+  const updateMode = (next: StarterMode) =>
+    config &&
+    update({
+      ...config,
+      modes: config.modes.map((m) => (m.id === next.id ? next : m)),
+    });
+  const save = async (publish: boolean) => {
+    if (!config || !state) return;
+    setBusy(true);
+    setError("");
+    try {
+      const data = await chatStartersApi.save(config, state.revision, publish);
+      setState(data);
+      setConfig(data.draft);
+      setDirty(false);
+      setStatus(t(publish ? "chatStarters.published" : "chatStarters.saved"));
+    } catch (e) {
+      setError(apiErrorMessage(e, t("chatStarters.saveFailed"), t));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openMode = (mode?: StarterMode) => {
+    const item = mode ?? {
+      id: id(),
+      name: "",
+      name_en: "",
+      icon: "💬",
+      enabled: false,
+      default_capsule_id: "",
+      capsules: [],
+    };
+    form.resetFields();
+    form.setFieldsValue(item);
+    setEditing({ kind: "mode", modeId: item.id, id: item.id, fresh: !mode });
+  };
+  const openCapsule = (modeId: string, capsule?: StarterCapsule) => {
+    const item = capsule ?? {
+      id: id(),
+      name: "",
+      name_en: "",
+      icon: "✨",
+      enabled: true,
+      system_prompt: "",
+      templates: [
+        { id: id(), title: "", title_en: "", prompt: "", prompt_en: "" },
+      ],
+    };
+    form.resetFields();
+    form.setFieldsValue({ ...item, modeId });
+    setEditing({ kind: "capsule", modeId, id: item.id, fresh: !capsule });
+  };
+  const applyEdit = async () => {
+    if (!editing || !config) return;
+    const values = await form.validateFields().catch(() => null);
+    if (!values) return;
+    if (editing.kind === "mode") {
+      const old = config.modes.find((m) => m.id === editing.id);
+      const mode: StarterMode = {
+        ...values,
+        id: editing.id,
+        capsules: old?.capsules ?? [],
+        default_capsule_id: values.default_capsule_id || "",
+      };
+      update({
+        ...config,
+        modes: editing.fresh
+          ? [...config.modes, mode]
+          : config.modes.map((m) => (m.id === mode.id ? mode : m)),
+      });
+    } else {
+      const { modeId, ...fields } = values;
+      const capsule: StarterCapsule = { ...fields, id: editing.id };
+      update({
+        ...config,
+        modes: config.modes.map((m) => {
+          const existing = m.capsules.some((c) => c.id === editing.id);
+          let capsules = m.capsules.filter((c) => c.id !== editing.id);
+          if (m.id === modeId)
+            capsules = existing
+              ? m.capsules.map((c) => (c.id === editing.id ? capsule : c))
+              : [...capsules, capsule];
+          const defaultId = capsules.some(
+            (c) => c.enabled && c.id === m.default_capsule_id,
+          )
+            ? m.default_capsule_id
+            : capsules.find((c) => c.enabled)?.id ?? "";
+          return {
+            ...m,
+            capsules,
+            default_capsule_id: defaultId,
+            enabled:
+              capsules.some((c) => c.enabled) &&
+              (m.enabled || (editing.fresh && m.id === modeId)),
+          };
+        }),
+      });
+    }
+    setEditing(null);
+  };
+  const order = (
+    index: number,
+    count: number,
+    apply: (delta: number) => void,
+  ) => (
+    <Space size={0}>
+      <Button
+        type="text"
+        aria-label={t("chatStarters.up")}
+        disabled={index === 0}
+        icon={<ArrowUp size={16} />}
+        onClick={() => apply(-1)}
+      />
+      <Button
+        type="text"
+        aria-label={t("chatStarters.down")}
+        disabled={index === count - 1}
+        icon={<ArrowDown size={16} />}
+        onClick={() => apply(1)}
+      />
+    </Space>
+  );
+  if (!canManage)
+    return <Alert type="error" message={t("common.noPermission")} />;
+  const activeModes = config?.modes.filter((m) => m.enabled) ?? [];
+  const shownMode =
+    activeModes.find((m) => m.id === previewMode) ?? activeModes[0];
+  const shownCapsules = shownMode?.capsules.filter((c) => c.enabled) ?? [];
+  const shownCapsule =
+    shownCapsules.find((c) => c.id === previewCapsule) ??
+    shownCapsules.find((c) => c.id === shownMode?.default_capsule_id) ??
+    shownCapsules[0];
+  const editingMode = config?.modes.find((m) => m.id === editing?.modeId);
+  return (
+    <PageShell title={t("chatStarters.title")}>
+      <div className={styles.page}>
+        <Alert type="info" showIcon message={t("chatStarters.description")} />
+        {error && (
+          <Alert
+            type="error"
+            showIcon
+            message={error}
+            action={
+              <Button onClick={() => setReload((v) => v + 1)}>
+                {t("common.retry")}
+              </Button>
+            }
+          />
+        )}
+        {status && (
+          <div role="status">
+            <Alert type="success" showIcon message={status} />
+          </div>
+        )}
+        <Space wrap>
+          <Tag color={dirty ? "orange" : "blue"}>
+            {t(dirty ? "chatStarters.unsaved" : "chatStarters.draft")}
+          </Tag>
+          <Button
+            loading={busy}
+            disabled={!config}
+            onClick={() => void save(false)}
+          >
+            {t("chatStarters.saveDraft")}
+          </Button>
+          <Button
+            type="primary"
+            loading={busy}
+            disabled={!config}
+            onClick={() => void save(true)}
+          >
+            {t("chatStarters.publish")}
+          </Button>
+          <Popconfirm
+            title={t("chatStarters.resetConfirm")}
+            onConfirm={async () => {
+              try {
+                update(await chatStartersApi.defaults());
+              } catch (e) {
+                setError(apiErrorMessage(e, t("chatStarters.loadFailed"), t));
+              }
+            }}
+          >
+            <Button>{t("chatStarters.reset")}</Button>
+          </Popconfirm>
+        </Space>
+        {config && (
+          <Tabs
+            items={[
+              {
+                key: "capsules",
+                label: t("chatStarters.capsules"),
+                children: (
+                  <>
+                    <Space wrap className={styles.toolbar}>
+                      <Select
+                        aria-label={t("chatStarters.mode")}
+                        value={modeFilter}
+                        onChange={setModeFilter}
+                        options={[
+                          { value: "", label: t("chatStarters.allModes") },
+                          ...config.modes.map((m) => ({
+                            value: m.id,
+                            label: m.name,
+                          })),
+                        ]}
+                        style={{ minWidth: 180 }}
+                      />
+                      <Button
+                        icon={<Plus size={16} />}
+                        onClick={() =>
+                          openCapsule(modeFilter || config.modes[0].id)
+                        }
+                      >
+                        {t("chatStarters.addCapsule")}
+                      </Button>
+                    </Space>
+                    <Table
+                      rowKey="id"
+                      pagination={false}
+                      scroll={{ x: 600 }}
+                      dataSource={config.modes
+                        .filter((m) => !modeFilter || m.id === modeFilter)
+                        .flatMap((m) =>
+                          m.capsules.map((c, index) => ({
+                            ...c,
+                            mode: m,
+                            index,
+                          })),
+                        )}
+                      columns={[
+                        {
+                          title: t("chatStarters.order"),
+                          key: "order",
+                          width: 90,
+                          render: (_, r) =>
+                            order(r.index, r.mode.capsules.length, (d) =>
+                              updateMode({
+                                ...r.mode,
+                                capsules: move(r.mode.capsules, r.index, d),
+                              }),
+                            ),
+                        },
+                        {
+                          title: t("chatStarters.name"),
+                          key: "name",
+                          render: (_, r) => (
+                            <>
+                              {r.icon} {r.name}{" "}
+                              {!r.enabled && (
+                                <Tag>{t("chatStarters.disabled")}</Tag>
+                              )}
+                            </>
+                          ),
+                        },
+                        {
+                          title: t("chatStarters.mode"),
+                          key: "mode",
+                          render: (_, r) => r.mode.name,
+                        },
+                        {
+                          title: t("chatStarters.templates"),
+                          key: "templates",
+                          render: (_, r) => r.templates.length,
+                        },
+                        {
+                          title: t("common.actions"),
+                          key: "actions",
+                          render: (_, r) => (
+                            <Space>
+                              <Button onClick={() => openCapsule(r.mode.id, r)}>
+                                {t("common.edit")}
+                              </Button>
+                              <Popconfirm
+                                title={t("chatStarters.deleteConfirm")}
+                                onConfirm={() => {
+                                  const capsules = r.mode.capsules.filter(
+                                    (c) => c.id !== r.id,
+                                  );
+                                  updateMode({
+                                    ...r.mode,
+                                    capsules,
+                                    enabled:
+                                      r.mode.enabled &&
+                                      capsules.some((c) => c.enabled),
+                                    default_capsule_id:
+                                      r.mode.default_capsule_id === r.id
+                                        ? capsules.find((c) => c.enabled)?.id ??
+                                          ""
+                                        : r.mode.default_capsule_id,
+                                  });
+                                }}
+                              >
+                                <Button danger>{t("common.delete")}</Button>
+                              </Popconfirm>
+                            </Space>
+                          ),
+                        },
+                      ]}
+                    />
+                  </>
+                ),
+              },
+              {
+                key: "modes",
+                label: t("chatStarters.modes"),
+                children: (
+                  <>
+                    <Button
+                      className={styles.toolbar}
+                      icon={<Plus size={16} />}
+                      onClick={() => openMode()}
+                    >
+                      {t("chatStarters.addMode")}
+                    </Button>
+                    <Table
+                      rowKey="id"
+                      pagination={false}
+                      dataSource={config.modes}
+                      scroll={{ x: 550 }}
+                      columns={[
+                        {
+                          title: t("chatStarters.order"),
+                          key: "order",
+                          width: 90,
+                          render: (_, r) =>
+                            order(
+                              config.modes.indexOf(r),
+                              config.modes.length,
+                              (d) =>
+                                update({
+                                  ...config,
+                                  modes: move(
+                                    config.modes,
+                                    config.modes.indexOf(r),
+                                    d,
+                                  ),
+                                }),
+                            ),
+                        },
+                        {
+                          title: t("chatStarters.name"),
+                          key: "name",
+                          render: (_, r) => (
+                            <>
+                              {r.icon} {r.name}{" "}
+                              {!r.enabled && (
+                                <Tag>{t("chatStarters.disabled")}</Tag>
+                              )}
+                            </>
+                          ),
+                        },
+                        {
+                          title: t("chatStarters.capsules"),
+                          key: "count",
+                          render: (_, r) => r.capsules.length,
+                        },
+                        {
+                          title: t("common.actions"),
+                          key: "actions",
+                          render: (_, r) => (
+                            <Space>
+                              <Button onClick={() => openMode(r)}>
+                                {t("common.edit")}
+                              </Button>
+                              <Popconfirm
+                                title={t("chatStarters.deleteModeConfirm")}
+                                onConfirm={() =>
+                                  update({
+                                    ...config,
+                                    modes: config.modes.filter(
+                                      (m) => m.id !== r.id,
+                                    ),
+                                  })
+                                }
+                              >
+                                <Button
+                                  danger
+                                  disabled={config.modes.length === 1}
+                                >
+                                  {t("common.delete")}
+                                </Button>
+                              </Popconfirm>
+                            </Space>
+                          ),
+                        },
+                      ]}
+                    />
+                  </>
+                ),
+              },
+              {
+                key: "welcome",
+                label: t("chatStarters.welcome"),
+                children: (
+                  <Form layout="vertical" className={styles.welcomeForm}>
+                    {(
+                      ["title", "title_en", "subtitle", "subtitle_en"] as const
+                    ).map((key) => (
+                      <Form.Item
+                        key={key}
+                        htmlFor={`starter-${key}`}
+                        label={t(
+                          `chatStarters.${
+                            key === "title" ? "headingLabel" : key
+                          }`,
+                        )}
+                      >
+                        <Input
+                          id={`starter-${key}`}
+                          value={config[key]}
+                          maxLength={key.startsWith("title") ? 80 : 300}
+                          onChange={(e) =>
+                            update({ ...config, [key]: e.target.value })
+                          }
+                        />
+                      </Form.Item>
+                    ))}
+                  </Form>
+                ),
+              },
+              {
+                key: "preview",
+                label: t("chatStarters.preview"),
+                children: (
+                  <Card className={styles.preview}>
+                    <Typography.Title level={2}>
+                      {config.title}
+                    </Typography.Title>
+                    <p>{config.subtitle}</p>
+                    <Space wrap>
+                      {activeModes.map((m) => (
+                        <Button
+                          key={m.id}
+                          type={m.id === shownMode?.id ? "primary" : "default"}
+                          onClick={() => {
+                            setPreviewMode(m.id);
+                            setPreviewCapsule("");
+                            setPreviewPrompt("");
+                          }}
+                        >
+                          {m.icon} {m.name}
+                        </Button>
+                      ))}
+                    </Space>
+                    <Space wrap className={styles.toolbar}>
+                      {shownCapsules.map((c) => (
+                        <Button
+                          key={c.id}
+                          shape="round"
+                          type={
+                            c.id === shownCapsule?.id ? "primary" : "default"
+                          }
+                          onClick={() => setPreviewCapsule(c.id)}
+                        >
+                          {c.icon} {c.name}
+                        </Button>
+                      ))}
+                    </Space>
+                    <div className={styles.templates}>
+                      {shownCapsule?.templates.map((item) => (
+                        <Button
+                          key={item.id}
+                          onClick={() => setPreviewPrompt(item.prompt)}
+                        >
+                          {item.title}
+                        </Button>
+                      ))}
+                    </div>
+                    <Input.TextArea
+                      aria-label={t("chatStarters.promptPreview")}
+                      value={previewPrompt}
+                      readOnly
+                      autoSize={{ minRows: 4, maxRows: 12 }}
+                    />
+                  </Card>
+                ),
+              },
+            ]}
+          />
+        )}
+      </div>
+      <Modal
+        open={!!editing}
+        title={t(
+          editing?.kind === "mode"
+            ? "chatStarters.editMode"
+            : "chatStarters.editCapsule",
+        )}
+        onCancel={() => setEditing(null)}
+        onOk={() => void applyEdit()}
+        width={760}
+        okText={t("common.save")}
+        cancelText={t("common.cancel")}
+        destroyOnClose
+      >
+        <Form form={form} layout="vertical" preserve={false} scrollToFirstError>
+          {editing?.kind === "capsule" && (
+            <Form.Item
+              name="modeId"
+              label={t("chatStarters.mode")}
+              rules={[{ required: true }]}
+            >
+              <Select
+                options={config?.modes.map((m) => ({
+                  value: m.id,
+                  label: m.name,
+                }))}
+              />
+            </Form.Item>
+          )}
+          <Form.Item
+            name="name"
+            label={t("chatStarters.name")}
+            rules={[{ required: true, whitespace: true }]}
+          >
+            <Input maxLength={80} />
+          </Form.Item>
+          <Form.Item name="name_en" label={t("chatStarters.englishName")}>
+            <Input maxLength={160} />
+          </Form.Item>
+          <Form.Item
+            name="icon"
+            label={t("chatStarters.icon")}
+            extra={t("chatStarters.iconHelp")}
+          >
+            <Input maxLength={16} />
+          </Form.Item>
+          <Form.Item
+            name="enabled"
+            label={t("chatStarters.enabled")}
+            valuePropName="checked"
+          >
+            <Switch
+              disabled={
+                editing?.kind === "mode" &&
+                !editingMode?.capsules.some((c) => c.enabled)
+              }
+            />
+          </Form.Item>
+          {editing?.kind === "mode" ? (
+            <>
+              <Alert message={t("chatStarters.modeHelp")} type="info" />
+              <Form.Item
+                name="default_capsule_id"
+                label={t("chatStarters.defaultCapsule")}
+              >
+                <Select
+                  allowClear
+                  options={editingMode?.capsules
+                    .filter((c) => c.enabled)
+                    .map((c) => ({ value: c.id, label: c.name }))}
+                />
+              </Form.Item>
+            </>
+          ) : (
+            <>
+              <Form.Item
+                name="system_prompt"
+                label={t("chatStarters.systemPrompt")}
+                extra={t("chatStarters.systemPromptHelp")}
+              >
+                <Input.TextArea
+                  autoSize={{ minRows: 4, maxRows: 12 }}
+                  maxLength={20000}
+                  showCount
+                />
+              </Form.Item>
+              <Form.List
+                name="templates"
+                rules={[
+                  {
+                    validator: async (_, items) => {
+                      if (!items?.length)
+                        throw new Error(t("chatStarters.templateRequired"));
+                    },
+                  },
+                ]}
+              >
+                {(fields, { add, remove, move: moveField }, { errors }) => (
+                  <>
+                    {fields.map((field, index) => (
+                      <Card
+                        key={field.key}
+                        size="small"
+                        className={styles.templateCard}
+                        title={`${t("chatStarters.template")} ${index + 1}`}
+                        extra={
+                          <Space>
+                            {order(index, fields.length, (d) =>
+                              moveField(index, index + d),
+                            )}
+                            <Button
+                              danger
+                              disabled={fields.length === 1}
+                              onClick={() => remove(index)}
+                            >
+                              {t("common.delete")}
+                            </Button>
+                          </Space>
+                        }
+                      >
+                        <Form.Item name={[field.name, "id"]} hidden>
+                          <Input />
+                        </Form.Item>
+                        <Form.Item
+                          name={[field.name, "title"]}
+                          label={t("chatStarters.templateTitle")}
+                          rules={[{ required: true, whitespace: true }]}
+                        >
+                          <Input maxLength={80} />
+                        </Form.Item>
+                        <Form.Item
+                          name={[field.name, "title_en"]}
+                          label={t("chatStarters.englishTitle")}
+                        >
+                          <Input maxLength={160} />
+                        </Form.Item>
+                        <Form.Item
+                          name={[field.name, "prompt"]}
+                          label={t("chatStarters.prompt")}
+                          rules={[{ required: true, whitespace: true }]}
+                        >
+                          <Input.TextArea
+                            autoSize={{ minRows: 3, maxRows: 10 }}
+                            maxLength={20000}
+                            showCount
+                          />
+                        </Form.Item>
+                        <Form.Item
+                          name={[field.name, "prompt_en"]}
+                          label={t("chatStarters.englishPrompt")}
+                        >
+                          <Input.TextArea
+                            autoSize={{ minRows: 2, maxRows: 8 }}
+                            maxLength={20000}
+                          />
+                        </Form.Item>
+                      </Card>
+                    ))}
+                    <Form.ErrorList errors={errors} />
+                    <Button
+                      icon={<Plus size={16} />}
+                      onClick={() =>
+                        add({
+                          id: id(),
+                          title: "",
+                          title_en: "",
+                          prompt: "",
+                          prompt_en: "",
+                        })
+                      }
+                    >
+                      {t("chatStarters.addTemplate")}
+                    </Button>
+                  </>
+                )}
+              </Form.List>
+            </>
+          )}
+        </Form>
+      </Modal>
+    </PageShell>
+  );
+}

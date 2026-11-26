@@ -1,3 +1,4 @@
+import { useChatStarters } from "../../hooks/useChatStarters";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Drawer } from "antd";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -11,10 +12,6 @@ import {
   Plus,
   X,
   Square,
-  MessageSquare,
-  FileText,
-  Video,
-  ChartNoAxesColumnIncreasing,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { dyxzApi } from "../../api/modules/dyxz";
@@ -45,13 +42,7 @@ import MfaVerification from "./MfaVerification";
 import EmbeddedMessages from "./EmbeddedMessages";
 import styles from "./index.module.less";
 
-type Category = {
-  name: string;
-  color: string;
-  skills: { name: string; prompts: string[] }[];
-};
 type Identity = { uid: string; token: string; expiresAt: number };
-const icons = [MessageSquare, FileText, Video, ChartNoAxesColumnIncreasing];
 const EmbeddedRoutes = lazy(() => import("./EmbeddedRoutes"));
 
 export default function EmbeddedDyxz() {
@@ -62,9 +53,6 @@ export default function EmbeddedDyxz() {
   const [user, setUser] = useState<OctopUser | null>(null);
   const [businessAuthorized, setBusinessAuthorized] = useState(false);
   const [retry, setRetry] = useState(0);
-  const catalog = t("embedded.catalog", { returnObjects: true }) as Category[];
-  const [category, setCategory] = useState(0);
-  const [skill, setSkill] = useState(0);
   const [offset, setOffset] = useState(0);
   const [draft, setDraft] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -86,7 +74,6 @@ export default function EmbeddedDyxz() {
   const stickToBottom = useRef(true);
   const chat = useChat(threadId, agentId);
   const { loadHistory } = chat;
-  const selected = catalog[category].skills[skill];
 
   useEffect(() => {
     const sessions = ownedSessions.current;
@@ -98,6 +85,10 @@ export default function EmbeddedDyxz() {
       setEmbeddedToken("");
     };
   }, []);
+
+  const starters = useChatStarters();
+  const { config, label } = starters;
+  const selected = starters.capsule;
 
   useEffect(() => {
     if (threadId && agentId) void loadHistory(threadId);
@@ -297,6 +288,11 @@ export default function EmbeddedDyxz() {
         undefined,
         undefined,
         mode,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        !threadId || changed ? selected?.id ?? "" : undefined,
       );
       setDraft("");
       setFiles([]);
@@ -444,47 +440,65 @@ export default function EmbeddedDyxz() {
                   <div className={styles.brandMark}>
                     M<span>✦</span>
                   </div>
-                  <h1>MediaBuddy</h1>
-                  <p>{t("embedded.subtitle")}</p>
+                  <h1>
+                    {config
+                      ? label(config.title, config.title_en)
+                      : "MediaBuddy"}
+                  </h1>
+                  <p>
+                    {config
+                      ? label(config.subtitle, config.subtitle_en)
+                      : t("embedded.subtitle")}
+                  </p>
                 </div>
                 <div
                   className={styles.tabs}
                   role="group"
                   aria-label={t("embedded.categories")}
                 >
-                  {catalog.map((item, index) => {
-                    const Icon = icons[index];
-                    return (
-                      <button
-                        type="button"
-                        key={item.name}
-                        aria-pressed={category === index}
-                        className={category === index ? styles.active : ""}
-                        onClick={() => {
-                          setCategory(index);
-                          setSkill(0);
-                          setOffset(0);
-                        }}
-                      >
-                        <Icon size={19} color={item.color} />
-                        <span>{item.name}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className={styles.skills}>
-                  {catalog[category].skills.map((item, index) => (
+                  {config?.modes.map((item) => (
                     <button
                       type="button"
-                      key={item.name}
-                      aria-pressed={skill === index}
-                      className={skill === index ? styles.selected : ""}
+                      key={item.id}
+                      aria-pressed={starters.mode?.id === item.id}
+                      className={
+                        starters.mode?.id === item.id ? styles.active : ""
+                      }
                       onClick={() => {
-                        setSkill(index);
+                        starters.selectMode(item.id);
                         setOffset(0);
                       }}
                     >
-                      {item.name}
+                      <span aria-hidden="true">{item.icon}</span>
+                      <span>{label(item.name, item.name_en)}</span>
+                    </button>
+                  ))}
+                </div>
+                {starters.error && (
+                  <div role="alert">
+                    {starters.error}
+                    <button type="button" onClick={starters.reload}>
+                      {t("embedded.retry")}
+                    </button>
+                  </div>
+                )}
+                <div className={styles.skills}>
+                  {starters.mode?.capsules.map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      aria-pressed={selected?.id === item.id}
+                      className={
+                        selected?.id === item.id ? styles.selected : ""
+                      }
+                      onClick={() => {
+                        starters.selectCapsule(
+                          selected?.id === item.id ? "" : item.id,
+                        );
+                        setOffset(0);
+                      }}
+                    >
+                      {item.icon} {label(item.name, item.name_en)}
                     </button>
                   ))}
                 </div>
@@ -493,7 +507,9 @@ export default function EmbeddedDyxz() {
                   <button
                     type="button"
                     onClick={() =>
-                      setOffset((offset + 1) % selected.prompts.length)
+                      setOffset(
+                        (offset + 1) % (selected?.templates.length || 1),
+                      )
                     }
                   >
                     <RefreshCw size={14} />
@@ -501,20 +517,22 @@ export default function EmbeddedDyxz() {
                   </button>
                 </div>
                 <div className={styles.tasks}>
-                  {selected.prompts.map((_, i) => {
-                    const prompt =
-                      selected.prompts[(i + offset) % selected.prompts.length];
+                  {selected?.templates.map((_, i) => {
+                    const item =
+                      selected.templates[
+                        (i + offset) % selected.templates.length
+                      ];
                     return (
                       <button
                         type="button"
-                        key={prompt}
+                        key={item.id}
                         disabled={busy}
                         onClick={() => {
-                          setDraft(prompt);
+                          setDraft(label(item.prompt, item.prompt_en));
                           input.current?.focus();
                         }}
                       >
-                        <span>{prompt}</span>
+                        <span>{label(item.title, item.title_en)}</span>
                         <ArrowUpRight size={17} />
                       </button>
                     );

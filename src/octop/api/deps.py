@@ -81,7 +81,9 @@ def is_jwt_exempt_path(path: str) -> bool:
 
 
 def is_jwt_exempt_request(request: Request) -> bool:
-    return is_jwt_exempt_path(request.url.path)
+    return (
+        request.method == "GET" and request.url.path == "/api/chat-starters"
+    ) or is_jwt_exempt_path(request.url.path)
 
 
 def get_server(request: Request) -> OctopServer:

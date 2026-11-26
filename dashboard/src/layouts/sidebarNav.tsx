@@ -79,6 +79,7 @@ export const SIDEBAR_NAV_KEYS = [
   "admin-users",
   "admin-shared-skills",
   "admin-shared-experts",
+  "admin-chat-starters",
   "models",
   "admin-storage",
   "admin-plugins",
@@ -135,6 +136,7 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "admin-users",
   "admin-shared-skills",
   "admin-shared-experts",
+  "admin-chat-starters",
   "models",
   "admin-storage",
   "admin-plugins",
@@ -279,6 +281,14 @@ export function buildNavSections(
   }
 
   const adminItems: NavItem[] = [];
+  if (navAllowed(user, "admin-chat-starters")) {
+    adminItems.push({
+      key: "admin-chat-starters",
+      path: "/admin/chat-starters",
+      icon: <Share2 size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "chatStarters.title",
+    });
+  }
   if (navAllowed(user, "admin-shared-skills")) {
     adminItems.push({
       key: "admin-shared-skills",

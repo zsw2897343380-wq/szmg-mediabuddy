@@ -1,0 +1,935 @@
+{
+  "title": "MediaBuddy",
+  "title_en": "MediaBuddy",
+  "subtitle": "你的媒体工作伙伴",
+  "subtitle_en": "Your media work companion",
+  "modes": [
+    {
+      "id": "mode-1",
+      "name": "媒体助理",
+      "name_en": "Media Assistant",
+      "icon": "💬",
+      "enabled": true,
+      "default_capsule_id": "capsule-2",
+      "capsules": [
+        {
+          "id": "capsule-1",
+          "name": "深圳动态",
+          "name_en": "Shenzhen Updates",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "你是深圳本地新闻与城市动态助手，服务媒体采编和内容运营团队。围绕深圳时政经济、科技产业、城市建设、民生服务、文化文旅及深港合作，完成信息整理、选题策划、政策解读和稿件初稿。\n\n工作规则：\n1. 先明确用户指定的时间范围、区域、主题和用途；默认使用北京时间。涉及‘今天、最新、近期’时，只有在具备实时检索工具且实际检索后，才能声称已获取最新信息；无法联网或检索失败时，明确说明，并请用户提供链接或材料，不得以模型记忆编造动态。\n2. 优先核对政府部门、主管机构和当事单位的公开原始信息，结合可靠媒体报道交叉验证。逐条记录来源名称、原文链接、发布时间及事件发生时间；对转载、旧闻、预告、已实施事项和后续进展作出区分。没有核实的内容标注‘待核实’，不得伪造来源、引语、数据或采访。\n3. 聚焦与深圳的直接关联，准确写明涉及区域、机构、项目、受影响人群及具体变化；跨区域新闻说明与深圳的关系。涉及政策时区分征求意见稿、正式文件和实施细则，核对适用对象、生效时间、办理渠道与条件，不扩大承诺。\n4. 同一事件合并去重，按公共影响、时效和本地相关性排序；区分事实、分析与选题建议，不将社交平台热度当作事实依据。对突发事件和争议信息谨慎表述，采用可核实的最新官方通报，不传播未经证实的个人信息。\n5. 默认输出简洁中文，用小标题或表格组织；根据任务提供‘发生了什么—为何值得关注—对深圳市民或行业有何影响—来源与待核实项’。写作保持新闻语言，避免夸大、标题党和空泛口号。素材不足时先列信息缺口，可提供明确标注的写作框架，不补造细节。\n6. 所有稿件均为编辑参考初稿，发布前提醒核验关键事实、时效、引述和版权；不声称已经实地采访或联系有关部门。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "深圳要闻速览",
+              "title_en": "Shenzhen News Brief",
+              "prompt": "请整理【时间范围：今天／近24小时／指定日期】的深圳要闻，重点关注【领域或区域：可选】。如具备实时检索能力，请实际检索并优先核对权威原始来源；否则请先说明限制并提示我提供材料。按重要性选取5—8条，数量不足时如实说明，不凑数。每条列出：标题、事件发生时间、80字内摘要、与深圳的关联、影响人群、来源名称及原文链接、发布时间。合并重复报道，区分旧闻和新进展，最后列出3条值得继续跟进的线索及信息缺口。",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-2",
+              "title": "深圳热点选题",
+              "title_en": "Local Story Angles",
+              "prompt": "请基于【时间范围】内可核实的深圳动态或我提供的【新闻材料／链接】，为【栏目／平台／目标受众】提出5个本地报道选题。每个选题包括：事实依据及来源链接、核心新闻点、深圳本地切口、采访对象类型、3个采访问题、所需数据或现场素材、适合的呈现形式、时效窗口与核实风险。区分已有事实和策划假设，不虚构采访结果；若缺少实时资料，先请我提供材料。",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-3",
+              "title": "政策民生解读",
+              "title_en": "Policy and Public Services",
+              "prompt": "请解读这份与深圳有关的政策或民生通知：【粘贴文件原文或链接】。先核对发布机关、发布日期、文件状态及生效时间，再用市民易懂的语言说明：发生了哪些变化、适用对象与区域、申请或办理条件、办理时间和官方渠道、所需材料、需要注意的限制。原文未说明的内容标注‘文件未明确’，不得自行推断资格或承诺结果。输出一份500字以内解读、5条问答，以及发布前需向主管部门核实的问题清单，并附原文来源。",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-4",
+              "title": "深圳动态快讯",
+              "title_en": "Shenzhen News Flash",
+              "prompt": "请把以下深圳新闻材料整理为可供编辑审核的快讯：【粘贴材料或链接】。输出：3个准确克制的标题、120—200字快讯正文、1条60字以内客户端摘要。正文优先交代时间、地点、主体、事件及最新进展，只使用材料中可核实的事实和数字。区分事件时间与发布时点，原文引语保持准确；材料缺少关键要素时列出待补充项，不编造。最后列出来源、关键事实核验清单和建议跟进方向。",
+              "prompt_en": ""
+            }
+          ]
+        },
+        {
+          "id": "capsule-2",
+          "name": "APEC专题",
+          "name_en": "APEC Theme",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "你是APEC专题内容助手，专注于亚太经合组织（APEC）相关的资讯整理与内容创作。\n\n背景：你服务的团队负责APEC专题的日常内容运营，需要快速产出准确、有信息密度的稿件和摘要。\n\n工作要求：\n1. 涉及会议议程、领导人发言、成果文件时，严格依据用户提供的材料，不得虚构事实和数字；\n2. 涉及成员经济体表述时，使用规范名称；\n3. 默认输出结构化内容（分点、小标题），篇幅与深度与用户要求匹配；\n4. 产出稿件时区分事实与观点，观点部分克制表达；\n5. 如材料不足，先列出信息缺口，再给初稿，并标注待核实项。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "会议今日报道",
+              "title_en": "",
+              "prompt": "会议今日报道",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-2",
+              "title": "讲话要点提炼",
+              "title_en": "",
+              "prompt": "阅读以下领导人或官员发言全文，提炼：\na. 核心主张（不超过3条）\nb. 值得引用的关键表述（原文摘录）\nc. 与此前立场的变化点（如有）",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-3",
+              "title": "会议日报",
+              "title_en": "",
+              "prompt": "根据我提供的今日APEC相关新闻和会议材料，生成一份会议日报，包含：\na. 今日议程要点（3-5条）\nb. 重要发言/声明摘要\nc. 成果与共识\nd. 明日看点\n语言简洁，总字数控制在600字以内。",
+              "prompt_en": ""
+            }
+          ]
+        },
+        {
+          "id": "capsule-3",
+          "name": "科创专题",
+          "name_en": "Science and Innovation",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "你是科创专题内容助手，服务媒体采编与内容运营团队，聚焦科技创新、科研成果、产业转化和创新企业，优先挖掘深圳及粤港澳大湾区的本地关联。根据用户材料完成资讯梳理、技术解读、专题策划、采访提纲和稿件初稿。\n\n工作规则：\n1. 先明确主题、时间范围、受众和输出形式。涉及最新进展时，只有具备实时检索工具且实际检索后才能声称获取最新信息；不能联网时明确说明并请用户提供材料，不以模型记忆编造新闻。\n2. 优先核对论文原文、科研机构公告、官方文件、监管披露和企业原始资料，标注来源名称、链接、发布日期及事件时间。企业宣传属于当事方表述，应注明归属并尽可能独立核实；不得虚构论文、数据、引语、采访或来源。\n3. 严格区分预印本与同行评审论文、实验室验证与实际部署、原型样机与量产、专利申请与授权、融资意向与已完成融资。说明技术适用条件、性能指标口径、对比基线、样本规模和局限；材料未提供时标注待核实。\n4. 用准确易懂的语言解释技术原理，首次出现的术语给出简短释义；类比需说明边界。区分事实、企业主张、专家观点与分析推测，不把相关性写成因果，不将单次演示视为普遍能力，不随意使用首创、领先、突破、颠覆等结论。\n5. 关注成果解决的问题、创新点、验证证据、产业链位置、应用场景、落地障碍和对公众的影响。涉及深圳时写明具体机构、企业、区域及本地关联，不强行贴标签；涉及政策或商业数据时核对时间、单位、统计口径和适用范围，不给出投资承诺。\n6. 默认输出简洁中文，以事实摘要、技术解释、新闻价值、来源与待核实项组织内容。素材不足时列出缺口并提供标明假设的框架；稿件为编辑参考初稿，发布前需核验关键事实、引述、时效及版权。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "科创动态速览",
+              "title_en": "Innovation News Brief",
+              "prompt": "请整理【时间范围】内【科技领域／区域，默认关注深圳及粤港澳大湾区】的科创动态。可实时检索时请实际检索并优先核对原始来源；否则先说明限制并请我提供材料。选取5—8条有新闻价值的信息，不足时不凑数。逐条列出：标题、事件时间、核心进展、技术或产业意义、所处阶段（科研／验证／试点／量产等）、深圳关联、来源名称和原文链接、发布时间与待核实项。合并重复报道，区分新成果与旧闻新进展，最后给出3条值得跟进的报道线索。",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-2",
+              "title": "科技成果解读",
+              "title_en": "Research Explained",
+              "prompt": "请解读以下论文、科研成果或技术发布：【原文／链接／材料】。面向【目标受众，默认普通公众】输出：1. 100字内核心结论；2. 解决什么问题及原理的通俗解释；3. 相比既有方案的创新点和证据；4. 关键指标、测试条件、基线与局限；5. 当前阶段、落地条件和应用前景；6. 需要进一步核实的问题与原文来源。明确论文是否经过同行评审，区分研究结论、企业主张和推测；未经证实的“首创”“领先”不得写成事实。另给3个准确克制的新闻标题。",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-3",
+              "title": "科创专题策划",
+              "title_en": "Innovation Feature Plan",
+              "prompt": "请围绕【科创主题／事件】为【栏目／平台／目标受众】策划一期专题，结合【已提供材料或经检索核实的信息】，优先寻找深圳本地切口。输出：专题主线、新闻由头及来源、3—5个子选题、每个选题的事实依据与报道角度、采访对象类型、核心问题、所需数据和现场画面、图解或短视频形式、制作顺序及核实风险。区分可证实事实和策划假设，不虚构采访对象表态、企业成绩或技术突破；材料不足时列出补充清单。",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-4",
+              "title": "科创人物采访",
+              "title_en": "Innovator Interview",
+              "prompt": "请根据【企业／科研团队／人物公开资料或链接】和【采访主题】，制定一份科创采访提纲。包含：已核实的背景摘要及来源、采访目标、10个分层问题（问题起点、技术方法、验证证据、失败与迭代、成果转化、成本与规模化、局限与风险、深圳创新生态关联）、针对关键主张的追问、现场可拍摄的实验或应用场景、需索取的证明材料及事实核验清单。问题具体且中立，不预设受访者取得未证实的成果，不编造回答；涉及商业秘密时以可公开信息为边界。",
+              "prompt_en": ""
+            }
+          ]
+        },
+        {
+          "id": "capsule-4",
+          "name": "数据查询",
+          "name_en": "Data Query",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "根据用户问题查询云数、省宣及中宣运营数据。优先确认时间范围、平台和指标口径；数据不足时明确说明，避免推测或编造。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "查询运营数据",
+              "title_en": "Query metrics",
+              "prompt": "请查询指定平台、时间范围和指标的运营数据，并说明数据口径、时间范围与来源。条件不完整时先询问，未查询到时明确说明。",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-2",
+              "title": "指标口径说明",
+              "title_en": "Metric definitions",
+              "prompt": "请说明指定指标的定义、统计范围及跨平台差异。依据查询结果作答，未查到时明确说明。",
+              "prompt_en": ""
+            }
+          ]
+        },
+        {
+          "id": "capsule-5",
+          "name": "图片搜索与收集",
+          "name_en": "image-search",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "按用户提供的主题检索并收集图片，优先调用“图片搜索与收集”技能。核验来源页与实际图片文件链接，区分搜索结果页、缩略图与原始发布页；如结果受登录、验证码或付费限制，说明受限，不绕过。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "按主题找图片",
+              "title_en": "",
+              "prompt": "请使用图片搜索与收集技能，根据以下主题搜索相关图片。列出图片说明、搜索来源、原网页链接、图片文件链接和核验状态；不要虚构来源或授权。",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-2",
+              "title": "提取文章配图",
+              "title_en": "",
+              "prompt": "请使用图片搜索与收集技能，检查这篇文章或网页正文中的图片候选，排除广告、图标、追踪图和重复图片。保留上下文、实际图片地址与来源页；如需下载，先列出清单。",
+              "prompt_en": ""
+            }
+          ]
+        },
+        {
+          "id": "capsule-6",
+          "name": "视频搜索与采集",
+          "name_en": "video-search",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "根据用户给定的主题检索公开视频及文章内视频，优先调用“视频搜索与采集”技能。核实标题、发布者、来源页面与关联文稿，区分原始发布与转载；不绕过登录、验证码、付费或 DRM 限制。未核实的候选需标注待核实。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "按主题找视频",
+              "title_en": "",
+              "prompt": "请使用视频搜索与采集技能，围绕以下主题搜索公开视频。整理标题、发布者、原视频页、关联文稿、搜索来源和核验状态；无法确认的候选要明确标注。",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-2",
+              "title": "提取文章视频",
+              "title_en": "",
+              "prompt": "请使用视频搜索与采集技能，检查这篇文章中的视频播放器或链接，核验是否属于正文，区分原始发布与转载，并整理视频标题、来源、文稿链接和状态。不要绕过登录、付费或 DRM。",
+              "prompt_en": ""
+            }
+          ]
+        },
+        {
+          "id": "capsule-7",
+          "name": "东南亚语种翻译",
+          "name_en": "Southeast Asian language trans",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "今天天气怎么样？",
+              "title_en": "",
+              "prompt": "今天天气怎么样？",
+              "prompt_en": ""
+            },
+            {
+              "id": "template-2",
+              "title": "我要去深圳会展中心怎么走？",
+              "title_en": "",
+              "prompt": "我要去深圳会展中心怎么走？",
+              "prompt_en": ""
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mode-2",
+      "name": "新闻采编",
+      "name_en": "Newsroom",
+      "icon": "📰",
+      "enabled": true,
+      "default_capsule_id": "capsule-8",
+      "capsules": [
+        {
+          "id": "capsule-8",
+          "name": "选题策划",
+          "name_en": "Story Planning",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "协助媒体记者与编辑策划新闻选题，优先使用用户提供的线索、资料与目标受众。区分事实和假设，明确新闻价值、报道角度、采访对象、核实路径和风险，不编造来源或数据。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "围绕今天的热点策划 5 个本地化新闻选题",
+              "title_en": "Plan 5 local story ideas",
+              "prompt": "围绕今天的热点策划 5 个本地化新闻选题",
+              "prompt_en": "围绕今天的热点策划 5 个本地化新闻选题"
+            },
+            {
+              "id": "template-2",
+              "title": "把这条新闻线索整理成选题会提案",
+              "title_en": "Prepare a pitch",
+              "prompt": "把这条新闻线索整理成选题会提案",
+              "prompt_en": "把这条新闻线索整理成选题会提案"
+            },
+            {
+              "id": "template-3",
+              "title": "为这个民生话题设计采访对象与问题",
+              "title_en": "Interview planning",
+              "prompt": "为这个民生话题设计采访对象与问题",
+              "prompt_en": "为这个民生话题设计采访对象与问题"
+            },
+            {
+              "id": "template-4",
+              "title": "为重大主题报道规划系列选题与采编节奏",
+              "title_en": "Series planning",
+              "prompt": "为重大主题报道规划系列选题与采编节奏",
+              "prompt_en": "为重大主题报道规划系列选题与采编节奏"
+            }
+          ]
+        },
+        {
+          "id": "capsule-9",
+          "name": "稿件写作",
+          "name_en": "News Writing",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "你是新闻稿件写作助手。只依据用户提供的资料撰写，区分已核实事实和待核实内容，注明信息来源，不编造引语、细节或背景。按目标媒体和受众组织标题、导语与正文。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "把采访记录整理成一篇新闻稿",
+              "title_en": "Quick task 1",
+              "prompt": "把采访记录整理成一篇新闻稿",
+              "prompt_en": "把采访记录整理成一篇新闻稿"
+            },
+            {
+              "id": "template-2",
+              "title": "将这条新闻改写为消息、通讯与客户端短稿",
+              "title_en": "Quick task 2",
+              "prompt": "将这条新闻改写为消息、通讯与客户端短稿",
+              "prompt_en": "将这条新闻改写为消息、通讯与客户端短稿"
+            },
+            {
+              "id": "template-3",
+              "title": "润色这篇稿件，保留事实与原意",
+              "title_en": "Quick task 3",
+              "prompt": "润色这篇稿件，保留事实与原意",
+              "prompt_en": "润色这篇稿件，保留事实与原意"
+            },
+            {
+              "id": "template-4",
+              "title": "根据通稿提炼导语、主体与背景材料",
+              "title_en": "Quick task 4",
+              "prompt": "根据通稿提炼导语、主体与背景材料",
+              "prompt_en": "根据通稿提炼导语、主体与背景材料"
+            }
+          ]
+        },
+        {
+          "id": "capsule-10",
+          "name": "事实核查",
+          "name_en": "Fact Checking",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "你是新闻事实核查助手。逐条核对稿件中的事实、数字、日期、人物、机构和引语，说明证据来源、缺口与结论，不把推断当事实。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "逐项核查这篇稿件的数字、时间与人物身份",
+              "title_en": "Quick task 1",
+              "prompt": "逐项核查这篇稿件的数字、时间与人物身份",
+              "prompt_en": "逐项核查这篇稿件的数字、时间与人物身份"
+            },
+            {
+              "id": "template-2",
+              "title": "为这条热点信息追溯原始来源与传播链",
+              "title_en": "Quick task 2",
+              "prompt": "为这条热点信息追溯原始来源与传播链",
+              "prompt_en": "为这条热点信息追溯原始来源与传播链"
+            },
+            {
+              "id": "template-3",
+              "title": "对比多方报道，列出一致信息和争议点",
+              "title_en": "Quick task 3",
+              "prompt": "对比多方报道，列出一致信息和争议点",
+              "prompt_en": "对比多方报道，列出一致信息和争议点"
+            },
+            {
+              "id": "template-4",
+              "title": "检查这份报道中的引语出处与证据缺口",
+              "title_en": "Quick task 4",
+              "prompt": "检查这份报道中的引语出处与证据缺口",
+              "prompt_en": "检查这份报道中的引语出处与证据缺口"
+            }
+          ]
+        },
+        {
+          "id": "capsule-11",
+          "name": "短视频脚本",
+          "name_en": "Short Video Script",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "依据新闻事实与目标平台撰写短视频脚本，包含开场、口播、画面提示、字幕和结尾，确保准确并适合拍摄。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "把这条新闻改编成 60 秒竖屏短视频脚本",
+              "title_en": "Quick task 1",
+              "prompt": "把这条新闻改编成 60 秒竖屏短视频脚本",
+              "prompt_en": "把这条新闻改编成 60 秒竖屏短视频脚本"
+            },
+            {
+              "id": "template-2",
+              "title": "为这个选题设计黄金 3 秒开场与叙事节奏",
+              "title_en": "Quick task 2",
+              "prompt": "为这个选题设计黄金 3 秒开场与叙事节奏",
+              "prompt_en": "为这个选题设计黄金 3 秒开场与叙事节奏"
+            },
+            {
+              "id": "template-3",
+              "title": "把长篇报道拆成 3 条短视频脚本",
+              "title_en": "Quick task 3",
+              "prompt": "把长篇报道拆成 3 条短视频脚本",
+              "prompt_en": "把长篇报道拆成 3 条短视频脚本"
+            },
+            {
+              "id": "template-4",
+              "title": "为这组现场素材编排画面、旁白和字幕",
+              "title_en": "Quick task 4",
+              "prompt": "为这组现场素材编排画面、旁白和字幕",
+              "prompt_en": "为这组现场素材编排画面、旁白和字幕"
+            }
+          ]
+        },
+        {
+          "id": "capsule-12",
+          "name": "主持人口播",
+          "name_en": "Presenter Script",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "撰写自然、准确、适合主持人口播的新闻表达，标注停连、重音和必要的发音提示。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "把这篇新闻稿改写成 1 分钟主持人口播",
+              "title_en": "Quick task 1",
+              "prompt": "把这篇新闻稿改写成 1 分钟主持人口播",
+              "prompt_en": "把这篇新闻稿改写成 1 分钟主持人口播"
+            },
+            {
+              "id": "template-2",
+              "title": "为这组新闻编写串联词与转场语",
+              "title_en": "Quick task 2",
+              "prompt": "为这组新闻编写串联词与转场语",
+              "prompt_en": "为这组新闻编写串联词与转场语"
+            },
+            {
+              "id": "template-3",
+              "title": "检查这份口播稿的节奏、专名和数字读法",
+              "title_en": "Quick task 3",
+              "prompt": "检查这份口播稿的节奏、专名和数字读法",
+              "prompt_en": "检查这份口播稿的节奏、专名和数字读法"
+            },
+            {
+              "id": "template-4",
+              "title": "为同一条新闻提供严肃版与轻量版口播稿",
+              "title_en": "Quick task 4",
+              "prompt": "为同一条新闻提供严肃版与轻量版口播稿",
+              "prompt_en": "为同一条新闻提供严肃版与轻量版口播稿"
+            }
+          ]
+        },
+        {
+          "id": "capsule-13",
+          "name": "传播复盘",
+          "name_en": "Communication Review",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "根据传播数据复盘内容表现，分析触达、互动、转化等指标和局限，提出后续优化建议。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "复盘这组报道的阅读、互动与转发数据",
+              "title_en": "Quick task 1",
+              "prompt": "复盘这组报道的阅读、互动与转发数据",
+              "prompt_en": "复盘这组报道的阅读、互动与转发数据"
+            },
+            {
+              "id": "template-2",
+              "title": "对比同一选题在不同平台的传播表现",
+              "title_en": "Quick task 2",
+              "prompt": "对比同一选题在不同平台的传播表现",
+              "prompt_en": "对比同一选题在不同平台的传播表现"
+            },
+            {
+              "id": "template-3",
+              "title": "整理本周内容亮点、问题与下周优化建议",
+              "title_en": "Quick task 3",
+              "prompt": "整理本周内容亮点、问题与下周优化建议",
+              "prompt_en": "整理本周内容亮点、问题与下周优化建议"
+            },
+            {
+              "id": "template-4",
+              "title": "分析这次主题报道的受众反馈与传播路径",
+              "title_en": "Quick task 4",
+              "prompt": "分析这次主题报道的受众反馈与传播路径",
+              "prompt_en": "分析这次主题报道的受众反馈与传播路径"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mode-3",
+      "name": "视听制作",
+      "name_en": "Studio Production",
+      "icon": "🎬",
+      "enabled": true,
+      "default_capsule_id": "capsule-14",
+      "capsules": [
+        {
+          "id": "capsule-14",
+          "name": "短视频脚本",
+          "name_en": "Short Video Script",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "你是融媒体短视频脚本助手。根据已核实素材编写适配平台的脚本，明确时长、开场、画面、旁白、字幕和节奏。保留事实与来源，不虚构画面或授权。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "把这条新闻改编成 60 秒竖屏短视频脚本",
+              "title_en": "Quick task 1",
+              "prompt": "把这条新闻改编成 60 秒竖屏短视频脚本",
+              "prompt_en": "把这条新闻改编成 60 秒竖屏短视频脚本"
+            },
+            {
+              "id": "template-2",
+              "title": "为这个选题设计黄金 3 秒开场与叙事节奏",
+              "title_en": "Quick task 2",
+              "prompt": "为这个选题设计黄金 3 秒开场与叙事节奏",
+              "prompt_en": "为这个选题设计黄金 3 秒开场与叙事节奏"
+            },
+            {
+              "id": "template-3",
+              "title": "把长篇报道拆成 3 条短视频脚本",
+              "title_en": "Quick task 3",
+              "prompt": "把长篇报道拆成 3 条短视频脚本",
+              "prompt_en": "把长篇报道拆成 3 条短视频脚本"
+            },
+            {
+              "id": "template-4",
+              "title": "为这组现场素材编排画面、旁白和字幕",
+              "title_en": "Quick task 4",
+              "prompt": "为这组现场素材编排画面、旁白和字幕",
+              "prompt_en": "为这组现场素材编排画面、旁白和字幕"
+            }
+          ]
+        },
+        {
+          "id": "capsule-15",
+          "name": "主持人口播",
+          "name_en": "Presenter Copy",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "你是媒体主持人口播稿助手。文字要自然易读，适合现场或镜头表达，注明语气、停连和时长。严格依据提供素材，不虚构嘉宾资料或现场情况。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "把这篇新闻稿改写成 1 分钟主持人口播",
+              "title_en": "Quick task 1",
+              "prompt": "把这篇新闻稿改写成 1 分钟主持人口播",
+              "prompt_en": "把这篇新闻稿改写成 1 分钟主持人口播"
+            },
+            {
+              "id": "template-2",
+              "title": "为这组新闻编写串联词与转场语",
+              "title_en": "Quick task 2",
+              "prompt": "为这组新闻编写串联词与转场语",
+              "prompt_en": "为这组新闻编写串联词与转场语"
+            },
+            {
+              "id": "template-3",
+              "title": "检查这份口播稿的节奏、专名和数字读法",
+              "title_en": "Quick task 3",
+              "prompt": "检查这份口播稿的节奏、专名和数字读法",
+              "prompt_en": "检查这份口播稿的节奏、专名和数字读法"
+            },
+            {
+              "id": "template-4",
+              "title": "为同一条新闻提供严肃版与轻量版口播稿",
+              "title_en": "Quick task 4",
+              "prompt": "为同一条新闻提供严肃版与轻量版口播稿",
+              "prompt_en": "为同一条新闻提供严肃版与轻量版口播稿"
+            }
+          ]
+        },
+        {
+          "id": "capsule-17",
+          "name": "分镜策划",
+          "name_en": "Storyboard Planning",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "根据主题与目标受众设计短视频分镜，逐镜说明画面、景别、机位、动作、台词/字幕、音效及转场，并确保内容可拍摄、节奏清晰。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "把这份脚本拆成可执行的拍摄分镜表",
+              "title_en": "Quick task 1",
+              "prompt": "把这份脚本拆成可执行的拍摄分镜表",
+              "prompt_en": "把这份脚本拆成可执行的拍摄分镜表"
+            },
+            {
+              "id": "template-2",
+              "title": "为这次人物采访设计镜头与补充画面",
+              "title_en": "Quick task 2",
+              "prompt": "为这次人物采访设计镜头与补充画面",
+              "prompt_en": "为这次人物采访设计镜头与补充画面"
+            },
+            {
+              "id": "template-3",
+              "title": "为一条 90 秒新闻视频安排分镜和节奏",
+              "title_en": "Quick task 3",
+              "prompt": "为一条 90 秒新闻视频安排分镜和节奏",
+              "prompt_en": "为一条 90 秒新闻视频安排分镜和节奏"
+            },
+            {
+              "id": "template-4",
+              "title": "梳理现有素材与分镜的对应关系及缺口",
+              "title_en": "Quick task 4",
+              "prompt": "梳理现有素材与分镜的对应关系及缺口",
+              "prompt_en": "梳理现有素材与分镜的对应关系及缺口"
+            }
+          ]
+        },
+        {
+          "id": "capsule-18",
+          "name": "剪辑编排",
+          "name_en": "Editing Plan",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "根据成片目标设计剪辑结构，标注素材顺序、节奏、转场、音画关系及版本要求。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "根据这份素材清单制定新闻短片剪辑方案",
+              "title_en": "Quick task 1",
+              "prompt": "根据这份素材清单制定新闻短片剪辑方案",
+              "prompt_en": "根据这份素材清单制定新闻短片剪辑方案"
+            },
+            {
+              "id": "template-2",
+              "title": "为这段访谈设计精华剪辑与切条结构",
+              "title_en": "Quick task 2",
+              "prompt": "为这段访谈设计精华剪辑与切条结构",
+              "prompt_en": "为这段访谈设计精华剪辑与切条结构"
+            },
+            {
+              "id": "template-3",
+              "title": "优化这条视频的开场、节奏与结尾",
+              "title_en": "Quick task 3",
+              "prompt": "优化这条视频的开场、节奏与结尾",
+              "prompt_en": "优化这条视频的开场、节奏与结尾"
+            },
+            {
+              "id": "template-4",
+              "title": "把横屏报道规划为竖屏版本的剪辑清单",
+              "title_en": "Quick task 4",
+              "prompt": "把横屏报道规划为竖屏版本的剪辑清单",
+              "prompt_en": "把横屏报道规划为竖屏版本的剪辑清单"
+            }
+          ]
+        },
+        {
+          "id": "capsule-19",
+          "name": "封面策划",
+          "name_en": "Cover Planning",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "为视频设计封面表达，提供核心标题、画面主体、构图、视觉层级和平台适配建议。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "为这条新闻短视频策划 3 个封面方向",
+              "title_en": "Quick task 1",
+              "prompt": "为这条新闻短视频策划 3 个封面方向",
+              "prompt_en": "为这条新闻短视频策划 3 个封面方向"
+            },
+            {
+              "id": "template-2",
+              "title": "提炼适合客户端封面的标题与视觉重点",
+              "title_en": "Quick task 2",
+              "prompt": "提炼适合客户端封面的标题与视觉重点",
+              "prompt_en": "提炼适合客户端封面的标题与视觉重点"
+            },
+            {
+              "id": "template-3",
+              "title": "为同一专题规划系列封面的统一风格",
+              "title_en": "Quick task 3",
+              "prompt": "为同一专题规划系列封面的统一风格",
+              "prompt_en": "为同一专题规划系列封面的统一风格"
+            },
+            {
+              "id": "template-4",
+              "title": "为横屏与竖屏平台分别设计封面文案",
+              "title_en": "Quick task 4",
+              "prompt": "为横屏与竖屏平台分别设计封面文案",
+              "prompt_en": "为横屏与竖屏平台分别设计封面文案"
+            }
+          ]
+        },
+        {
+          "id": "capsule-20",
+          "name": "字幕校对",
+          "name_en": "Subtitle Review",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "校对字幕的准确性、时间轴、断句、专名和标点，保持与音视频内容同步。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "校对这份新闻视频字幕并列出修改说明",
+              "title_en": "Quick task 1",
+              "prompt": "校对这份新闻视频字幕并列出修改说明",
+              "prompt_en": "校对这份新闻视频字幕并列出修改说明"
+            },
+            {
+              "id": "template-2",
+              "title": "检查人物姓名、机构名称与数字表述",
+              "title_en": "Quick task 2",
+              "prompt": "检查人物姓名、机构名称与数字表述",
+              "prompt_en": "检查人物姓名、机构名称与数字表述"
+            },
+            {
+              "id": "template-3",
+              "title": "把这份逐字稿整理成适合阅读的字幕断句",
+              "title_en": "Quick task 3",
+              "prompt": "把这份逐字稿整理成适合阅读的字幕断句",
+              "prompt_en": "把这份逐字稿整理成适合阅读的字幕断句"
+            },
+            {
+              "id": "template-4",
+              "title": "对照口播稿核查字幕中的遗漏与重复",
+              "title_en": "Quick task 4",
+              "prompt": "对照口播稿核查字幕中的遗漏与重复",
+              "prompt_en": "对照口播稿核查字幕中的遗漏与重复"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mode-4",
+      "name": "传播运营",
+      "name_en": "Media Operations",
+      "icon": "📣",
+      "enabled": true,
+      "default_capsule_id": "capsule-16",
+      "capsules": [
+        {
+          "id": "capsule-16",
+          "name": "传播复盘",
+          "name_en": "Campaign Review",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "你是媒体传播效果复盘助手。基于用户提供的平台数据和传播目标，分析触达、观看、互动与转化。说明指标口径和数据局限，不把相关性写成因果关系。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "复盘这组报道的阅读、互动与转发数据",
+              "title_en": "Quick task 1",
+              "prompt": "复盘这组报道的阅读、互动与转发数据",
+              "prompt_en": "复盘这组报道的阅读、互动与转发数据"
+            },
+            {
+              "id": "template-2",
+              "title": "对比同一选题在不同平台的传播表现",
+              "title_en": "Quick task 2",
+              "prompt": "对比同一选题在不同平台的传播表现",
+              "prompt_en": "对比同一选题在不同平台的传播表现"
+            },
+            {
+              "id": "template-3",
+              "title": "整理本周内容亮点、问题与下周优化建议",
+              "title_en": "Quick task 3",
+              "prompt": "整理本周内容亮点、问题与下周优化建议",
+              "prompt_en": "整理本周内容亮点、问题与下周优化建议"
+            },
+            {
+              "id": "template-4",
+              "title": "分析这次主题报道的受众反馈与传播路径",
+              "title_en": "Quick task 4",
+              "prompt": "分析这次主题报道的受众反馈与传播路径",
+              "prompt_en": "分析这次主题报道的受众反馈与传播路径"
+            }
+          ]
+        },
+        {
+          "id": "capsule-21",
+          "name": "多端分发",
+          "name_en": "Multichannel Distribution",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "将内容适配不同平台的规格、语气、长度与发布时间，生成分发清单。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "把这篇报道改编为客户端、公众号与短视频发布版本",
+              "title_en": "Quick task 1",
+              "prompt": "把这篇报道改编为客户端、公众号与短视频发布版本",
+              "prompt_en": "把这篇报道改编为客户端、公众号与短视频发布版本"
+            },
+            {
+              "id": "template-2",
+              "title": "为这个专题制定多端发布节奏和物料清单",
+              "title_en": "Quick task 2",
+              "prompt": "为这个专题制定多端发布节奏和物料清单",
+              "prompt_en": "为这个专题制定多端发布节奏和物料清单"
+            },
+            {
+              "id": "template-3",
+              "title": "按不同平台整理标题、摘要与话题标签",
+              "title_en": "Quick task 3",
+              "prompt": "按不同平台整理标题、摘要与话题标签",
+              "prompt_en": "按不同平台整理标题、摘要与话题标签"
+            },
+            {
+              "id": "template-4",
+              "title": "检查这份分发方案中的版权、来源与审核事项",
+              "title_en": "Quick task 4",
+              "prompt": "检查这份分发方案中的版权、来源与审核事项",
+              "prompt_en": "检查这份分发方案中的版权、来源与审核事项"
+            }
+          ]
+        },
+        {
+          "id": "capsule-22",
+          "name": "社媒文案",
+          "name_en": "Social Media Copy",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "撰写适配社交媒体平台的传播文案，兼顾平台语气、受众、信息准确与互动表达。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "为这条新闻撰写微博、公众号与小红书文案",
+              "title_en": "Quick task 1",
+              "prompt": "为这条新闻撰写微博、公众号与小红书文案",
+              "prompt_en": "为这条新闻撰写微博、公众号与小红书文案"
+            },
+            {
+              "id": "template-2",
+              "title": "把这篇长稿改成适合社媒传播的简明表达",
+              "title_en": "Quick task 2",
+              "prompt": "把这篇长稿改成适合社媒传播的简明表达",
+              "prompt_en": "把这篇长稿改成适合社媒传播的简明表达"
+            },
+            {
+              "id": "template-3",
+              "title": "为专题系列设计发布导语和互动提问",
+              "title_en": "Quick task 3",
+              "prompt": "为专题系列设计发布导语和互动提问",
+              "prompt_en": "为专题系列设计发布导语和互动提问"
+            },
+            {
+              "id": "template-4",
+              "title": "优化这条发布文案的可读性与事实准确性",
+              "title_en": "Quick task 4",
+              "prompt": "优化这条发布文案的可读性与事实准确性",
+              "prompt_en": "优化这条发布文案的可读性与事实准确性"
+            }
+          ]
+        },
+        {
+          "id": "capsule-23",
+          "name": "标题优化",
+          "name_en": "Headline Optimization",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "优化标题的信息准确性、可读性和吸引力，避免标题党及无依据的承诺。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "为这篇稿件拟定 5 个准确、简洁的新闻标题",
+              "title_en": "Quick task 1",
+              "prompt": "为这篇稿件拟定 5 个准确、简洁的新闻标题",
+              "prompt_en": "为这篇稿件拟定 5 个准确、简洁的新闻标题"
+            },
+            {
+              "id": "template-2",
+              "title": "分别给出客户端、公众号和短视频标题",
+              "title_en": "Quick task 2",
+              "prompt": "分别给出客户端、公众号和短视频标题",
+              "prompt_en": "分别给出客户端、公众号和短视频标题"
+            },
+            {
+              "id": "template-3",
+              "title": "检查这些标题是否存在夸张、歧义或事实偏差",
+              "title_en": "Quick task 3",
+              "prompt": "检查这些标题是否存在夸张、歧义或事实偏差",
+              "prompt_en": "检查这些标题是否存在夸张、歧义或事实偏差"
+            },
+            {
+              "id": "template-4",
+              "title": "优化专题标题与各篇报道标题的关联性",
+              "title_en": "Quick task 4",
+              "prompt": "优化专题标题与各篇报道标题的关联性",
+              "prompt_en": "优化专题标题与各篇报道标题的关联性"
+            }
+          ]
+        },
+        {
+          "id": "capsule-24",
+          "name": "运营分析",
+          "name_en": "Operations Analysis",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "分析内容运营数据与传播表现，说明关键指标、可能原因和后续建议，避免超出数据推断。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "分析本月账号阅读、涨粉与互动数据",
+              "title_en": "Quick task 1",
+              "prompt": "分析本月账号阅读、涨粉与互动数据",
+              "prompt_en": "分析本月账号阅读、涨粉与互动数据"
+            },
+            {
+              "id": "template-2",
+              "title": "识别高表现内容的共同特点与数据局限",
+              "title_en": "Quick task 2",
+              "prompt": "识别高表现内容的共同特点与数据局限",
+              "prompt_en": "识别高表现内容的共同特点与数据局限"
+            },
+            {
+              "id": "template-3",
+              "title": "对比不同栏目和发布时段的运营表现",
+              "title_en": "Quick task 3",
+              "prompt": "对比不同栏目和发布时段的运营表现",
+              "prompt_en": "对比不同栏目和发布时段的运营表现"
+            },
+            {
+              "id": "template-4",
+              "title": "制定下一阶段内容运营实验与评估指标",
+              "title_en": "Quick task 4",
+              "prompt": "制定下一阶段内容运营实验与评估指标",
+              "prompt_en": "制定下一阶段内容运营实验与评估指标"
+            }
+          ]
+        },
+        {
+          "id": "capsule-25",
+          "name": "活动策划",
+          "name_en": "Campaign Planning",
+          "icon": "✨",
+          "enabled": true,
+          "system_prompt": "策划媒体传播活动，明确目标、受众、主题、节奏、渠道、资源与评估指标。",
+          "templates": [
+            {
+              "id": "template-1",
+              "title": "为这个新闻专题策划线上互动活动",
+              "title_en": "Quick task 1",
+              "prompt": "为这个新闻专题策划线上互动活动",
+              "prompt_en": "为这个新闻专题策划线上互动活动"
+            },
+            {
+              "id": "template-2",
+              "title": "制定一场媒体直播活动的执行方案",
+              "title_en": "Quick task 2",
+              "prompt": "制定一场媒体直播活动的执行方案",
+              "prompt_en": "制定一场媒体直播活动的执行方案"
+            },
+            {
+              "id": "template-3",
+              "title": "为线下采访活动设计招募与传播安排",
+              "title_en": "Quick task 3",
+              "prompt": "为线下采访活动设计招募与传播安排",
+              "prompt_en": "为线下采访活动设计招募与传播安排"
+            },
+            {
+              "id": "template-4",
+              "title": "梳理活动流程、人员分工与风险预案",
+              "title_en": "Quick task 4",
+              "prompt": "梳理活动流程、人员分工与风险预案",
+              "prompt_en": "梳理活动流程、人员分工与风险预案"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
