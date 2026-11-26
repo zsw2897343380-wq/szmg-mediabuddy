@@ -36,7 +36,7 @@ services:
       - OCTOP_PORT=8088
       - OCTOP_DEFAULT_PASSWORD=${OCTOP_DEFAULT_PASSWORD:?set an admin password of at least 8 characters with letters and digits}
       - OCTOP_ADMIN_USERNAME=${OCTOP_ADMIN_USERNAME:-admin}
-      - OCTOP_DYXZ_ENV=${OCTOP_DYXZ_ENV:-test}
+      - OCTOP_DYXZ_ENV=${OCTOP_DYXZ_ENV:-prod}
       - OCTOP_DYXZ_ENABLED=${OCTOP_DYXZ_ENABLED:-true}
       - OCTOP_DYXZ_HMAC_SECRET=${OCTOP_DYXZ_HMAC_SECRET:-}
       - OCTOP_DYXZ_MEMBER_KEY=${OCTOP_DYXZ_MEMBER_KEY:-}
@@ -72,7 +72,7 @@ services:
       - OCTOP_PORT=8088
       - OCTOP_DEFAULT_PASSWORD=${OCTOP_DEFAULT_PASSWORD:?set an admin password of at least 8 characters with letters and digits}
       - OCTOP_ADMIN_USERNAME=${OCTOP_ADMIN_USERNAME:-admin}
-      - OCTOP_DYXZ_ENV=${OCTOP_DYXZ_ENV:-test}
+      - OCTOP_DYXZ_ENV=${OCTOP_DYXZ_ENV:-prod}
       - OCTOP_DYXZ_ENABLED=${OCTOP_DYXZ_ENABLED:-true}
       - OCTOP_DYXZ_HMAC_SECRET=${OCTOP_DYXZ_HMAC_SECRET:-}
       - OCTOP_DYXZ_MEMBER_KEY=${OCTOP_DYXZ_MEMBER_KEY:-}

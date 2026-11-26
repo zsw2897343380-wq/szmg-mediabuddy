@@ -230,7 +230,7 @@ def test_default_sdk_configuration_and_env_overrides(monkeypatch):
         monkeypatch.delenv(f"OCTOP_DYXZ_{key}", raising=False)
     default = DyxzConfig.from_env()
     assert default.enabled and default.configured
-    assert default.environment == "test"
+    assert default.environment == "prod"
     assert len(default.hmac_secret) == len(default.member_key) == 32
     assert len(default.sm4_key.encode()) == 16
     assert default.hmac_secret not in repr(default)

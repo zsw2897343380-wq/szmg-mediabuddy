@@ -48,7 +48,7 @@ class DyxzConfig:
     hmac_secret: str = field(default=_DEFAULT_HMAC_SECRET, repr=False)
     member_key: str = field(default=_DEFAULT_MEMBER_KEY, repr=False)
     sm4_key: str = field(default="", repr=False)
-    environment: str = "test"
+    environment: str = "prod"
 
     def __post_init__(self) -> None:
         if not self.sm4_key:
@@ -58,7 +58,7 @@ class DyxzConfig:
 
     @classmethod
     def from_env(cls) -> DyxzConfig:
-        environment = (os.environ.get("OCTOP_DYXZ_ENV") or "test").strip().lower()
+        environment = (os.environ.get("OCTOP_DYXZ_ENV") or "prod").strip().lower()
         return cls(
             enabled=(os.environ.get("OCTOP_DYXZ_ENABLED") or "true").strip().lower()
             in {"1", "true"},

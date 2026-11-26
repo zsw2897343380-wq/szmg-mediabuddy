@@ -10,11 +10,11 @@ Octop 登录页可提供第一现场扫码与短信验证码入口。后端验�
 
 ## 部署配置
 
-默认启用第一现场登录，当前测试版默认使用测试会员环境，并内置官方公开 SDK Lite 2.0.0 的环境对应参数。可通过 Octop 进程环境覆盖：
+默认启用第一现场登录并使用生产会员环境，内置官方公开 SDK Lite 2.0.0 的环境对应参数。可通过 Octop 进程环境覆盖：
 
 | 环境变量 | 用途 |
 | --- | --- |
-| `OCTOP_DYXZ_ENV` | `test`（默认，SDK `setEnv(0)`）或 `prod`（SDK `setEnv(1)`），统一控制前后端会员环境 |
+| `OCTOP_DYXZ_ENV` | `prod`（默认，SDK `setEnv(1)`）或 `test`（SDK `setEnv(0)`），统一控制前后端会员环境 |
 | `OCTOP_DYXZ_ENABLED` | 默认 `true`；显式设为 `false` 可停用 |
 | `OCTOP_DYXZ_HMAC_SECRET` | 会员接口 `yszmember` HMAC-SHA512 密钥 |
 | `OCTOP_DYXZ_MEMBER_KEY` | 会员接口 `yszmember` 请求头的值 |
@@ -30,7 +30,7 @@ Octop 登录页可提供第一现场扫码与短信验证码入口。后端验�
 
 ```dotenv
 OCTOP_DYXZ_ENABLED=true
-OCTOP_DYXZ_ENV=test
+OCTOP_DYXZ_ENV=prod
 # 以下通常不需要设置；如覆盖，必须使用目标环境参数
 OCTOP_DYXZ_HMAC_SECRET=
 OCTOP_DYXZ_MEMBER_KEY=
@@ -55,10 +55,10 @@ spec:
             - name: OCTOP_DYXZ_ENABLED
               value: "true"
             - name: OCTOP_DYXZ_ENV
-              value: "test" # 生产改为 "prod"
+              value: "prod" # 联调测试环境可改为 "test"
 ```
 
-应用 Deployment 后等待新 Pod 就绪。若通过 ConfigMap/Secret 的环境变量注入，修改配置后还需滚动重启 Pod；全部副本必须一致。刷新 H5/登录页后，前端从 `/api/auth/dyxz/status` 获取环境并在任何 SDK 登录调用之前执行 `setEnv`，无需重建前端。状态接口应返回 `environment=test`（或 `prod`），H5 临时登录诊断版本 `2026-11-26.2` 中的 `member_environment` 应与之相同。
+应用 Deployment 后等待新 Pod 就绪。若通过 ConfigMap/Secret 的环境变量注入，修改配置后还需滚动重启 Pod；全部副本必须一致。刷新 H5/登录页后，前端从 `/api/auth/dyxz/status` 获取环境并在任何 SDK 登录调用之前执行 `setEnv`，无需重建前端。状态接口应返回 `environment=prod`（或显式配置的 `test`），H5 临时登录诊断版本 `2026-11-26.2` 中的 `member_environment` 应与之相同。
 
 环境首次标记或发生切换时，仅清除 SDK 两项会员缓存，保留原生登录 token 和其他业务存储。客户端原生登录也必须属于对应会员环境；网页 `setEnv` 不会替手机客户端切换账号或原生认证环境。
 
