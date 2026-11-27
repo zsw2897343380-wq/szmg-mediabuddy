@@ -1,16 +1,19 @@
 {
   "sharedCategories": {
     "title": "Categories",
-    "hint": "Configure primary and secondary categories before importing or publishing. Categories in use cannot be deleted.",
+    "hint": "Configure primary and secondary categories before importing or publishing. Drag a handle to reorder within a level. Categories in use cannot be deleted.",
     "addPrimary": "Add primary category",
     "addSecondary": "Add secondary category",
     "choose": "Choose a configured category",
     "create": "Create category",
     "rename": "Edit category",
     "name": "Category name",
-    "moveUp": "Move {{name}} up",
-    "moveDown": "Move {{name}} down",
     "moved": "Updated the order of {{name}}",
+    "dragHandle": "Drag to reorder {{name}}",
+    "dragInstructions": "Press Space to pick up a category, use Up and Down to move it, then press Space to drop. Press Escape to cancel.",
+    "dragStarted": "Picked up {{name}}",
+    "dragOver": "{{name}} will move to position {{position}}",
+    "dragCancelled": "Cancelled reordering {{name}}",
     "deleteConfirm": "Delete “{{name}}”?"
   },
   "sharedExperts": {

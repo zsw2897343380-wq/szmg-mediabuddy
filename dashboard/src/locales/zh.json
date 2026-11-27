@@ -1,16 +1,19 @@
 {
   "sharedCategories": {
     "title": "分类管理",
-    "hint": "先配置一级和二级分类，再在导入或上架时选择；有关联内容的分类不能删除。",
+    "hint": "先配置一级和二级分类，再在导入或上架时选择。拖动左侧手柄可调整同级顺序；有关联内容的分类不能删除。",
     "addPrimary": "新建一级分类",
     "addSecondary": "新建二级分类",
     "choose": "请选择已配置分类",
     "create": "新建分类",
     "rename": "编辑分类",
     "name": "分类名称",
-    "moveUp": "上移 {{name}}",
-    "moveDown": "下移 {{name}}",
     "moved": "已调整“{{name}}”的顺序",
+    "dragHandle": "拖动调整“{{name}}”的顺序",
+    "dragInstructions": "按空格键拾起分类，使用上下方向键调整位置，再按空格键放下；按 Esc 取消。",
+    "dragStarted": "已拾起“{{name}}”",
+    "dragOver": "“{{name}}”将移至第 {{position}} 位",
+    "dragCancelled": "已取消调整“{{name}}”的顺序",
     "deleteConfirm": "确定删除“{{name}}”吗？"
   },
   "sharedExperts": {

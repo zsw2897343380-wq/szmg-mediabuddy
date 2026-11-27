@@ -92,6 +92,18 @@ def move_category(
         raise OctopError.localized(ErrorCode.NOT_FOUND)
 
 
+def reorder_categories(
+    repo: SharedCategoryRepo,
+    user: User,
+    kind: CategoryKind,
+    parent_id: str | None,
+    category_ids: list[str],
+) -> None:
+    require_category_manager(user, kind)
+    if not category_ids or not repo.reorder(parent_id, category_ids):
+        raise OctopError.localized(ErrorCode.SHARED_CATEGORY_INVALID)
+
+
 def delete_category(
     repo: SharedCategoryRepo, user: User, kind: CategoryKind, category_id: str
 ) -> None:

@@ -28,15 +28,15 @@ export const sharedCategoriesApi = {
         body: JSON.stringify({ name }),
       },
     ),
-  move: (
+  reorder: (
     kind: SharedCategoryKind,
-    categoryId: string,
-    direction: "up" | "down",
+    parentId: string | null,
+    categoryIds: string[],
   ) =>
-    request<SharedCategory[]>(
-      `${path(kind)}/${encodeURIComponent(categoryId)}/move`,
-      { method: "POST", body: JSON.stringify({ direction }) },
-    ),
+    request<SharedCategory[]>(`${path(kind)}/order`, {
+      method: "PUT",
+      body: JSON.stringify({ parent_id: parentId, category_ids: categoryIds }),
+    }),
   remove: (kind: SharedCategoryKind, categoryId: string) =>
     request<void>(`${path(kind)}/${encodeURIComponent(categoryId)}`, {
       method: "DELETE",

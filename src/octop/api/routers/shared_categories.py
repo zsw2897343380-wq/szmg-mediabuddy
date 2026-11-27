@@ -38,6 +38,15 @@ class MoveBody(BaseModel):
     direction: Literal["up", "down"]
 
 
+class ReorderBody(BaseModel):
+    parent_id: str | None = Field(
+        default=None, description="Parent category ID, or null for primary categories"
+    )
+    category_ids: list[str] = Field(
+        description="Every sibling category ID in the new display order"
+    )
+
+
 @router.get(
     "/{kind}", response_model=list[CategoryRow], summary="List configured shared categories"
 )
@@ -66,6 +75,30 @@ async def create_category(
         body.parent_id,
     )
     return CategoryRow.model_validate(row)
+
+
+@router.put(
+    "/{kind}/order",
+    response_model=list[CategoryRow],
+    summary="Reorder shared categories within one level",
+    description="Submit every category ID under the selected parent. The complete order is validated and saved atomically.",
+)
+async def reorder_categories(
+    kind: CategoryKind,
+    body: ReorderBody,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> list[CategoryRow]:
+    repo = catalog_categories.category_repo(server.services, kind)
+    await asyncio.to_thread(
+        catalog_categories.reorder_categories,
+        repo,
+        user,
+        kind,
+        body.parent_id,
+        body.category_ids,
+    )
+    return [CategoryRow.model_validate(row) for row in await asyncio.to_thread(repo.list_all)]
 
 
 @router.put(

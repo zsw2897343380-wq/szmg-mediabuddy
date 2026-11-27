@@ -10,6 +10,12 @@ from octop.infra.utils.ulid import new_short_id
 CategoryKind = Literal["skills", "experts"]
 
 
+def _sibling_filter(parent_id: str | None) -> tuple[str, tuple[str, ...]]:
+    if parent_id is None:
+        return "parent_id IS NULL", ()
+    return "parent_id = ?", (parent_id,)
+
+
 class SharedCategoryRepo:
     def __init__(self, db: DatabasePool, kind: CategoryKind) -> None:
         self._db = db
@@ -56,18 +62,18 @@ class SharedCategoryRepo:
                 ).fetchone()
                 if parent is None:
                     return None
+            sibling_sql, sibling_params = _sibling_filter(parent_id)
             duplicate = conn.execute(
-                f"SELECT 1 FROM {self._table} WHERE name = ? AND "
-                "((parent_id IS NULL AND ? IS NULL) OR parent_id = ?)",
-                (name, parent_id, parent_id),
+                f"SELECT 1 FROM {self._table} WHERE name = ? AND {sibling_sql}",
+                (name, *sibling_params),
             ).fetchone()
             if duplicate:
                 raise ValueError("category name already exists")
             key = new_short_id()
             last = conn.execute(
-                f"SELECT COALESCE(MAX(sort_order), 0) AS value FROM {self._table} WHERE "
-                "((parent_id IS NULL AND ? IS NULL) OR parent_id = ?)",
-                (parent_id, parent_id),
+                f"SELECT COALESCE(MAX(sort_order), 0) AS value FROM {self._table} "
+                f"WHERE {sibling_sql}",
+                sibling_params,
             ).fetchone()
             conn.execute(
                 f"INSERT INTO {self._table}(category_id, category_key, parent_id, name, sort_order) "
@@ -90,10 +96,11 @@ class SharedCategoryRepo:
             if row is None:
                 return False
             parent_id = row["parent_id"]
+            sibling_sql, sibling_params = _sibling_filter(parent_id)
             duplicate = conn.execute(
-                f"SELECT 1 FROM {self._table} WHERE name = ? AND category_id <> ? AND "
-                "((parent_id IS NULL AND ? IS NULL) OR parent_id = ?)",
-                (name, category_id, parent_id, parent_id),
+                f"SELECT 1 FROM {self._table} WHERE name = ? AND category_id <> ? "
+                f"AND {sibling_sql}",
+                (name, category_id, *sibling_params),
             ).fetchone()
             if duplicate:
                 raise ValueError("category name already exists")
@@ -111,11 +118,11 @@ class SharedCategoryRepo:
             if row is None:
                 return False
             parent_id = row["parent_id"]
+            sibling_sql, sibling_params = _sibling_filter(parent_id)
             siblings = conn.execute(
-                f"SELECT category_id FROM {self._table} WHERE "
-                "((parent_id IS NULL AND ? IS NULL) OR parent_id = ?) "
+                f"SELECT category_id FROM {self._table} WHERE {sibling_sql} "
                 "ORDER BY sort_order, id",
-                (parent_id, parent_id),
+                sibling_params,
             ).fetchall()
             ids = [item["category_id"] for item in siblings]
             index = ids.index(category_id)
@@ -127,6 +134,24 @@ class SharedCategoryRepo:
                 conn.execute(
                     f"UPDATE {self._table} SET sort_order = ? WHERE category_id = ?",
                     (position * 10, item_id),
+                )
+        return True
+
+    def reorder(self, parent_id: str | None, category_ids: list[str]) -> bool:
+        """Replace the complete order of one sibling group in a single transaction."""
+        with self._db.transaction() as conn:
+            sibling_sql, sibling_params = _sibling_filter(parent_id)
+            rows = conn.execute(
+                f"SELECT category_id FROM {self._table} WHERE {sibling_sql}",
+                sibling_params,
+            ).fetchall()
+            existing = {row["category_id"] for row in rows}
+            if len(category_ids) != len(existing) or set(category_ids) != existing:
+                return False
+            for position, category_id in enumerate(category_ids, start=1):
+                conn.execute(
+                    f"UPDATE {self._table} SET sort_order = ? WHERE category_id = ?",
+                    (position * 10, category_id),
                 )
         return True
 
