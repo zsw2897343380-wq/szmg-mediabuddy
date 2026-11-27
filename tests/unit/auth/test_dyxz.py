@@ -131,11 +131,7 @@ async def test_rejection_logs_only_failure_category(
     with pytest.raises(OctopError) as error:
         await service.verify(token="private-member-token", uid="uid-123")
     assert error.value.code == ErrorCode.DYXZ_INVALID_CREDENTIALS
-    assert error.value.details == {
-        "diagnostic_reason": reason,
-        "diagnostic_stage": "mobile_decode" if reason.startswith("mobile_") else "member_profile",
-        "upstream_status": status,
-    }
+    assert not error.value.details
     messages = [
         record.getMessage() for record in caplog.records if record.name == "octop.infra.auth.dyxz"
     ]
@@ -158,11 +154,11 @@ async def test_invalid_profile_json_is_diagnosable(service, monkeypatch, caplog)
         await service.verify(token="private-member-token", uid="uid-123")
     assert error.value.code == ErrorCode.DYXZ_INVALID_CREDENTIALS
     assert "profile_invalid_json" in caplog.text
-    assert error.value.details["upstream_status"] == 200
+    assert not error.value.details
 
 
 @pytest.mark.parametrize("timeout", [True, False])
-async def test_transport_diagnostics_never_expose_request_credentials(
+async def test_transport_errors_never_expose_request_credentials(
     service, monkeypatch, caplog, timeout
 ):
     original = httpx.AsyncClient
@@ -178,10 +174,7 @@ async def test_transport_diagnostics_never_expose_request_credentials(
     with pytest.raises(OctopError) as error:
         await service.verify(token="private-member-token", uid="uid-123")
     assert error.value.code == ErrorCode.DYXZ_UNAVAILABLE
-    assert error.value.details == {
-        "diagnostic_reason": "profile_timeout" if timeout else "profile_transport_error",
-        "diagnostic_stage": "member_profile",
-    }
+    assert not error.value.details
     output = str(error.value.to_envelope()) + caplog.text
     assert "private-member-token" not in output
     assert PHONE not in output

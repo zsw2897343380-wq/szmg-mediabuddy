@@ -5,7 +5,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Link } from "react-router-dom";
@@ -155,7 +154,7 @@ function send() {
 }
 function invalidCredential() {
   return new Error(
-    'Request failed: 401 - {"error":{"code":"DYXZ_INVALID_CREDENTIALS","details":{"diagnostic_reason":"profile_unauthorized","diagnostic_stage":"member_profile","upstream_status":401}}}',
+    'Request failed: 401 - {"error":{"code":"DYXZ_INVALID_CREDENTIALS"}}',
   );
 }
 
@@ -330,10 +329,7 @@ describe("embedded chat login gate", () => {
       expect.any(AbortSignal),
     );
     expect(mocks.send.mock.calls[0][0]).toBe("请帮我写一篇新闻稿");
-    const panel = screen.getByText(/临时登录诊断/).closest("details")!;
-    expect(panel.textContent).toContain("profile_unauthorized");
-    expect(panel.textContent).not.toContain("stale-token");
-    expect(panel.textContent).not.toContain("fresh-token");
+    expect(screen.queryByText(/临时登录诊断/)).not.toBeInTheDocument();
   });
   it("retains the draft after a second credential rejection without looping", async () => {
     mocks.exchange.mockRejectedValue(invalidCredential());
@@ -405,21 +401,6 @@ describe("embedded chat login gate", () => {
     expect(mocks.remove).toHaveBeenCalledWith("thread-1");
     expect(mocks.send.mock.calls[1][2]).toBe("private-2");
     expect(mocks.send.mock.calls[1][4]).toBe("thread-2");
-  });
-  it("caps diagnostics at 30 entries and lets the user clear them", async () => {
-    mocks.exchange.mockRejectedValue(invalidCredential());
-    render(<EmbeddedDyxz />);
-    compose();
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      send();
-      await waitFor(() =>
-        expect(screen.getByRole("button", { name: "发送" })).not.toBeDisabled(),
-      );
-    }
-    const panel = screen.getByText(/临时登录诊断/).closest("details")!;
-    expect(within(panel).getAllByRole("listitem")).toHaveLength(30);
-    fireEvent.click(within(panel).getByRole("button", { name: "清空诊断" }));
-    expect(within(panel).queryAllByRole("listitem")).toHaveLength(0);
   });
   it("keeps the draft when native login rejects and supports retry", async () => {
     mocks.native.mockRejectedValueOnce(new Error("cancelled"));

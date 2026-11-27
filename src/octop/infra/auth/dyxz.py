@@ -90,23 +90,10 @@ class DyxzIdentity:
     display_name: str | None
 
 
-def _diagnostics(reason: str, upstream_status: int | None = None) -> dict[str, str | int]:
-    # Temporary test-build diagnostics; no upstream messages or identity values.
-    details: dict[str, str | int] = {
-        "diagnostic_reason": reason,
-        "diagnostic_stage": "mobile_decode" if reason.startswith("mobile_") else "member_profile",
-    }
-    if upstream_status is not None:
-        details["upstream_status"] = upstream_status
-    return details
-
-
-def _invalid(reason: str, upstream_status: int | None = None) -> OctopError:
+def _invalid(reason: str) -> OctopError:
     # Only log fixed categories; SDK tokens and member data must never appear here.
     logger.warning("First Scene credential verification failed: %s", reason)
-    return OctopError.localized(
-        ErrorCode.DYXZ_INVALID_CREDENTIALS, details=_diagnostics(reason, upstream_status)
-    )
+    return OctopError.localized(ErrorCode.DYXZ_INVALID_CREDENTIALS)
 
 
 def _mobile(value: object, key: str) -> str:
@@ -151,13 +138,7 @@ class DyxzService:
 
     async def verify(self, *, token: str, uid: str) -> DyxzIdentity:
         if not self.enabled:
-            raise OctopError.localized(
-                ErrorCode.DYXZ_NOT_CONFIGURED,
-                details={
-                    "diagnostic_reason": "not_configured",
-                    "diagnostic_stage": "configuration",
-                },
-            )
+            raise OctopError.localized(ErrorCode.DYXZ_NOT_CONFIGURED)
         date = formatdate(usegmt=True)
         nonce = secrets.token_hex(16)
         # SDK 2.0.0 uses this fixed signing host in BOTH environments, even
@@ -184,7 +165,7 @@ class DyxzService:
                     headers=headers,
                 )
             if response.status_code in {401, 403}:
-                raise _invalid("profile_unauthorized", response.status_code)
+                raise _invalid("profile_unauthorized")
             response.raise_for_status()
             payload = response.json()
         except httpx.HTTPError as exc:
@@ -198,35 +179,29 @@ class DyxzService:
                 else "profile_transport_error"
             )
             logger.warning("First Scene profile request failed: %s", reason)
-            raise OctopError.localized(
-                ErrorCode.DYXZ_UNAVAILABLE, details=_diagnostics(reason, status)
-            ) from None
+            raise OctopError.localized(ErrorCode.DYXZ_UNAVAILABLE) from None
         except ValueError:
-            raise _invalid("profile_invalid_json", response.status_code) from None
+            raise _invalid("profile_invalid_json") from None
         if not isinstance(payload, dict) or payload.get("code") != "0000":
-            raise _invalid("profile_rejected", response.status_code)
+            raise _invalid("profile_rejected")
         profile = payload.get("data")
         if not isinstance(profile, dict):
-            raise _invalid("profile_missing", response.status_code)
+            raise _invalid("profile_missing")
         member_id = profile.get("userid")
         if (
             isinstance(member_id, bool)
             or not isinstance(member_id, (str, int))
             or not str(member_id).strip()
         ):
-            raise _invalid("member_id_missing", response.status_code)
+            raise _invalid("member_id_missing")
         # The profile must belong to the credential requested, not another lookup result.
         if uid not in {
             str(profile.get("uid", "")),
             str(profile.get("username", "")),
             str(member_id),
         }:
-            raise _invalid("member_id_mismatch", response.status_code)
-        try:
-            mobile = _mobile(profile.get("mobile"), self._config.sm4_key)
-        except OctopError as exc:
-            exc.details["upstream_status"] = response.status_code
-            raise
+            raise _invalid("member_id_mismatch")
+        mobile = _mobile(profile.get("mobile"), self._config.sm4_key)
         name = profile.get("nickname")
         return DyxzIdentity(str(member_id), mobile, name if isinstance(name, str) else None)
 

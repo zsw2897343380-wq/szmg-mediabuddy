@@ -8455,11 +8455,6 @@
     "lifecycleHint": "Published skills are available to all users. Unpublishing preserves installed personal copies and built-in agent capabilities."
   },
   "embedded": {
-    "diagnostics": {
-      "title": "Temporary login diagnostics",
-      "hint": "Stages, timings and field types only; no credentials or phone numbers. Up to 30 entries, cleared on reload. To be removed after verification.",
-      "clear": "Clear diagnostics"
-    },
     "features": "All features",
     "home": "Back to chat home",
     "loginRequired": "Sign in with First Scene to use this feature.",

@@ -1,8 +1,4 @@
 import { dyxzCredential, loadDyxzSdk } from "../Login/dyxzSdk";
-import {
-  nativeCredentialFields,
-  type LoginDiagnosticReporter,
-} from "./loginDiagnosticData";
 
 export class NativeLoginError extends Error {
   reason: "outside" | "failed" | "timeout" | "cancelled" | "signedOut";
@@ -20,21 +16,13 @@ export async function nativeCredential(
   options: {
     refresh?: boolean;
     silent?: boolean;
-    onDiagnostic?: LoginDiagnosticReporter;
   } = {},
 ) {
   if (signal.aborted) throw new NativeLoginError("cancelled");
-  const started = Date.now();
   const native = (async () => {
     const sdk = await loadDyxzSdk();
     if (signal.aborted) throw new NativeLoginError("cancelled");
     const state = sdk.LoginUtil.checkSilent();
-    options.onDiagnostic?.("sdk.environment", {
-      member_environment: sdk.CommonUtil.getEnv() === 0 ? "test" : "prod",
-      env: state.env === "Y" ? "Y" : "N",
-      login: state.login === true,
-      ios: state.ios === true,
-    });
     if (state.env !== "Y") throw new NativeLoginError("outside");
     if (options.silent && !state.login) throw new NativeLoginError("signedOut");
     if (!pendingCheck) {
@@ -43,7 +31,6 @@ export async function nativeCredential(
         // token changed. Leave the app's getLoginToken and other storage intact.
         sdk.CommonUtil.clearLocalStorage("SKSJ_AccessToken");
         sdk.CommonUtil.clearLocalStorage("SKSJ_YszUserInfo");
-        options.onDiagnostic?.("sdk.member_cache_cleared");
       }
       const check = Promise.resolve().then(() =>
         sdk.LoginUtil.check({ bmsLogin: false }),
@@ -55,9 +42,6 @@ export async function nativeCredential(
         })
         .catch(() => {});
     }
-    options.onDiagnostic?.("native.check_start", {
-      refresh: options.refresh === true,
-    });
     return pendingCheck;
   })();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -75,17 +59,7 @@ export async function nativeCredential(
       }),
     ]);
     if (signal.aborted) throw new NativeLoginError("cancelled");
-    options.onDiagnostic?.("native.check_result", {
-      elapsed_ms: Date.now() - started,
-      ...nativeCredentialFields(result),
-    });
     return dyxzCredential(result);
-  } catch (error) {
-    options.onDiagnostic?.("native.check_failed", {
-      elapsed_ms: Date.now() - started,
-      reason: error instanceof NativeLoginError ? error.reason : "sdk_error",
-    });
-    throw error;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", abort);

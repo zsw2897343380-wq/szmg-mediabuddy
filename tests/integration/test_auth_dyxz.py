@@ -38,24 +38,19 @@ async def test_sdk_exchange_rejects_client_phone_or_source(app_client):
         assert response.status_code == 422
 
 
-async def test_exchange_exposes_safe_test_build_diagnostics(app_client, monkeypatch):
+async def test_exchange_returns_standard_error_without_diagnostics(app_client, monkeypatch):
     c, _, home = app_client
     await bootstrap_admin(c, home)
-    details = {
-        "diagnostic_reason": "profile_unauthorized",
-        "diagnostic_stage": "member_profile",
-        "upstream_status": 401,
-    }
 
     async def rejected(self: DyxzService, **_: Any) -> DyxzIdentity:
-        raise OctopError.localized(ErrorCode.DYXZ_INVALID_CREDENTIALS, details=details)
+        raise OctopError.localized(ErrorCode.DYXZ_INVALID_CREDENTIALS)
 
     monkeypatch.setattr(DyxzService, "verify", rejected)
     response = await c.post(
         "/api/auth/dyxz/exchange", json={"token": "private-sdk-token", "uid": "private-uid"}
     )
     assert response.status_code == 401
-    assert response.json()["error"]["details"] == details
+    assert not response.json()["error"].get("details")
     assert "private-sdk-token" not in response.text
     assert "private-uid" not in response.text
 
@@ -75,9 +70,9 @@ async def test_sdk_status_enabled_without_configuration(app_client, monkeypatch)
     await bootstrap_admin(c, home)
     for key in ("ENABLED", "HMAC_SECRET", "MEMBER_KEY", "SM4_KEY", "ENV"):
         monkeypatch.delenv(f"OCTOP_DYXZ_{key}", raising=False)
-    assert (await c.get("/api/auth/dyxz/status")).json() == {"enabled": True, "environment": "test"}
-    monkeypatch.setenv("OCTOP_DYXZ_ENV", "prod")
     assert (await c.get("/api/auth/dyxz/status")).json() == {"enabled": True, "environment": "prod"}
+    monkeypatch.setenv("OCTOP_DYXZ_ENV", "test")
+    assert (await c.get("/api/auth/dyxz/status")).json() == {"enabled": True, "environment": "test"}
 
 
 async def test_sdk_respects_existing_mfa(app_client, monkeypatch):

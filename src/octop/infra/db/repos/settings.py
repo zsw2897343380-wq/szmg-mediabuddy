@@ -41,7 +41,7 @@ class SettingsRepo:
                     "UPDATE settings SET value = ? WHERE key = ? AND value = ?",
                     (value, key, expected),
                 )
-            return result.rowcount == 1
+            return bool(result.rowcount == 1)
 
     def get_active_model(self) -> tuple[str, str]:
         """Return (provider_name, model_id); empty strings if not set."""
