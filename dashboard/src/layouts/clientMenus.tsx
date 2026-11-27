@@ -52,22 +52,37 @@ export function clientNavigationSections(sections: NavSection[]): NavSection[] {
     label: group.title,
     icon: <GraduationCap size={16} strokeWidth={1.8} aria-hidden />,
   };
-  const result = sections
-    .map((section) =>
+  const result: NavSection[] = [];
+  for (const section of sections) {
+    const remaining = section.items.filter((item) => !keys.has(item.key));
+    const projected =
       section === group
-        ? {
-            ...section,
-            items: section.items.filter((item) => !keys.has(item.key)),
-          }
-        : { ...section, items: [...section.items] },
-    )
-    .filter((section) => section.items.length);
-  const top = result.find((section) => !section.id);
-  if (top) {
-    const chatIndex = top.items.findIndex((item) => item.key === "chat");
-    top.items.splice(chatIndex + 1, 0, entry);
-  } else result.unshift({ items: [entry] });
+        ? [
+            { items: [entry] },
+            ...(remaining.length ? [{ ...section, items: remaining }] : []),
+          ]
+        : [section];
+    for (const next of projected) {
+      const previous = result[result.length - 1];
+      if (!next.id && previous && !previous.id)
+        previous.items.push(...next.items);
+      else result.push({ ...next, items: [...next.items] });
+    }
+  }
   return result;
+}
+
+/** Older configurations place ungrouped items before groups. New edits persist both together. */
+export function clientMenuRootOrder(surface: MenuSurface): string[] {
+  const roots = [
+    ...surface.items
+      .filter((item) => item.group === null)
+      .map((item) => item.key),
+    ...surface.groups.map((group) => group.id),
+  ];
+  return [...new Set([...(surface.root_order ?? []), ...roots])].filter((id) =>
+    roots.includes(id),
+  );
 }
 
 /** Add optional direct destinations without ever bypassing their route permissions. */
@@ -131,15 +146,25 @@ export function applyClientMenus(
         },
       ];
     });
-  const result: NavSection[] = [{ items: items(null) }];
-  for (const group of surface.groups) {
-    const children = items(group.id);
-    if (children.length)
-      result.push({
-        id: group.id,
-        title: text(group.name, group.name_en),
-        items: children,
-      });
+  const result: NavSection[] = [];
+  const ungrouped = new Map(items(null).map((item) => [item.key, item]));
+  for (const id of clientMenuRootOrder(surface)) {
+    const group = groups.get(id);
+    if (group) {
+      const children = items(group.id);
+      if (children.length)
+        result.push({
+          id: group.id,
+          title: text(group.name, group.name_en),
+          items: children,
+        });
+    } else {
+      const item = ungrouped.get(id);
+      if (!item) continue;
+      const previous = result[result.length - 1];
+      if (previous && !previous.id) previous.items.push(item);
+      else result.push({ items: [item] });
+    }
   }
   // Administrative/control-only entries cannot be disabled by client configuration.
   for (const section of catalog) {

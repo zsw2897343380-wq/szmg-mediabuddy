@@ -56,6 +56,41 @@ def test_default_capability_children_share_one_parent() -> None:
         assert all(item.enabled for item in children)
 
 
+def test_root_order_survives_draft_and_publication(repo: SettingsRepo) -> None:
+    config = defaults()
+    original_h5 = config.h5.model_copy(deep=True)
+    config.pc.root_order = [
+        "settings",
+        "chat",
+        "tasks",
+        "c_capabilities",
+        "control",
+        "knowledge-bases",
+    ]
+    save(repo, config, 0, publish=False)
+    assert read_state(repo).draft.pc.root_order == config.pc.root_order
+    assert read_state(repo).published == defaults()
+    save(repo, read_state(repo).draft, 1, publish=True)
+    assert read_state(repo).published.pc.root_order == config.pc.root_order
+    assert read_state(repo).published.h5 == original_h5
+
+
+@pytest.mark.parametrize("order", [["chat", "chat"], ["missing"], ["experts"]])
+def test_invalid_root_order(order: list[str]) -> None:
+    data = defaults().model_dump()
+    data["pc"]["root_order"] = order
+    with pytest.raises(ValidationError):
+        MenuConfig.model_validate(data)
+
+
+def test_legacy_configuration_without_root_order() -> None:
+    data = defaults().model_dump()
+    for surface in ("pc", "h5"):
+        del data[surface]["root_order"]
+    config = MenuConfig.model_validate(data)
+    assert config.pc.root_order == []
+
+
 @pytest.mark.parametrize(
     "invalid", ["missing", "duplicate", "unknown", "group", "chat", "nested", "icon", "name", "pc"]
 )

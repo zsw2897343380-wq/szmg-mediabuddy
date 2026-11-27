@@ -17,6 +17,7 @@ export interface ClientMenuItem {
 }
 export interface MenuSurface {
   menu_visible: boolean;
+  root_order?: string[];
   groups: MenuGroup[];
   items: ClientMenuItem[];
 }

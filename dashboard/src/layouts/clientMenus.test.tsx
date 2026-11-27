@@ -3,6 +3,7 @@ import {
   applyClientMenus,
   clientMenuCatalog,
   clientNavigationSections,
+  clientMenuRootOrder,
 } from "./clientMenus";
 import { sectionsFromLayout } from "./sidebarNavLayout";
 import type { OctopUser } from "../api/modules/auth";
@@ -47,6 +48,68 @@ const surface: MenuSurface = {
   ],
 };
 describe("published client navigation", () => {
+  it.each([
+    ["c_capabilities", "chat", "tasks"],
+    ["chat", "c_capabilities", "tasks"],
+    ["chat", "tasks", "c_capabilities"],
+  ])(
+    "keeps the capability entry at its configured root position: %s / %s / %s",
+    (...root_order) => {
+      const configured: MenuSurface = {
+        menu_visible: true,
+        root_order,
+        groups: [
+          {
+            id: "c_capabilities",
+            name: "能力",
+            name_en: "Capabilities",
+            enabled: true,
+          },
+        ],
+        items: ["chat", "tasks", "skills", "experts", "connectors"].map(
+          (key) => ({
+            key,
+            name: "",
+            name_en: "",
+            icon: "",
+            enabled: true,
+            group: ["chat", "tasks"].includes(key) ? null : "c_capabilities",
+          }),
+        ),
+      };
+      const sections = applyClientMenus(
+        clientMenuCatalog(admin),
+        configured,
+        "zh",
+      );
+      const before = sections.map((s) => ({ ...s, items: [...s.items] }));
+      const rendered = clientNavigationSections(sections).flatMap(
+        (s) => s.items,
+      );
+      expect(rendered.slice(0, 3).map((i) => i.key)).toEqual(
+        root_order.map((id) =>
+          id === "c_capabilities" ? "capability-center" : id,
+        ),
+      );
+      expect(rendered.find((i) => i.key === "capability-center")?.path).toBe(
+        "/skills",
+      );
+      expect(sections).toEqual(before);
+    },
+  );
+  it("normalizes root order after regrouping, adding or deleting groups", () => {
+    expect(clientMenuRootOrder(surface)).toEqual([
+      "chat",
+      "connectors",
+      "settings",
+    ]);
+    expect(
+      clientMenuRootOrder({
+        ...surface,
+        root_order: ["settings", "skills", "deleted", "chat", "chat"],
+      }),
+    ).toEqual(["settings", "chat", "connectors"]);
+  });
   it("keeps capability children in one group without granting expert access", () => {
     const hierarchy: MenuSurface = {
       menu_visible: true,

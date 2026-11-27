@@ -4,6 +4,7 @@ import {
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  type CollisionDetection,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
@@ -17,6 +18,31 @@ import {
 import { GripVertical } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import styles from "./ClientConfig.module.less";
+
+// Match row headers rather than branch centers: expanded children must not
+// keep a tall parent over its original slot when moved past a short sibling.
+const closestRow: CollisionDetection = (args) =>
+  closestCenter({
+    ...args,
+    collisionRect: {
+      ...args.collisionRect,
+      height: 1,
+      bottom: args.collisionRect.top + 1,
+    },
+    droppableRects: new Map(
+      [...args.droppableRects].map(([id, rect]) => [
+        id,
+        {
+          left: rect.left,
+          right: rect.right,
+          width: rect.width,
+          top: rect.top,
+          height: 1,
+          bottom: rect.top + 1,
+        },
+      ]),
+    ),
+  });
 
 function SortRow({
   id,
@@ -98,7 +124,7 @@ export default function MenuSortList({
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCenter}
+      collisionDetection={closestRow}
       accessibility={{
         screenReaderInstructions: { draggable: t("clientMenus.dragHint") },
         announcements: {

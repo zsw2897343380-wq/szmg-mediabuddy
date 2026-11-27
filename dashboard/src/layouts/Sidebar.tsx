@@ -623,7 +623,9 @@ export default function Sidebar({
     />
   );
 
-  const primaryItems = navSections.find((section) => !section.id)?.items ?? [];
+  const primaryItems = navSections
+    .filter((section) => !section.id)
+    .flatMap((section) => section.items);
   const namedSections = navSections.filter((section) => section.id);
   const firstNamed = namedSections[0];
   const settingsPaneLabel = firstNamed ? navSectionLabel(firstNamed, t) : null;

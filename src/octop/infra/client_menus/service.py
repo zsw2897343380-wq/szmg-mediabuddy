@@ -25,6 +25,7 @@ def defaults() -> MenuConfig:
     settings = {"personalization", "channels", "token-usage", "bridge"}
     control = {"workbench", "remote-desktop"}
     pc = MenuSurface(
+        root_order=["chat", "c_capabilities", "tasks", "knowledge-bases", "settings", "control"],
         groups=[
             MenuGroup(
                 id="c_capabilities",

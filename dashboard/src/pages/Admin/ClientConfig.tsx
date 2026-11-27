@@ -31,6 +31,8 @@ import {
 import {
   applyClientMenus,
   clientMenuCatalog,
+  clientMenuRootOrder,
+  clientNavigationSections,
   menuIcon,
   menuIcons,
 } from "../../layouts/clientMenus";
@@ -164,7 +166,10 @@ function MenuEditor() {
   }, [dirty]);
   const update = (next: MenuSurface) => {
     if (!config) return;
-    setConfig({ ...config, [surfaceKey]: next });
+    setConfig({
+      ...config,
+      [surfaceKey]: { ...next, root_order: clientMenuRootOrder(next) },
+    });
     setDirty(true);
     setStatus("");
   };
@@ -248,36 +253,36 @@ function MenuEditor() {
       ),
     });
   };
+  const renderItem = (item: ClientMenuItem) => (
+    <>
+      <span className={styles.icon}>
+        {menuIcon(item.icon) ?? byKey.get(item.key)?.icon}
+      </span>
+      <span className={styles.itemName}>{label(item)}</span>
+      <Switch
+        aria-label={t("clientMenus.enableItem", { name: label(item) })}
+        checked={item.enabled}
+        disabled={busy || item.key === "chat"}
+        onChange={(enabled) =>
+          update({
+            ...surface!,
+            items: surface!.items.map((i) =>
+              i.key === item.key ? { ...i, enabled } : i,
+            ),
+          })
+        }
+      />
+      <Button
+        disabled={busy}
+        onClick={() => editItem(item)}
+        aria-label={t("clientMenus.editItem", { name: label(item) })}
+      >
+        {t("common.edit")}
+      </Button>
+    </>
+  );
   const renderItems = (group: string | null) => {
     const items = surface!.items.filter((item) => item.group === group);
-    const render = (item: ClientMenuItem) => (
-      <>
-        <span className={styles.icon}>
-          {menuIcon(item.icon) ?? byKey.get(item.key)?.icon}
-        </span>
-        <span className={styles.itemName}>{label(item)}</span>
-        <Switch
-          aria-label={t("clientMenus.enableItem", { name: label(item) })}
-          checked={item.enabled}
-          disabled={busy || item.key === "chat"}
-          onChange={(enabled) =>
-            update({
-              ...surface!,
-              items: surface!.items.map((i) =>
-                i.key === item.key ? { ...i, enabled } : i,
-              ),
-            })
-          }
-        />
-        <Button
-          disabled={busy}
-          onClick={() => editItem(item)}
-          aria-label={t("clientMenus.editItem", { name: label(item) })}
-        >
-          {t("common.edit")}
-        </Button>
-      </>
-    );
     return (
       <>
         <MenuSortList
@@ -285,21 +290,23 @@ function MenuEditor() {
           label={(key) => label(items.find((i) => i.key === key)!)}
           disabled={busy}
           onReorder={reorderItems}
-          render={(key) => render(items.find((i) => i.key === key)!)}
+          render={(key) => renderItem(items.find((i) => i.key === key)!)}
         />
         {items
           .filter((i) => !i.enabled)
           .map((item) => (
             <div className={`${styles.row} ${styles.disabled}`} key={item.key}>
               <span className={styles.handleSpace} />
-              {render(item)}
+              {renderItem(item)}
             </div>
           ))}
       </>
     );
   };
   const preview = surface
-    ? applyClientMenus(catalog, surface, previewLanguage)
+    ? clientNavigationSections(
+        applyClientMenus(catalog, surface, previewLanguage),
+      )
         .filter((s) => s.id !== "admin")
         .map((s) => ({ ...s, items: s.items.filter((i) => i.key !== "acp") }))
         .filter((s) => s.items.length)
@@ -407,13 +414,17 @@ function MenuEditor() {
               <div className={styles.treeHeading}>
                 {t("clientMenus.menuHierarchy")}
               </div>
-              {renderItems(null)}
               <MenuSortList
-                ids={surface.groups.map((g) => g.id)}
-                label={(id) => surface.groups.find((g) => g.id === id)!.name}
+                ids={clientMenuRootOrder(surface)}
+                label={(id) =>
+                  surface.groups.find((g) => g.id === id)?.name ??
+                  label(surface.items.find((item) => item.key === id)!)
+                }
                 disabled={busy}
                 renderChildren={(id) =>
-                  collapsedGroups.has(id) ? null : (
+                  !surface.groups.some(
+                    (group) => group.id === id,
+                  ) ? undefined : collapsedGroups.has(id) ? null : (
                     <div
                       className={styles.treeChildren}
                       id={`menu-children-${id}`}
@@ -431,13 +442,15 @@ function MenuEditor() {
                 onReorder={(ids) =>
                   update({
                     ...surface,
-                    groups: ids.map(
-                      (id) => surface.groups.find((g) => g.id === id)!,
-                    ),
+                    root_order: ids,
                   })
                 }
                 render={(id) => {
-                  const group = surface.groups.find((g) => g.id === id)!;
+                  const group = surface.groups.find((g) => g.id === id);
+                  if (!group)
+                    return renderItem(
+                      surface.items.find((item) => item.key === id)!,
+                    );
                   return (
                     <div className={styles.group}>
                       <div className={styles.groupHeader}>

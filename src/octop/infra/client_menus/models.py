@@ -72,6 +72,7 @@ class MenuItem(StrictModel):
 
 class MenuSurface(StrictModel):
     menu_visible: bool = True
+    root_order: list[str] = Field(default_factory=list, max_length=36)
     groups: list[MenuGroup] = Field(default_factory=list, max_length=24)
     items: list[MenuItem] = Field(max_length=len(MENU_KEYS))
 
@@ -83,6 +84,12 @@ class MenuSurface(StrictModel):
         group_ids = {g.id for g in self.groups}
         if len(group_ids) != len(self.groups):
             raise ValueError("Duplicate group ID")
+        root_ids = group_ids | {i.key for i in self.items if i.group is None}
+        if (
+            len(self.root_order) != len(set(self.root_order))
+            or not set(self.root_order) <= root_ids
+        ):
+            raise ValueError("Root order must contain unique top-level menu or group IDs")
         for item in self.items:
             if item.group is not None and item.group not in group_ids:
                 raise ValueError("Menu group does not exist")
