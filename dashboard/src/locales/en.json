@@ -8811,6 +8811,8 @@
     "modes": "Work modes",
     "allModes": "All work modes",
     "addCapsule": "Add capsule",
+    "capsuleDragHint": "Drag a handle to reorder capsules within their work mode. Keyboard: Space to pick up, arrows to move, Space to drop, Esc to cancel. Save the draft or publish to keep the order.",
+    "modeDragHint": "Drag a handle to reorder work modes. Keyboard: Space to pick up, arrows to move, Space to drop, Esc to cancel. Save the draft or publish to keep the order.",
     "order": "Order",
     "up": "Move up",
     "down": "Move down",

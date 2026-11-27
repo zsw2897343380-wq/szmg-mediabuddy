@@ -3,6 +3,7 @@ import {
   Alert,
   Button,
   Card,
+  Empty,
   Form,
   Input,
   Modal,
@@ -10,7 +11,6 @@ import {
   Select,
   Space,
   Switch,
-  Table,
   Tabs,
   Tag,
   Typography,
@@ -32,16 +32,9 @@ import { userCan } from "../../utils/permissions";
 import styles from "./ChatStarters.module.less";
 import StarterIcon from "../../components/StarterIcon";
 import CapsuleIconUpload from "./CapsuleIconUpload";
+import MenuSortList from "./MenuSortList";
 
 const id = () => crypto.randomUUID();
-function move<T>(items: T[], index: number, delta: number): T[] {
-  const result = [...items];
-  [result[index], result[index + delta]] = [
-    result[index + delta],
-    result[index],
-  ];
-  return result;
-}
 
 export default function ChatStartersPage({
   embedded = false,
@@ -359,89 +352,112 @@ export default function ChatStartersPage({
                         {t("chatStarters.addCapsule")}
                       </Button>
                     </Space>
-                    <Table
-                      rowKey="id"
-                      pagination={false}
-                      scroll={{ x: 600 }}
-                      dataSource={config.modes
-                        .filter((m) => !modeFilter || m.id === modeFilter)
-                        .flatMap((m) =>
-                          m.capsules.map((c, index) => ({
-                            ...c,
-                            mode: m,
-                            index,
-                          })),
-                        )}
-                      columns={[
-                        {
-                          title: t("chatStarters.order"),
-                          key: "order",
-                          width: 90,
-                          render: (_, r) =>
-                            order(r.index, r.mode.capsules.length, (d) =>
-                              updateMode({
-                                ...r.mode,
-                                capsules: move(r.mode.capsules, r.index, d),
-                              }),
-                            ),
-                        },
-                        {
-                          title: t("chatStarters.name"),
-                          key: "name",
-                          render: (_, r) => (
-                            <>
-                              <StarterIcon {...r} /> {r.name}{" "}
-                              {!r.enabled && (
-                                <Tag>{t("chatStarters.disabled")}</Tag>
-                              )}
-                            </>
-                          ),
-                        },
-                        {
-                          title: t("chatStarters.mode"),
-                          key: "mode",
-                          render: (_, r) => r.mode.name,
-                        },
-                        {
-                          title: t("chatStarters.templates"),
-                          key: "templates",
-                          render: (_, r) => r.templates.length,
-                        },
-                        {
-                          title: t("common.actions"),
-                          key: "actions",
-                          render: (_, r) => (
-                            <Space>
-                              <Button onClick={() => openCapsule(r.mode.id, r)}>
-                                {t("common.edit")}
-                              </Button>
-                              <Popconfirm
-                                title={t("chatStarters.deleteConfirm")}
-                                onConfirm={() => {
-                                  const capsules = r.mode.capsules.filter(
-                                    (c) => c.id !== r.id,
-                                  );
-                                  updateMode({
-                                    ...r.mode,
-                                    capsules,
-                                    enabled:
-                                      r.mode.enabled &&
-                                      capsules.some((c) => c.enabled),
-                                    default_capsule_id:
-                                      r.mode.default_capsule_id === r.id
-                                        ? capsules.find((c) => c.enabled)?.id ??
-                                          ""
-                                        : r.mode.default_capsule_id,
-                                  });
-                                }}
-                              >
-                                <Button danger>{t("common.delete")}</Button>
-                              </Popconfirm>
-                            </Space>
-                          ),
-                        },
-                      ]}
-                    />
+                    <Typography.Paragraph type="secondary">
+                      {t("chatStarters.capsuleDragHint")}
+                    </Typography.Paragraph>
+                    <div className={styles.sortScroll}>
+                      <div className={styles.sortTable}>
+                        <div className={styles.sortHeader}>
+                          <span className={styles.handleSpace} />
+                          <span className={styles.sortName}>
+                            {t("chatStarters.name")}
+                          </span>
+                          <span className={styles.sortMode}>
+                            {t("chatStarters.mode")}
+                          </span>
+                          <span className={styles.sortCount}>
+                            {t("chatStarters.templates")}
+                          </span>
+                          <span className={styles.sortActions}>
+                            {t("common.actions")}
+                          </span>
+                        </div>
+                        {config.modes
+                          .filter((m) => !modeFilter || m.id === modeFilter)
+                          .map((mode) => (
+                            <MenuSortList
+                              key={mode.id}
+                              ids={mode.capsules.map((c) => c.id)}
+                              label={(key) =>
+                                mode.capsules.find((c) => c.id === key)!.name
+                              }
+                              disabled={busy}
+                              dragHint={t("chatStarters.capsuleDragHint")}
+                              onReorder={(ids) =>
+                                updateMode({
+                                  ...mode,
+                                  capsules: ids.map(
+                                    (key) =>
+                                      mode.capsules.find((c) => c.id === key)!,
+                                  ),
+                                })
+                              }
+                              render={(key) => {
+                                const capsule = mode.capsules.find(
+                                  (c) => c.id === key,
+                                )!;
+                                return (
+                                  <>
+                                    <span className={styles.sortName}>
+                                      <StarterIcon {...capsule} />{" "}
+                                      {capsule.name}{" "}
+                                      {!capsule.enabled && (
+                                        <Tag>{t("chatStarters.disabled")}</Tag>
+                                      )}
+                                    </span>
+                                    <span className={styles.sortMode}>
+                                      {mode.name}
+                                    </span>
+                                    <span className={styles.sortCount}>
+                                      {capsule.templates.length}
+                                    </span>
+                                    <Space className={styles.sortActions}>
+                                      <Button
+                                        onClick={() =>
+                                          openCapsule(mode.id, capsule)
+                                        }
+                                      >
+                                        {t("common.edit")}
+                                      </Button>
+                                      <Popconfirm
+                                        title={t("chatStarters.deleteConfirm")}
+                                        onConfirm={() => {
+                                          const capsules = mode.capsules.filter(
+                                            (c) => c.id !== capsule.id,
+                                          );
+                                          updateMode({
+                                            ...mode,
+                                            capsules,
+                                            enabled:
+                                              mode.enabled &&
+                                              capsules.some((c) => c.enabled),
+                                            default_capsule_id:
+                                              mode.default_capsule_id ===
+                                              capsule.id
+                                                ? capsules.find(
+                                                    (c) => c.enabled,
+                                                  )?.id ?? ""
+                                                : mode.default_capsule_id,
+                                          });
+                                        }}
+                                      >
+                                        <Button danger>
+                                          {t("common.delete")}
+                                        </Button>
+                                      </Popconfirm>
+                                    </Space>
+                                  </>
+                                );
+                              }}
+                            />
+                          ))}
+                        {!config.modes.some(
+                          (m) =>
+                            (!modeFilter || m.id === modeFilter) &&
+                            m.capsules.length > 0,
+                        ) && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />}
+                      </div>
+                    </div>
                   </>
                 ),
               },
@@ -457,79 +473,83 @@ export default function ChatStartersPage({
                     >
                       {t("chatStarters.addMode")}
                     </Button>
-                    <Table
-                      rowKey="id"
-                      pagination={false}
-                      dataSource={config.modes}
-                      scroll={{ x: 550 }}
-                      columns={[
-                        {
-                          title: t("chatStarters.order"),
-                          key: "order",
-                          width: 90,
-                          render: (_, r) =>
-                            order(
-                              config.modes.indexOf(r),
-                              config.modes.length,
-                              (d) =>
-                                update({
-                                  ...config,
-                                  modes: move(
-                                    config.modes,
-                                    config.modes.indexOf(r),
-                                    d,
-                                  ),
-                                }),
-                            ),
-                        },
-                        {
-                          title: t("chatStarters.name"),
-                          key: "name",
-                          render: (_, r) => (
-                            <>
-                              {r.icon} {r.name}{" "}
-                              {!r.enabled && (
-                                <Tag>{t("chatStarters.disabled")}</Tag>
-                              )}
-                            </>
-                          ),
-                        },
-                        {
-                          title: t("chatStarters.capsules"),
-                          key: "count",
-                          render: (_, r) => r.capsules.length,
-                        },
-                        {
-                          title: t("common.actions"),
-                          key: "actions",
-                          render: (_, r) => (
-                            <Space>
-                              <Button onClick={() => openMode(r)}>
-                                {t("common.edit")}
-                              </Button>
-                              <Popconfirm
-                                title={t("chatStarters.deleteModeConfirm")}
-                                onConfirm={() =>
-                                  update({
-                                    ...config,
-                                    modes: config.modes.filter(
-                                      (m) => m.id !== r.id,
-                                    ),
-                                  })
-                                }
-                              >
-                                <Button
-                                  danger
-                                  disabled={config.modes.length === 1}
-                                >
-                                  {t("common.delete")}
-                                </Button>
-                              </Popconfirm>
-                            </Space>
-                          ),
-                        },
-                      ]}
-                    />
+                    <Typography.Paragraph type="secondary">
+                      {t("chatStarters.modeDragHint")}
+                    </Typography.Paragraph>
+                    <div className={styles.sortScroll}>
+                      <div className={styles.sortTable}>
+                        <div className={styles.sortHeader}>
+                          <span className={styles.handleSpace} />
+                          <span className={styles.sortName}>
+                            {t("chatStarters.name")}
+                          </span>
+                          <span className={styles.sortCount}>
+                            {t("chatStarters.capsules")}
+                          </span>
+                          <span className={styles.sortActions}>
+                            {t("common.actions")}
+                          </span>
+                        </div>
+                        <MenuSortList
+                          ids={config.modes.map((m) => m.id)}
+                          label={(key) =>
+                            config.modes.find((m) => m.id === key)!.name
+                          }
+                          disabled={busy}
+                          dragHint={t("chatStarters.modeDragHint")}
+                          onReorder={(ids) =>
+                            update({
+                              ...config,
+                              modes: ids.map(
+                                (key) =>
+                                  config.modes.find((m) => m.id === key)!,
+                              ),
+                            })
+                          }
+                          render={(key) => {
+                            const mode = config.modes.find(
+                              (m) => m.id === key,
+                            )!;
+                            return (
+                              <>
+                                <span className={styles.sortName}>
+                                  {mode.icon} {mode.name}{" "}
+                                  {!mode.enabled && (
+                                    <Tag>{t("chatStarters.disabled")}</Tag>
+                                  )}
+                                </span>
+                                <span className={styles.sortCount}>
+                                  {mode.capsules.length}
+                                </span>
+                                <Space className={styles.sortActions}>
+                                  <Button onClick={() => openMode(mode)}>
+                                    {t("common.edit")}
+                                  </Button>
+                                  <Popconfirm
+                                    title={t("chatStarters.deleteModeConfirm")}
+                                    onConfirm={() =>
+                                      update({
+                                        ...config,
+                                        modes: config.modes.filter(
+                                          (m) => m.id !== mode.id,
+                                        ),
+                                      })
+                                    }
+                                  >
+                                    <Button
+                                      danger
+                                      disabled={config.modes.length === 1}
+                                    >
+                                      {t("common.delete")}
+                                    </Button>
+                                  </Popconfirm>
+                                </Space>
+                              </>
+                            );
+                          }}
+                        />
+                      </div>
+                    </div>
                   </>
                 ),
               },

@@ -106,6 +106,7 @@ export default function MenuSortList({
   disabled,
   onReorder,
   renderChildren,
+  dragHint,
 }: {
   ids: string[];
   label: (id: string) => string;
@@ -113,6 +114,7 @@ export default function MenuSortList({
   disabled: boolean;
   onReorder: (ids: string[]) => void;
   renderChildren?: (id: string) => ReactNode;
+  dragHint?: string;
 }) {
   const { t } = useTranslation();
   const sensors = useSensors(
@@ -126,7 +128,9 @@ export default function MenuSortList({
       sensors={sensors}
       collisionDetection={closestRow}
       accessibility={{
-        screenReaderInstructions: { draggable: t("clientMenus.dragHint") },
+        screenReaderInstructions: {
+          draggable: dragHint ?? t("clientMenus.dragHint"),
+        },
         announcements: {
           onDragStart: ({ active }) =>
             t("clientMenus.picked", { name: label(String(active.id)) }),

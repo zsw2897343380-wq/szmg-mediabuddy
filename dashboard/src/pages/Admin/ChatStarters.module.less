@@ -9,6 +9,43 @@
   display: flex;
   margin-block: 16px;
 }
+.sortScroll {
+  overflow-x: auto;
+  padding: 4px;
+}
+.sortTable {
+  min-width: 640px;
+}
+.sortHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--fn-border);
+  font-weight: 600;
+}
+.handleSpace {
+  width: 30px;
+  flex-shrink: 0;
+}
+.sortName {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sortMode {
+  width: 140px;
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+}
+.sortCount {
+  width: 100px;
+  flex-shrink: 0;
+}
+.sortActions {
+  width: 152px;
+  flex-shrink: 0;
+}
 .templateCard {
   margin-block: 16px;
 }
