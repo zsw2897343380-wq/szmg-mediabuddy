@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +19,7 @@ from octop_gateway.models import (
 from octop.api.common.agent import require_agent_row
 from octop.api.common.validators import validate_chat_mcp_servers, validate_chat_skills
 from octop.api.routers.chat.models import ChatTurnBody
+from octop.infra.chat_starters.bindings import prepare_bindings
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.attachment_hints import (
     inbound_attachments_from_parts,
@@ -57,6 +57,8 @@ class PreparedDashboardTurn:
     inbound_content: list[ContentPart]
     composer_context: dict[str, Any] | None
     inbound_attachments: list[dict[str, str]]
+    capsule_id: str | None = None
+    target_agent_ids: list[str] | None = None
 
 
 async def resolve_thread_id(
@@ -83,6 +85,9 @@ async def resolve_thread_id(
         return thread_id, sk
     bound = thread_registry.get_bound_thread_id(sk)
     if bound:
+        row = thread_registry.get_thread(bound)
+        if row is None or row.agent_id != agent_id or not thread_visible_to(row, user_id):
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
         return bound, sk
     tid = await thread_registry.get_or_create_by_key(
         session_key=sk,
@@ -262,13 +267,6 @@ async def prepare_dashboard_turn(
     """Validate MCP/skills, resolve thread, return data for gateway enqueue."""
     row = require_agent_row(agent_id, user=user, as_user=None, server=server)
     default_model = (row.default_model or "").strip() or None
-    if turn.capsule_id:
-        from octop.infra.chat_starters.service import resolve_capsule  # noqa: PLC0415
-
-        await asyncio.get_running_loop().run_in_executor(
-            None, resolve_capsule, server.services.settings_repo, turn.capsule_id
-        )
-
     mcp_servers = await validate_chat_mcp_servers(server, user_id=user.id, names=turn.mcp_servers)
     skills = await validate_chat_skills(
         server,
@@ -334,7 +332,18 @@ async def prepare_dashboard_turn(
         composer_updates["reasoning_effort"] = turn.reasoning_effort.strip().lower() or None
     if composer_updates:
         thread_registry.update_composer(thread_id, **composer_updates)
-    target_ids = [str(x) for x in turn.target_agent_ids] if turn.target_agent_ids else None
+    bindings = await prepare_bindings(
+        server,
+        agent_id=agent_id,
+        user=user,
+        thread_id=thread_id,
+        selected=turn.capsule_id,
+    )
+    if bindings.skills:
+        await validate_chat_skills(server, agent_id=agent_id, user=user, names=bindings.skills)
+        if skills is not None:
+            skills = list(dict.fromkeys([*skills, *bindings.skills]))
+    target_ids = list(dict.fromkeys([*(turn.target_agent_ids or []), *bindings.target_ids])) or None
     composer_ctx = build_composer_context(
         mcp_servers=mcp_servers,
         skills=skills,
@@ -346,6 +355,13 @@ async def prepare_dashboard_turn(
         else None,
     )
     inbound_content = content_parts_from_dashboard_turn(turn)
+    if bindings.tokens:
+        for part in inbound_content:
+            if isinstance(part, TextContent):
+                part.text = bindings.prefix(part.text)
+                break
+        else:
+            inbound_content.insert(0, TextContent(text=bindings.prefix("")))
     inbound_attachments = inbound_attachments_from_parts(inbound_content)
     return PreparedDashboardTurn(
         thread_id=thread_id,
@@ -356,6 +372,8 @@ async def prepare_dashboard_turn(
         inbound_content=inbound_content,
         composer_context=composer_ctx,
         inbound_attachments=inbound_attachments,
+        capsule_id=bindings.capsule_id,
+        target_agent_ids=target_ids,
     )
 
 
@@ -382,7 +400,9 @@ def build_dashboard_inbound(
         metadata["knowledge_base_ids"] = list(turn.knowledge_base_ids)
     if prepared.skills is not None:
         metadata["skills"] = prepared.skills
-    if turn.capsule_id is not None:
+    if prepared.capsule_id is not None:
+        metadata["capsule_id"] = prepared.capsule_id
+    elif turn.capsule_id is not None:
         metadata["capsule_id"] = turn.capsule_id
     if prepared.model_ref:
         metadata["model"] = prepared.model_ref
@@ -404,6 +424,8 @@ def build_dashboard_inbound(
     if client_message_id:
         metadata["client_message_id"] = client_message_id
     merge_turn_target_agents(turn, metadata)
+    if prepared.target_agent_ids:
+        metadata["target_agent_ids"] = prepared.target_agent_ids
 
     return InboundMessage(
         channel_id=WS_CHANNEL_ID,

@@ -24,11 +24,14 @@ import {
   type StarterConfig,
   type StarterMode,
   type StarterState,
+  type StarterBindingOptions,
 } from "../../api/modules/chatStarters";
 import { apiErrorMessage } from "../../utils/apiError";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { userCan } from "../../utils/permissions";
 import styles from "./ChatStarters.module.less";
+import StarterIcon from "../../components/StarterIcon";
+import CapsuleIconUpload from "./CapsuleIconUpload";
 
 const id = () => crypto.randomUUID();
 function move<T>(items: T[], index: number, delta: number): T[] {
@@ -52,6 +55,13 @@ export default function ChatStartersPage({
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [iconBusy, setIconBusy] = useState(false);
+  const [resources, setResources] = useState<StarterBindingOptions>({
+    experts: [],
+    skills: [],
+  });
+  const [resourceError, setResourceError] = useState("");
+  const [resourceReload, setResourceReload] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [reload, setReload] = useState(0);
   const [modeFilter, setModeFilter] = useState("");
@@ -65,6 +75,25 @@ export default function ChatStartersPage({
     fresh: boolean;
   } | null>(null);
   const [form] = Form.useForm();
+  useEffect(() => {
+    if (!canManage) return;
+    let active = true;
+    chatStartersApi
+      .resources()
+      .then((data) => {
+        if (active) {
+          setResources(data);
+          setResourceError("");
+        }
+      })
+      .catch((e) => {
+        if (active)
+          setResourceError(apiErrorMessage(e, t("chatStarters.loadFailed"), t));
+      });
+    return () => {
+      active = false;
+    };
+  }, [canManage, resourceReload, t]);
   useEffect(() => {
     if (!canManage) return;
     let active = true;
@@ -148,6 +177,9 @@ export default function ChatStartersPage({
       icon: "✨",
       enabled: true,
       system_prompt: "",
+      expert_id: "",
+      skill_slugs: [],
+      icon_svg: "",
       templates: [
         { id: id(), title: "", title_en: "", prompt: "", prompt_en: "" },
       ],
@@ -176,7 +208,13 @@ export default function ChatStartersPage({
       });
     } else {
       const { modeId, ...fields } = values;
-      const capsule: StarterCapsule = { ...fields, id: editing.id };
+      const capsule: StarterCapsule = {
+        ...fields,
+        id: editing.id,
+        expert_id: fields.expert_id || "",
+        skill_slugs: fields.skill_slugs || [],
+        icon_svg: fields.icon_svg || "",
+      };
       update({
         ...config,
         modes: config.modes.map((m) => {
@@ -352,7 +390,7 @@ export default function ChatStartersPage({
                           key: "name",
                           render: (_, r) => (
                             <>
-                              {r.icon} {r.name}{" "}
+                              <StarterIcon {...r} /> {r.name}{" "}
                               {!r.enabled && (
                                 <Tag>{t("chatStarters.disabled")}</Tag>
                               )}
@@ -559,7 +597,7 @@ export default function ChatStartersPage({
                           }
                           onClick={() => setPreviewCapsule(c.id)}
                         >
-                          {c.icon} {c.name}
+                          <StarterIcon {...c} /> {c.name}
                         </Button>
                       ))}
                     </Space>
@@ -593,12 +631,16 @@ export default function ChatStartersPage({
             ? "chatStarters.editMode"
             : "chatStarters.editCapsule",
         )}
-        onCancel={() => setEditing(null)}
+        onCancel={() => {
+          if (!iconBusy) setEditing(null);
+        }}
         onOk={() => void applyEdit()}
         width={760}
         okText={t("common.save")}
         cancelText={t("common.cancel")}
         destroyOnClose
+        okButtonProps={{ disabled: iconBusy }}
+        cancelButtonProps={{ disabled: iconBusy }}
       >
         <Form form={form} layout="vertical" preserve={false} scrollToFirstError>
           {editing?.kind === "capsule" && (
@@ -661,6 +703,51 @@ export default function ChatStartersPage({
             </>
           ) : (
             <>
+              <Form.Item
+                name="icon_svg"
+                label={t("chatStarters.svgIcon")}
+                extra={t("chatStarters.svgHelp")}
+              >
+                <CapsuleIconUpload onBusyChange={setIconBusy} />
+              </Form.Item>
+              {resourceError && (
+                <Alert
+                  type="error"
+                  message={resourceError}
+                  action={
+                    <Button onClick={() => setResourceReload((v) => v + 1)}>
+                      {t("common.retry")}
+                    </Button>
+                  }
+                />
+              )}
+              <Form.Item name="expert_id" label={t("chatStarters.boundExpert")}>
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  options={resources.experts.map((r) => ({
+                    value: r.id,
+                    label: `${r.name} · ${r.category}`,
+                  }))}
+                />
+              </Form.Item>
+              <Form.Item
+                name="skill_slugs"
+                label={t("chatStarters.boundSkills")}
+                extra={t("chatStarters.bindingHelp")}
+              >
+                <Select
+                  mode="multiple"
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  options={resources.skills.map((r) => ({
+                    value: r.id,
+                    label: `${r.name} · ${r.category}`,
+                  }))}
+                />
+              </Form.Item>
               <Form.Item
                 name="system_prompt"
                 label={t("chatStarters.systemPrompt")}

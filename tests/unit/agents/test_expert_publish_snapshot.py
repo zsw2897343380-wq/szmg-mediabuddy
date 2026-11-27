@@ -535,6 +535,9 @@ async def test_publish_agent_expert_maps_sqlite_integrity_error(
 
     services = SimpleNamespace(
         published_expert_repo=_Repo(),
+        shared_expert_category_repo=SimpleNamespace(
+            valid_assignment=lambda primary, secondary: (primary, secondary) == ("media", "")
+        ),
         paths=SimpleNamespace(published_experts_dir=tmp_path),
     )
     registry = SimpleNamespace(get_row=lambda _agent_id: None, get_config=lambda _agent_id: {})

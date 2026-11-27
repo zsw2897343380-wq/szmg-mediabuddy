@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ChatStarters } from "@/hooks/useChatStarters";
 import WelcomeQuickCards from "./WelcomeQuickCards";
 import styles from "../index.module.less";
+import StarterIcon from "@/components/StarterIcon";
 
 export interface WelcomeQuickCard {
   title: string;
@@ -100,8 +101,7 @@ export function WelcomeComposerHeader({
                 selectCapsule(capsule?.id === item.id ? "" : item.id)
               }
             >
-              <span aria-hidden="true">{item.icon} </span>
-              {label(item.name, item.name_en)}
+              <StarterIcon {...item} /> {label(item.name, item.name_en)}
             </button>
           ))}
         </div>

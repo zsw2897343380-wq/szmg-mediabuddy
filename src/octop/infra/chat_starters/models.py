@@ -4,7 +4,16 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
+
+from octop.infra.chat_starters.icons import validate_svg
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Id = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,80}$")]
@@ -27,12 +36,17 @@ class PublicCapsule(StrictModel):
     name: Name
     name_en: str = Field(default="", max_length=160)
     icon: str = Field(default="✨", max_length=16)
+    icon_svg: str = Field(default="", max_length=65536)
     enabled: bool = True
     templates: list[Template] = Field(min_length=1, max_length=50)
+
+    _validate_icon = field_validator("icon_svg")(validate_svg)
 
 
 class Capsule(PublicCapsule):
     system_prompt: str = Field(default="", max_length=20000)
+    expert_id: str = Field(default="", max_length=80)
+    skill_slugs: list[Id] = Field(default_factory=list, max_length=20)
 
 
 class PublicMode(StrictModel):
@@ -89,6 +103,8 @@ class StarterConfig(PublicConfig):
             mode["capsules"] = [c for c in mode["capsules"] if c["enabled"]]
             for capsule in mode["capsules"]:
                 capsule.pop("system_prompt")
+                capsule.pop("expert_id")
+                capsule.pop("skill_slugs")
         return PublicConfig.model_validate(data)
 
 

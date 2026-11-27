@@ -46,7 +46,7 @@ def _prepare_error_frame(exc: OctopError) -> dict[str, Any]:
     authorization the details say which ones.
     """
     frame: dict[str, Any] = {"type": "error", "message": str(exc), "error_code": exc.code.value}
-    if exc.code == ErrorCode.CONNECTOR_AUTH_REQUIRED:
+    if exc.code in (ErrorCode.CONNECTOR_AUTH_REQUIRED, ErrorCode.CAPSULE_RESOURCE_UNAVAILABLE):
         frame["error_details"] = exc.details
     return frame
 

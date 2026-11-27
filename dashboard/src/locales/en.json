@@ -376,7 +376,8 @@
     "SHARED_CATEGORY_INVALID": "Select a configured category or enter a valid category name.",
     "SHARED_CATEGORY_DUPLICATE": "A category with this name already exists at this level.",
     "SHARED_CATEGORY_IN_USE": "This category contains content or subcategories and cannot be deleted.",
-    "CAPSULE_UNAVAILABLE": "This capsule is no longer available. Please select another."
+    "CAPSULE_UNAVAILABLE": "This capsule is no longer available. Please select another.",
+    "CAPSULE_RESOURCE_UNAVAILABLE": "Capsule resource {{resource}} is unpublished, disabled or not ready. Check it and retry."
   },
   "nav": {
     "chat": "Conversation",
@@ -8842,6 +8843,13 @@
     "prompt": "Full Chinese prompt",
     "englishPrompt": "Full English prompt (optional)",
     "addTemplate": "Add prompt template",
-    "headingLabel": "Chinese heading"
+    "headingLabel": "Chinese heading",
+    "svgIcon": "SVG icon",
+    "uploadSvg": "Upload / replace SVG",
+    "svgHelp": "Static SVG up to 64 KB. Delete to use the emoji icon again.",
+    "svgInvalid": "Upload failed. Use a static SVG up to 64 KB without scripts, external links or animations, and check your connection.",
+    "boundExpert": "Collaborating expert",
+    "boundSkills": "Bound skills",
+    "bindingHelp": "Select published shared resources. Sending a message installs missing personal copies, mentions the collaborating expert and enables bound skills without overwriting personal content. Manually re-enable disabled skills first."
   }
 }

@@ -1,14 +1,49 @@
 """Chat starter public projection and permission-controlled publication."""
 
 from fastapi import APIRouter, Depends, Response
+from pydantic import Field, field_validator
 
 from octop.api.deps import get_server, require_permission
-from octop.infra.chat_starters import service
-from octop.infra.chat_starters.models import PublicConfig, SaveStarter, StarterConfig, StarterState
+from octop.infra.chat_starters import bindings, service
+from octop.infra.chat_starters.icons import validate_svg
+from octop.infra.chat_starters.models import (
+    PublicConfig,
+    SaveStarter,
+    StarterConfig,
+    StarterState,
+    StrictModel,
+)
 from octop.infra.server import OctopServer
 
 router = APIRouter()
 manage = [Depends(require_permission("chat_starters_manage"))]
+
+
+class CapsuleIcon(StrictModel):
+    svg: str = Field(max_length=65536, description="Self-contained static SVG, up to 64 KiB.")
+
+    _validate_svg = field_validator("svg")(validate_svg)
+
+
+@router.post(
+    "/admin/chat-starters/icon",
+    dependencies=manage,
+    response_model=CapsuleIcon,
+    summary="Validate an uploaded capsule SVG icon",
+)
+def upload_icon(body: CapsuleIcon) -> CapsuleIcon:
+    return body
+
+
+@router.get(
+    "/admin/chat-starters/resources",
+    dependencies=manage,
+    response_model=bindings.BindingOptions,
+    summary="List published experts and skills available for capsule binding",
+)
+def resources(server: OctopServer = Depends(get_server)) -> bindings.BindingOptions:
+    assert server.services is not None
+    return bindings.options(server.services)
 
 
 @router.get(
@@ -63,4 +98,5 @@ def draft(body: SaveStarter, server: OctopServer = Depends(get_server)) -> Start
 )
 def publish(body: SaveStarter, server: OctopServer = Depends(get_server)) -> StarterState:
     assert server.services is not None
+    bindings.validate_publication(server.services, body.config)
     return service.save(server.services.settings_repo, body.config, body.revision, publish=True)

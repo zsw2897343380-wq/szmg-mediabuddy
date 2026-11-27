@@ -569,7 +569,8 @@
     "SHARED_CATEGORY_INVALID": "Select a configured category or enter a valid category name.",
     "SHARED_CATEGORY_DUPLICATE": "A category with this name already exists at this level.",
     "SHARED_CATEGORY_IN_USE": "This category contains content or subcategories and cannot be deleted.",
-    "CAPSULE_UNAVAILABLE": "This capsule is no longer available. Please select another."
+    "CAPSULE_UNAVAILABLE": "This capsule is no longer available. Please select another.",
+    "CAPSULE_RESOURCE_UNAVAILABLE": "Capsule resource {resource} is unpublished, disabled or not ready. Check it and retry."
   },
   "desktop": {
     "install_log_deps": "Installing Python dependencies…",

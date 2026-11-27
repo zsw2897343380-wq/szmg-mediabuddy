@@ -420,6 +420,7 @@ async def install_published_expert(
     user: User,
     expert_id: str,
     options: PublishedExpertInstallOptions,
+    defer_bootstrap: bool = True,
 ) -> dict[str, Any]:
     """Create a private agent and seed it from the immutable published snapshot.
 
@@ -505,7 +506,7 @@ async def install_published_expert(
                 published_expert_id=row.id,
                 welcome_message=options.welcome_message,
             ),
-            defer_bootstrap=True,
+            defer_bootstrap=defer_bootstrap,
             workspace_initializer=seed_snapshot,
         )
         return {

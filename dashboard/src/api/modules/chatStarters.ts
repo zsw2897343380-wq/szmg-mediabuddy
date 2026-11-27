@@ -16,6 +16,9 @@ export interface StarterCapsule {
   enabled: boolean;
   templates: StarterTemplate[];
   system_prompt?: string;
+  icon_svg?: string;
+  expert_id?: string;
+  skill_slugs?: string[];
 }
 export interface StarterMode {
   id: string;
@@ -39,7 +42,23 @@ export interface StarterState {
   draft: StarterConfig;
   published: StarterConfig;
 }
+export interface StarterResourceOption {
+  id: string;
+  name: string;
+  category: string;
+}
+export interface StarterBindingOptions {
+  experts: StarterResourceOption[];
+  skills: StarterResourceOption[];
+}
 export const chatStartersApi = {
+  resources: () =>
+    request<StarterBindingOptions>("/admin/chat-starters/resources"),
+  uploadIcon: (svg: string) =>
+    request<{ svg: string }>("/admin/chat-starters/icon", {
+      method: "POST",
+      body: JSON.stringify({ svg }),
+    }),
   // Public welcome data must not be cancelled when native login rotates the
   // embedded session. No identity or private configuration travels here.
   published: async (): Promise<StarterConfig> => {

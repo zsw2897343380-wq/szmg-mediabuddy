@@ -376,7 +376,8 @@
     "SHARED_CATEGORY_INVALID": "请选择已配置的分类，或输入有效的分类名称。",
     "SHARED_CATEGORY_DUPLICATE": "同一层级已有同名分类。",
     "SHARED_CATEGORY_IN_USE": "该分类下有关联内容或子分类，无法删除。",
-    "CAPSULE_UNAVAILABLE": "当前场景胶囊已下架或删除，请重新选择。"
+    "CAPSULE_UNAVAILABLE": "当前场景胶囊已下架或删除，请重新选择。",
+    "CAPSULE_RESOURCE_UNAVAILABLE": "场景绑定的资源 {{resource}} 已下架、被禁用或尚未就绪，请检查后重试。"
   },
   "nav": {
     "chat": "对话",
@@ -8842,6 +8843,13 @@
     "prompt": "中文完整指令",
     "englishPrompt": "英文完整指令（可选）",
     "addTemplate": "添加提示词模板",
-    "headingLabel": "中文主标题"
+    "headingLabel": "中文主标题",
+    "svgIcon": "SVG 图标",
+    "uploadSvg": "上传 / 替换 SVG",
+    "svgHelp": "支持 64 KB 以内的静态 SVG；删除后恢复使用表情图标。",
+    "svgInvalid": "上传失败。请选择 64 KB 以内、不含脚本、外链或动画的静态 SVG，并检查网络连接。",
+    "boundExpert": "协作专家",
+    "boundSkills": "绑定技能",
+    "bindingHelp": "仅可选择已上架共享资源。发送消息时自动安装缺少的个人副本，并召唤协作专家、启用绑定技能；不覆盖已有个人内容。已禁用的技能需手动启用。"
   }
 }

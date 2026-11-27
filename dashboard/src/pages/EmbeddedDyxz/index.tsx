@@ -547,7 +547,7 @@ export default function EmbeddedDyxz() {
                         setOffset(0);
                       }}
                     >
-                      {label(item.name, item.name_en)}
+                      <StarterIcon {...item} /> {label(item.name, item.name_en)}
                     </button>
                   ))}
                 </div>
@@ -810,3 +810,4 @@ export default function EmbeddedDyxz() {
     </CurrentUserProvider>
   );
 }
+import StarterIcon from "@/components/StarterIcon";
