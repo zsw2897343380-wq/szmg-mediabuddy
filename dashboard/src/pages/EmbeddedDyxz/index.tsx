@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   Clock3,
   SquarePlus,
+  Menu,
   RefreshCw,
   Plus,
   X,
@@ -39,6 +40,8 @@ import * as chatStore from "../Chat/hooks/chatStore";
 import { nativeCredential, NativeLoginError } from "./nativeLogin";
 import MfaVerification from "./MfaVerification";
 import EmbeddedMessages from "./EmbeddedMessages";
+import EmbeddedNavigation from "./EmbeddedNavigation";
+import { useClientMenus } from "../../hooks/useClientMenus";
 import styles from "./index.module.less";
 
 type Identity = { uid: string; token: string; expiresAt: number };
@@ -60,7 +63,8 @@ export default function EmbeddedDyxz() {
   const [threadId, setThreadId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
-  const [sheet, setSheet] = useState<"history" | null>(null);
+  const menus = useClientMenus();
+  const [sheet, setSheet] = useState<"history" | "features" | null>(null);
   const [history, setHistory] = useState<OctopThread[]>([]);
   const [challenge, setChallenge] = useState<MfaChallengeResponse | null>(null);
   const mfaResolve = useRef<((result: LoginResponse) => void) | null>(null);
@@ -449,14 +453,26 @@ export default function EmbeddedDyxz() {
               </button>
             </div>
             <strong>MediaBuddy</strong>
-            <button
-              type="button"
-              aria-label={t("embedded.newChat")}
-              disabled={busy || chat.isStreaming}
-              onClick={newChat}
-            >
-              <SquarePlus size={22} />
-            </button>
+            <div>
+              {menus?.h5.menu_visible && (
+                <button
+                  type="button"
+                  aria-label={t("embedded.features")}
+                  disabled={busy || chat.isStreaming}
+                  onClick={() => setSheet("features")}
+                >
+                  <Menu size={21} />
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label={t("embedded.newChat")}
+                disabled={busy || chat.isStreaming}
+                onClick={newChat}
+              >
+                <SquarePlus size={22} />
+              </button>
+            </div>
           </header>
           <main
             ref={scrollArea}
@@ -744,11 +760,24 @@ export default function EmbeddedDyxz() {
           open={sheet !== null}
           onClose={() => setSheet(null)}
           height="auto"
-          title={t("embedded.history")}
+          title={t(
+            sheet === "features" ? "embedded.features" : "embedded.history",
+          )}
           styles={{ body: { maxHeight: "60dvh", overflowY: "auto" } }}
         >
           <div className={styles.sheet}>
-            {history.length ? (
+            {sheet === "features" ? (
+              <EmbeddedNavigation
+                user={user}
+                config={menus?.h5}
+                disabled={busy || chat.isStreaming}
+                onNavigate={(path) => {
+                  setSheet(null);
+                  if (path === "/chat") newChat();
+                  else navigate(path);
+                }}
+              />
+            ) : history.length ? (
               history.map((item) => (
                 <button
                   type="button"

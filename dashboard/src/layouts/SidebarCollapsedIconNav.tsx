@@ -29,7 +29,7 @@ export default function SidebarCollapsedIconNav({
         return (
           <Tooltip
             key={item.key}
-            title={`${t(item.labelKey)}${
+            title={`${item.label ?? t(item.labelKey)}${
               showUpdateBadge
                 ? ` (${t("nav.newVersionBadge", "有新版本")})`
                 : item.badge
@@ -49,7 +49,7 @@ export default function SidebarCollapsedIconNav({
               }
               onClick={() => onNavigate(item.path)}
               onMouseEnter={() => prefetchRoute(item.path)}
-              aria-label={t(item.labelKey)}
+              aria-label={item.label ?? t(item.labelKey)}
               aria-current={active ? "page" : undefined}
             >
               {item.icon}

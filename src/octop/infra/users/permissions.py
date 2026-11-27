@@ -54,6 +54,9 @@ def _p(
 
 
 PERMISSIONS: dict[str, PermissionDef] = {
+    "client_menus_manage": _p(
+        "client_menus_manage", "admin", "客户端菜单定制", "Client menu customization"
+    ),
     "chat_starters_manage": _p("chat_starters_manage", "admin", "胶囊与场景配置", "Chat starters"),
     "shared_experts_manage": _p(
         "shared_experts_manage", "admin", "共享专家管理", "Shared expert management"

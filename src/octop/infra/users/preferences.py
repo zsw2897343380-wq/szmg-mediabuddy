@@ -23,7 +23,10 @@ PREFERENCES_KEY_ONBOARDING_COMPLETED = "onboarding_completed"
 SIDEBAR_NAV_KEYS = frozenset(
     {
         "chat",
+        "skills",
+        "admin-client-config",
         "experts",
+        "capability-center",
         "tasks",
         "token-usage",
         "personalization",

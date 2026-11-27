@@ -51,9 +51,14 @@
   display: flex;
   align-items: center;
   gap: 24px;
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 4px;
 
   a {
+    flex: none;
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -66,6 +71,8 @@
     &[aria-current="page"] {
       color: var(--fn-text-primary);
       font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 8px;
     }
 
     &:hover {

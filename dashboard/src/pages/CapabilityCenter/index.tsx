@@ -7,6 +7,9 @@ import PageShell from "../../layouts/PageShell";
 import { useAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { navAllowed, userCanAny } from "../../utils/permissions";
+import { useClientMenus } from "../../hooks/useClientMenus";
+import { isDyxzEmbedded } from "../../api/embeddedSession";
+import { menuIcon } from "../../layouts/clientMenus";
 import styles from "./index.module.less";
 import {
   CapabilityHeaderContext,
@@ -19,9 +22,11 @@ const SkillPackagesPage = lazy(() => import("../SkillPackages"));
 const SkillCatalog = lazy(() => import("./SkillCatalog"));
 
 export default function CapabilityCenter() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { pathname } = useLocation();
   const user = useCurrentUser();
+  const menus = useClientMenus();
+  const surface = menus?.[isDyxzEmbedded() ? "h5" : "pc"];
   const { activeAgentId } = useAgent();
   const [headerElement, setHeaderElement] = useState<HTMLDivElement | null>(
     null,
@@ -42,7 +47,7 @@ export default function CapabilityCenter() {
     () => ({ element: headerElement, resource: active }),
     [headerElement, active],
   );
-  const tabs = [
+  const availableTabs = [
     ...(navAllowed(user, "experts")
       ? [
           {
@@ -74,19 +79,44 @@ export default function CapabilityCenter() {
         ]
       : []),
   ];
+  const tabs = surface
+    ? surface.items.flatMap((item) => {
+        const tab = availableTabs.find((entry) => entry.key === item.key);
+        if (
+          !tab ||
+          !item.enabled ||
+          (item.group &&
+            !surface.groups.find((group) => group.id === item.group)?.enabled)
+        )
+          return [];
+        return [
+          {
+            ...tab,
+            name:
+              (i18n.language.startsWith("zh") ? item.name : item.name_en) ||
+              t(tab.label),
+            icon: menuIcon(item.icon),
+          },
+        ];
+      })
+    : availableTabs.map((tab) => ({
+        ...tab,
+        name: t(tab.label),
+        icon: undefined,
+      }));
   return (
     <CapabilityHeaderContext.Provider value={headerContext}>
       <div className={styles.center}>
         <header className={styles.header}>
           <nav className={styles.tabs} aria-label={t("capabilityCenter.title")}>
-            {tabs.map(({ key, path, label, Icon }) => (
+            {tabs.map(({ key, path, name, icon, Icon }) => (
               <Link
                 key={key}
                 to={path}
                 aria-current={active === key ? "page" : undefined}
               >
-                <Icon size={19} aria-hidden />
-                {t(label)}
+                {icon ?? <Icon size={19} aria-hidden />}
+                {name}
               </Link>
             ))}
           </nav>

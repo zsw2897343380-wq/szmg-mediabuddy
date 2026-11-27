@@ -128,6 +128,7 @@ scripts/lh_image_install_octop_tencentos.sh
 dashboard/.npm-cache
 docs/*
 !docs/chat-starters.md
+!docs/client-menu-customization.md
 !docs/first-scene-login.md
 !docs/shared-skills.md
 !docs/shared-experts.md

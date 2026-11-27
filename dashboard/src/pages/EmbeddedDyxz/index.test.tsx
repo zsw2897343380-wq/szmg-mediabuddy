@@ -1,3 +1,4 @@
+import type { MenuConfig } from "../../api/modules/clientMenus";
 import { starterFixture } from "../../hooks/chatStarters.fixture";
 import {
   act,
@@ -21,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   session: vi.fn(),
   streaming: false,
+  menus: null as MenuConfig | null,
   resume: vi.fn(),
 }));
 vi.mock("react-i18next", () => ({
@@ -37,6 +39,9 @@ vi.mock("react-i18next", () => ({
         ) || key,
     i18n: { language: "zh" },
   }),
+}));
+vi.mock("../../hooks/useClientMenus", () => ({
+  useClientMenus: () => mocks.menus,
 }));
 vi.mock("../../api/modules/chatStarters", () => ({
   chatStartersApi: { published: vi.fn(async () => starterFixture) },
@@ -125,6 +130,7 @@ import { getEmbeddedToken, setEmbeddedToken } from "../../api/embeddedSession";
 import { UNAUTHORIZED_EVENT } from "../../api/request";
 
 beforeEach(() => {
+  mocks.menus = null;
   vi.clearAllMocks();
   mocks.streaming = false;
   setEmbeddedToken("");
@@ -159,6 +165,60 @@ function invalidCredential() {
 }
 
 describe("embedded chat login gate", () => {
+  it("shows the feature entry only when published H5 configuration enables it", async () => {
+    const surface = {
+      menu_visible: true,
+      groups: [],
+      items: [
+        {
+          key: "chat",
+          name: "",
+          name_en: "",
+          icon: "",
+          enabled: true,
+          group: null,
+        },
+        {
+          key: "tasks",
+          name: "定时任务",
+          name_en: "Scheduled tasks",
+          icon: "clock",
+          enabled: true,
+          group: null,
+        },
+        {
+          key: "experts",
+          name: "",
+          name_en: "",
+          icon: "",
+          enabled: false,
+          group: null,
+        },
+        {
+          key: "knowledge-bases",
+          name: "",
+          name_en: "",
+          icon: "",
+          enabled: false,
+          group: null,
+        },
+      ],
+    };
+    mocks.menus = { pc: surface, h5: surface };
+    render(<EmbeddedDyxz />);
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.features }));
+    expect(
+      await screen.findByRole("button", { name: "定时任务" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: zh.capabilityCenter.title }),
+    ).not.toBeInTheDocument();
+    expect(mocks.native).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: zh.embedded.newChat }),
+    ).toBeInTheDocument();
+  });
+
   it("allows answering a pending question even when the stream flag is still set", async () => {
     const { rerender } = render(<EmbeddedDyxz />);
     compose();

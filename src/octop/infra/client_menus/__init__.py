@@ -1,0 +1,1 @@
+"""Published client navigation configuration."""

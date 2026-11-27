@@ -30,6 +30,7 @@ const AdminPluginsPage = lazy(() => import("../pages/Admin/Plugins"));
 const AgentConfigPage = lazy(() => import("../pages/Agent/Config"));
 
 const SharedSkillsPage = lazy(() => import("../pages/Admin/SharedSkills"));
+const ClientConfigPage = lazy(() => import("../pages/Admin/ClientConfig"));
 const ChatStartersPage = lazy(() => import("../pages/Admin/ChatStarters"));
 const SharedExpertsPage = lazy(() => import("../pages/Admin/SharedExperts"));
 
@@ -95,7 +96,8 @@ export const pathToKey: Record<string, string> = {
   "/admin/users": "admin-users",
   "/admin/shared-skills": "admin-shared-skills",
   "/admin/shared-experts": "admin-shared-experts",
-  "/admin/chat-starters": "admin-chat-starters",
+  "/admin/chat-starters": "admin-client-config",
+  "/admin/client-config": "admin-client-config",
   "/admin/backend": "admin-storage",
   "/admin/plugins": "admin-plugins",
   "/admin/advanced": "admin-advanced",
@@ -236,6 +238,7 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/admin/shared-skills", element: <SharedSkillsPage /> },
   { path: "/admin/shared-experts", element: <SharedExpertsPage /> },
   { path: "/admin/chat-starters", element: <ChatStartersPage /> },
+  { path: "/admin/client-config", element: <ClientConfigPage /> },
   {
     path: "/admin/sso",
     element: <Navigate to="/admin/users?tab=oidc" replace />,

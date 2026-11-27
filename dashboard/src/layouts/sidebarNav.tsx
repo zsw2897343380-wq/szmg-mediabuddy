@@ -48,6 +48,8 @@ export interface NavItem {
   path: string;
   icon: ReactNode;
   labelKey: string;
+  label?: string;
+  activePaths?: string[];
   badge?: string;
 }
 
@@ -64,7 +66,9 @@ export interface NavSection {
 /** Every nav item key the sidebar can show. Keep in sync with `SIDEBAR_NAV_KEYS` in `octop.infra.users.preferences`. */
 export const SIDEBAR_NAV_KEYS = [
   "chat",
+  "skills",
   "experts",
+  "capability-center",
   "tasks",
   "token-usage",
   "personalization",
@@ -80,6 +84,7 @@ export const SIDEBAR_NAV_KEYS = [
   "admin-shared-skills",
   "admin-shared-experts",
   "admin-chat-starters",
+  "admin-client-config",
   "models",
   "admin-storage",
   "admin-plugins",
@@ -137,6 +142,7 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "admin-shared-skills",
   "admin-shared-experts",
   "admin-chat-starters",
+  "admin-client-config",
   "models",
   "admin-storage",
   "admin-plugins",
@@ -281,12 +287,12 @@ export function buildNavSections(
   }
 
   const adminItems: NavItem[] = [];
-  if (navAllowed(user, "admin-chat-starters")) {
+  if (navAllowed(user, "admin-client-config")) {
     adminItems.push({
-      key: "admin-chat-starters",
-      path: "/admin/chat-starters",
+      key: "admin-client-config",
+      path: "/admin/client-config",
       icon: <Share2 size={iconSize} strokeWidth={iconStroke} />,
-      labelKey: "chatStarters.title",
+      labelKey: "clientMenus.title",
     });
   }
   if (navAllowed(user, "admin-shared-skills")) {

@@ -40,7 +40,11 @@ function move<T>(items: T[], index: number, delta: number): T[] {
   return result;
 }
 
-export default function ChatStartersPage() {
+export default function ChatStartersPage({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const { t } = useTranslation();
   const canManage = userCan(useCurrentUser(), "chat_starters_manage");
   const [state, setState] = useState<StarterState | null>(null);
@@ -234,7 +238,7 @@ export default function ChatStartersPage() {
     shownCapsules[0];
   const editingMode = config?.modes.find((m) => m.id === editing?.modeId);
   return (
-    <PageShell title={t("chatStarters.title")}>
+    <PageShell title={t("chatStarters.title")} embedded={embedded}>
       <div className={styles.page}>
         <Alert type="info" showIcon message={t("chatStarters.description")} />
         {error && (

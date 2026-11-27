@@ -82,7 +82,7 @@ def is_jwt_exempt_path(path: str) -> bool:
 
 def is_jwt_exempt_request(request: Request) -> bool:
     return (
-        request.method == "GET" and request.url.path == "/api/chat-starters"
+        request.method == "GET" and request.url.path in {"/api/chat-starters", "/api/client-menus"}
     ) or is_jwt_exempt_path(request.url.path)
 
 

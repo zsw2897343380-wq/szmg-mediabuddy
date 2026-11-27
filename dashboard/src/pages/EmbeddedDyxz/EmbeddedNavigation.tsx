@@ -2,12 +2,14 @@ import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import type { OctopUser } from "../../api/modules/auth";
 import { useServerCapabilities } from "../../hooks/useServerCapabilities";
-import {
-  buildNavSections,
-  navSectionLabel,
-  type NavSection,
-} from "../../layouts/sidebarNav";
+import { navSectionLabel, type NavSection } from "../../layouts/sidebarNav";
 import styles from "./index.module.less";
+import {
+  applyClientMenus,
+  clientMenuCatalog,
+  clientNavigationSections,
+} from "../../layouts/clientMenus";
+import type { MenuSurface } from "../../api/modules/clientMenus";
 
 const guestSections: NavSection[] = [
   {
@@ -33,10 +35,23 @@ const guestSections: NavSection[] = [
       },
     ],
   },
+  {
+    id: "optional",
+    items: [
+      { key: "skills", path: "/skills", labelKey: "nav.skills", icon: null },
+      {
+        key: "connectors",
+        path: "/connectors",
+        labelKey: "nav.connectors",
+        icon: null,
+      },
+    ],
+  },
 ];
 
 interface Props {
   user: OctopUser | null;
+  config?: MenuSurface;
   disabled: boolean;
   onNavigate: (path: string) => void;
 }
@@ -50,7 +65,7 @@ function NavigationItems({
   const { pathname } = useLocation();
   return (
     <nav aria-label={t("embedded.features")} className={styles.featureNav}>
-      {sections.map((section, index) => (
+      {clientNavigationSections(sections).map((section, index) => (
         <div key={section.id || index}>
           {navSectionLabel(section, t) && (
             <h3>{navSectionLabel(section, t)}</h3>
@@ -60,11 +75,15 @@ function NavigationItems({
               type="button"
               key={item.key}
               disabled={disabled}
-              aria-current={pathname === item.path ? "page" : undefined}
+              aria-current={
+                pathname === item.path || item.activePaths?.includes(pathname)
+                  ? "page"
+                  : undefined
+              }
               onClick={() => onNavigate(item.path)}
             >
               {item.icon}
-              <span>{t(item.labelKey)}</span>
+              <span>{item.label ?? t(item.labelKey)}</span>
             </button>
           ))}
         </div>
@@ -75,18 +94,27 @@ function NavigationItems({
 
 function AuthenticatedNavigation({ user, ...props }: Props) {
   const { mobileEnabled } = useServerCapabilities();
+  const { i18n } = useTranslation();
   return (
     <NavigationItems
       {...props}
-      sections={buildNavSections(user, { mobileEnabled })}
+      sections={applyClientMenus(
+        clientMenuCatalog(user, mobileEnabled),
+        props.config,
+        i18n.language,
+      )}
     />
   );
 }
 
 export default function EmbeddedNavigation(props: Props) {
+  const { i18n } = useTranslation();
   return props.user ? (
     <AuthenticatedNavigation {...props} />
   ) : (
-    <NavigationItems {...props} sections={guestSections} />
+    <NavigationItems
+      {...props}
+      sections={applyClientMenus(guestSections, props.config, i18n.language)}
+    />
   );
 }

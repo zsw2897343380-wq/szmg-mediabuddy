@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vitest";
+import {
+  applyClientMenus,
+  clientMenuCatalog,
+  clientNavigationSections,
+} from "./clientMenus";
+import { sectionsFromLayout } from "./sidebarNavLayout";
+import type { OctopUser } from "../api/modules/auth";
+import type { MenuSurface } from "../api/modules/clientMenus";
+
+const admin = {
+  id: 1,
+  username: "admin",
+  role: "admin",
+  permissions: [],
+} as OctopUser;
+const surface: MenuSurface = {
+  menu_visible: true,
+  groups: [
+    { id: "settings", name: "资源", name_en: "Resources", enabled: true },
+  ],
+  items: [
+    {
+      key: "chat",
+      name: "",
+      name_en: "",
+      icon: "",
+      enabled: true,
+      group: null,
+    },
+    {
+      key: "skills",
+      name: "共享技能",
+      name_en: "Shared skills",
+      icon: "sparkles",
+      enabled: true,
+      group: "settings",
+    },
+    {
+      key: "connectors",
+      name: "",
+      name_en: "",
+      icon: "",
+      enabled: false,
+      group: null,
+    },
+  ],
+};
+describe("published client navigation", () => {
+  it("keeps capability children in one group without granting expert access", () => {
+    const hierarchy: MenuSurface = {
+      menu_visible: true,
+      groups: [
+        {
+          id: "c_capabilities",
+          name: "专家·技能·连接器",
+          name_en: "Capabilities",
+          enabled: true,
+        },
+      ],
+      items: ["experts", "skills", "connectors"].map((key) => ({
+        key,
+        group: "c_capabilities",
+        enabled: true,
+        name: "",
+        name_en: "",
+        icon: "",
+      })),
+    };
+    const group = applyClientMenus(
+      clientMenuCatalog(admin),
+      hierarchy,
+      "zh",
+    ).find((section) => section.id === "c_capabilities");
+    expect(group?.items.map((item) => item.path)).toEqual([
+      "/experts",
+      "/skills",
+      "/connectors",
+    ]);
+    expect(group?.items[0].labelKey).toBe("nav.experts");
+    const skillsOnly = {
+      ...admin,
+      role: "user",
+      permissions: ["skills"],
+    } as OctopUser;
+    const limited = applyClientMenus(
+      clientMenuCatalog(skillsOnly),
+      hierarchy,
+      "zh",
+    ).find((section) => section.id === "c_capabilities");
+    expect(limited?.items.map((item) => item.key)).toEqual(["skills"]);
+    const navigation = clientNavigationSections(
+      applyClientMenus(clientMenuCatalog(admin), hierarchy, "zh"),
+    );
+    const entry = navigation
+      .flatMap((section) => section.items)
+      .find((item) => item.key === "capability-center");
+    expect(entry?.activePaths).toEqual(["/experts", "/skills", "/connectors"]);
+    expect(entry?.label).toBe("专家·技能·连接器");
+    expect(
+      navigation
+        .flatMap((section) => section.items)
+        .some((item) => ["experts", "skills", "connectors"].includes(item.key)),
+    ).toBe(false);
+    const limitedNav = clientNavigationSections(
+      applyClientMenus(clientMenuCatalog(skillsOnly), hierarchy, "zh"),
+    );
+    expect(
+      limitedNav
+        .flatMap((section) => section.items)
+        .find((item) => item.key === "capability-center")?.path,
+    ).toBe("/skills");
+  });
+  it("cannot grant access through an enabled menu or restored personal layout", () => {
+    const user = {
+      ...admin,
+      role: "user",
+      permissions: ["tasks"],
+    } as OctopUser;
+    const menu = applyClientMenus(clientMenuCatalog(user), surface, "zh");
+    expect(menu.flatMap((s) => s.items).some((i) => i.key === "skills")).toBe(
+      false,
+    );
+    const personal = sectionsFromLayout(menu, {
+      groups: [],
+      items: [{ key: "connectors" }, { key: "skills" }, { key: "chat" }],
+    });
+    expect(personal.flatMap((s) => s.items.map((i) => i.key))).toEqual([
+      "chat",
+    ]);
+  });
+  it("uses translated labels, hides disabled groups, and preserves administrative entries", () => {
+    const menu = applyClientMenus(clientMenuCatalog(admin), surface, "en");
+    expect(menu.find((s) => s.id === "settings")?.title).toBe("Resources");
+    expect(
+      menu.flatMap((s) => s.items).find((i) => i.key === "skills")?.label,
+    ).toBe("Shared skills");
+    expect(
+      menu.flatMap((s) => s.items).some((i) => i.key === "connectors"),
+    ).toBe(false);
+    expect(
+      menu.flatMap((s) => s.items).some((i) => i.key === "admin-client-config"),
+    ).toBe(true);
+    const disabled = applyClientMenus(
+      clientMenuCatalog(admin),
+      { ...surface, groups: [{ ...surface.groups[0], enabled: false }] },
+      "zh",
+    );
+    expect(
+      disabled.flatMap((s) => s.items).some((i) => i.key === "skills"),
+    ).toBe(false);
+  });
+  it("keeps optional direct entries out until configured, and grants only menu management", () => {
+    const defaults = applyClientMenus(
+      clientMenuCatalog(admin),
+      undefined,
+      "zh",
+    );
+    expect(
+      defaults.flatMap((s) => s.items).some((i) => i.key === "skills"),
+    ).toBe(false);
+    const editor = {
+      ...admin,
+      role: "user",
+      permissions: ["client_menus_manage"],
+    } as OctopUser;
+    const keys = applyClientMenus(
+      clientMenuCatalog(editor),
+      surface,
+      "zh",
+    ).flatMap((s) => s.items.map((i) => i.key));
+    expect(keys).toContain("admin-client-config");
+    expect(keys).not.toContain("admin-users");
+    expect(keys).not.toContain("skills");
+  });
+});

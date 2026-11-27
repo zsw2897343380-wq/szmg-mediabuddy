@@ -40,7 +40,6 @@ import { publicUrl } from "../utils/publicUrl";
 import {
   COLLAPSED_WIDTH,
   EXPANDED_WIDTH,
-  buildNavSections,
   navSectionLabel,
   type NavItem,
   type NavSection,
@@ -49,6 +48,12 @@ import { sectionsFromLayout, type SidebarNavLayout } from "./sidebarNavLayout";
 import SidebarNavCustomizer from "./SidebarNavCustomizer";
 import OnboardingGuide from "../components/OnboardingGuide";
 import styles from "./Sidebar.module.less";
+import { useClientMenus } from "../hooks/useClientMenus";
+import {
+  applyClientMenus,
+  clientMenuCatalog,
+  clientNavigationSections,
+} from "./clientMenus";
 import { typeSize } from "../utils/mobileTypeScale";
 
 const NAV_GROUPS_STORAGE_KEY = "octop:sidebar-nav-groups";
@@ -234,7 +239,7 @@ function NavItemButton({
             minWidth: 0,
           }}
         >
-          {t(item.labelKey)}
+          {item.label ?? t(item.labelKey)}
           {item.key === "admin-advanced" && role === "admin" && hasUpdate ? (
             <span className={styles.navUpdateBadge}>
               {t("nav.newVersionBadge", "有新版本")}
@@ -417,7 +422,7 @@ function NavList({
 }
 
 export default function Sidebar({
-  selectedKey,
+  selectedKey: routedSelectedKey,
   collapsed,
   onToggle,
   onNavFold,
@@ -437,18 +442,49 @@ export default function Sidebar({
   const [chatSidebarOpen, setChatSidebarOpen] = useChatSidebarOpen();
   const showChatRailToggle = !isMinimal;
   const chatRailOpen = showChatRailToggle && onChatPath && chatSidebarOpen;
+  const menuConfig = useClientMenus();
+  const { i18n } = useTranslation();
   const catalog = useMemo(
-    () => buildNavSections(user, { mobileEnabled }),
-    [user, mobileEnabled],
+    () =>
+      clientNavigationSections(
+        applyClientMenus(
+          clientMenuCatalog(user, mobileEnabled),
+          menuConfig?.pc,
+          i18n.language,
+        ),
+      ),
+    [user, mobileEnabled, menuConfig, i18n.language],
   );
   const [savedLayout, setSavedLayout] = useState<SidebarNavLayout | null>(null);
   const [customizerOpen, setCustomizerOpen] = useState(false);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const onboardingChecked = useRef(false);
-  const navSections = useMemo(
-    () => sectionsFromLayout(catalog, savedLayout),
-    [catalog, savedLayout],
-  );
+  const navSections = useMemo(() => {
+    const sections = sectionsFromLayout(catalog, savedLayout);
+    // Keep the conversation and configuration recovery entries reachable.
+    const visible = new Set(
+      sections.flatMap((section) => section.items.map((item) => item.key)),
+    );
+    const required = catalog
+      .flatMap((section) => section.items)
+      .filter(
+        (item) =>
+          (["chat", "admin-client-config"].includes(item.key) ||
+            (item.key === "capability-center" &&
+              !savedLayout?.items.some((saved) => saved.key === item.key))) &&
+          !visible.has(item.key),
+      );
+    return required.length ? [{ items: required }, ...sections] : sections;
+  }, [catalog, savedLayout]);
+  const selectedKey =
+    navSections
+      .flatMap((section) => section.items)
+      .find(
+        (item) =>
+          item.activePaths?.includes(location.pathname) ||
+          (["skills", "connectors"].includes(item.key) &&
+            item.path === location.pathname),
+      )?.key ?? routedSelectedKey;
   const { toggleGroup, isGroupCollapsed } = useNavGroupCollapse(
     navSections,
     selectedKey,

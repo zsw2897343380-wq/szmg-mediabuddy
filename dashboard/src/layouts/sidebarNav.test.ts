@@ -67,7 +67,14 @@ describe("sidebarNav", () => {
     expect(new Set(keys)).toEqual(
       new Set(
         SIDEBAR_NAV_KEYS.filter(
-          (key) => key !== "connectors" && key !== "skill-packages",
+          (key) =>
+            ![
+              "connectors",
+              "skill-packages",
+              "skills",
+              "admin-chat-starters",
+              "capability-center",
+            ].includes(key),
         ),
       ),
     );
