@@ -531,7 +531,7 @@ export default function EmbeddedDyxz() {
                         setOffset(0);
                       }}
                     >
-                      {item.icon} {label(item.name, item.name_en)}
+                      {label(item.name, item.name_en)}
                     </button>
                   ))}
                 </div>
