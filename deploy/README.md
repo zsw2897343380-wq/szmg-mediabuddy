@@ -4,6 +4,7 @@
 
 | Directory | Contents |
 |-----------|----------|
+| [Environment profiles](ENVIRONMENT_PROFILES.md) | Development, testing, staging, and production environment templates |
 | [docker/](docker/README.md) | Image build, Compose, and the container entrypoint |
 | [helm/octop/](helm/octop/README.md) | Helm chart: pgvector, multiple Octop replicas, one Ingress |
 

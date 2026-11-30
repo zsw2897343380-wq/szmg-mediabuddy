@@ -39,6 +39,11 @@ pip-wheel-metadata/
 venv/
 env/
 ENV/
+# Real environment profiles contain deployment secrets; only *.example is tracked.
+.env-local
+.env-testing
+.env-staging
+.env-prod
 
 # Test / coverage
 .pytest_cache/
