@@ -35,6 +35,25 @@ describe("mergeHistoryWithLocalTail", () => {
     ).toEqual(["之前的回复", "继续做"]);
   });
 
+  it("keeps untimestamped history before a question sent during the read", () => {
+    const loaded = [msg("old-a", "assistant", "之前的回复", 0)];
+    const current = [pending("local-user", "user", "继续做", 5_000)];
+    expect(
+      mergeHistoryWithLocalTail(loaded, current, true, []).map((m) => m.id),
+    ).toEqual(["old-a", "local-user"]);
+  });
+
+  it("keeps an untimestamped answer after a question present before the read", () => {
+    const loaded = [msg("final", "assistant", "查询结果", 0)];
+    const question = pending("local-user", "user", "查询图片", 5_000);
+    const current = [question, msg("partial", "assistant", "查询中", 5_100)];
+    expect(
+      mergeHistoryWithLocalTail(loaded, current, true, [question]).map(
+        (m) => m.id,
+      ),
+    ).toEqual(["local-user", "partial", "final"]);
+  });
+
   it("keeps the in-flight assistant bubbles that follow that user message", () => {
     const loaded = [msg("old-a", "assistant", "之前的回复", 1_000)];
     const current = [

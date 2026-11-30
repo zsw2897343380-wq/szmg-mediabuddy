@@ -7,6 +7,7 @@ import {
 } from "../../api/types/hitl";
 import AskQuestionCard from "../Chat/components/AskQuestionCard";
 import HitlApprovalCard from "../Chat/components/HitlApprovalCard";
+import { ToolDetailsInline } from "../Chat/components/MessageBubble";
 import type { ChatMessage } from "../Chat/hooks/useChat";
 import { formatChatStreamError } from "../../utils/chatStreamError";
 import styles from "./index.module.less";
@@ -14,9 +15,11 @@ import styles from "./index.module.less";
 export default function EmbeddedMessages({
   messages,
   onDecision,
+  agentId,
 }: {
   messages: ChatMessage[];
   onDecision: HitlDecisionHandler;
+  agentId?: string | null;
 }) {
   const { t } = useTranslation();
   return (
@@ -61,14 +64,14 @@ export default function EmbeddedMessages({
           );
         if (message.toolData)
           return (
-            <details key={message.id} className={styles.tool}>
-              <summary>
-                {message.toolData.displayName ||
-                  message.toolData.name ||
-                  t("embedded.working")}
-              </summary>
-              <pre>{message.toolData.output || message.content}</pre>
-            </details>
+            <div key={message.id} className={styles.tool}>
+              <ToolDetailsInline
+                toolData={message.toolData}
+                isStreaming={message.status === "streaming"}
+                agentId={agentId}
+                forceInline
+              />
+            </div>
           );
         if (!message.content && !message.attachments?.length) return null;
         return (

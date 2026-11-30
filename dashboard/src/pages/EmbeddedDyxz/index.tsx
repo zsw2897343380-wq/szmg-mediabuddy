@@ -608,6 +608,7 @@ export default function EmbeddedDyxz() {
                   </button>
                 )}
                 <EmbeddedMessages
+                  agentId={agentId}
                   messages={chat.messages}
                   onDecision={(decisions, policy, pendingId) => {
                     void withIdentity(

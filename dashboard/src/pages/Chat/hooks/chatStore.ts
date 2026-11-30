@@ -701,6 +701,7 @@ function clearStreamingFlags(
 // ── Live WebSocket bookkeeping (used by cancel / attach / send) ────────────
 
 const CHAT_WS_PING_MS = 25_000;
+const CHAT_WS_STALE_MS = CHAT_WS_PING_MS * 3;
 
 type LiveSocket = {
   ws: WebSocket;
@@ -720,19 +721,31 @@ type LiveSocket = {
   listenOnly?: boolean;
   pingTimer?: ReturnType<typeof setInterval>;
   lastReceivedAt?: number;
+  onConnectionLost?: () => void;
 };
 
+function socketIsStale(live: LiveSocket): boolean {
+  return Date.now() - (live.lastReceivedAt ?? 0) > CHAT_WS_STALE_MS;
+}
+
+function dropUnresponsiveSocket(live: LiveSocket): void {
+  try {
+    live.ws.close();
+  } finally {
+    // A suspended WebView can remain CLOSING without delivering `close`.
+    // Run the same idempotent cleanup now so recovery does not depend on it.
+    live.onConnectionLost?.();
+  }
+}
+
 function startSocketPing(live: LiveSocket): void {
-  if (live.pingTimer != null) return;
   live.lastReceivedAt = Date.now();
+  if (live.pingTimer != null) return;
   live.pingTimer = setInterval(() => {
     // Mobile WebViews can keep a half-open socket after backgrounding or a
     // network switch. Reconnect through onclose, without cancelling the turn.
-    if (
-      isDyxzEmbedded() &&
-      Date.now() - (live.lastReceivedAt ?? 0) > CHAT_WS_PING_MS * 3
-    ) {
-      live.ws.close();
+    if (socketIsStale(live)) {
+      dropUnresponsiveSocket(live);
       return;
     }
     if (live.ws.readyState !== WebSocket.OPEN) return;
@@ -775,6 +788,26 @@ export function hasLiveSocket(sessionId: string): boolean {
     if (live.threadId === sessionId && isLiveSocketOpen(key)) return true;
   }
   return false;
+}
+
+/** Re-probe a dropped/suspended connection without sending another user turn. */
+export function recoverThreadConnection(
+  sessionId: string,
+  agentId: string,
+): void {
+  const state = sessionStates.get(sessionId);
+  if (!state || !agentId || sessionId.startsWith("__")) return;
+  const live = liveSockets.get(sessionId);
+  if (live && isLiveSocketOpen(sessionId) && !socketIsStale(live)) return;
+  state.historyStale = true;
+  if (live) dropUnresponsiveSocket(live);
+  if (!isLiveSocketOpen(sessionId)) {
+    pendingResumeBySession.delete(sessionId);
+    void attachThread(sessionId, agentId, sessionId, undefined, 0, {
+      afterUnexpectedDrop: true,
+    });
+  }
+  notify(state);
 }
 
 function clearStreamWatchdog(sessionId: string): void {
@@ -902,7 +935,9 @@ export function setHistoryPage(
   state.historyNextCursor = opts.nextCursor ?? null;
   state.historyLoadingMore = false;
   state.historyHydrated = true;
-  state.historyStale = false;
+  // A mid-turn history read cannot prove that it includes missed live chunks.
+  // Keep the repair pending until a read after the running turn finishes.
+  state.historyStale = state.isStreaming && state.historyStale;
   notify(state);
 }
 
@@ -2937,7 +2972,8 @@ export async function attachThread(
     listenOnly: true,
   };
   liveSockets.set(sessionId, live);
-  if (isDyxzEmbedded()) startSocketPing(live);
+  pendingResumeBySession.delete(sessionId);
+  startSocketPing(live);
 
   // Do not clobber an in-flight sendTurn controller unless we need cancel
   // affinity for this resume socket.
@@ -2970,6 +3006,7 @@ export async function attachThread(
 
   await new Promise<void>((resolve) => {
     let opened = false;
+    let connected = false;
     const settleOpen = () => {
       if (opened) return;
       opened = true;
@@ -2991,6 +3028,7 @@ export async function attachThread(
 
     ws.onopen = () => {
       if (liveSockets.get(sessionId)?.ws !== ws) return;
+      connected = true;
       touchStreamActivity(sessionId);
       startSocketPing(live);
       try {
@@ -3040,6 +3078,9 @@ export async function attachThread(
             ) {
               emitStreamEvent({ kind: "streamResume", sessionId });
             }
+            // The subscription was acknowledged: a later drop starts a new
+            // retry streak rather than spending a task-wide retry allowance.
+            resumeAttempt = 0;
           } else if (state.isStreaming || hasStreamingMessages(state)) {
             // Host thread went idle — seal the host turn, but keep this
             // socket so late team / inbox replies still land in the room.
@@ -3057,6 +3098,7 @@ export async function attachThread(
           } else if (state.abortController === controller) {
             state.abortController = previousController;
           }
+          if (!data.active && state.historyStale) notify(state);
           return;
         }
 
@@ -3114,7 +3156,10 @@ export async function attachThread(
       settleOpen();
     };
 
-    ws.onclose = () => {
+    let closed = false;
+    ws.onclose = live.onConnectionLost = () => {
+      if (closed) return;
+      closed = true;
       if (liveSockets.has(sessionId) && liveSockets.get(sessionId)?.ws !== ws) {
         settleOpen();
         return;
@@ -3123,6 +3168,9 @@ export async function attachThread(
       const wasIntentional = live.intentionalClose;
       const userCancelled = live.userCancelled;
       const stillStreaming = state.isStreaming;
+      if (!wasIntentional && (connected || stillStreaming)) {
+        state.historyStale = true;
+      }
       clearLiveSocket(sessionId, ws);
       settleOpen();
       // Socket replaced by a newer live for this session without user cancel —
@@ -3161,17 +3209,21 @@ export async function attachThread(
           sessionFocused: focused,
         })
       ) {
-        setTimeout(() => {
-          if (sessionStates.get(sessionId) !== state) return;
-          void attachThread(
-            sessionId,
-            agentId,
-            threadId,
-            onStreamEnd,
-            resumeAttempt + 1,
-            opts,
-          );
-        }, 400);
+        setTimeout(
+          () => {
+            if (sessionStates.get(sessionId) !== state || !state.isStreaming)
+              return;
+            void attachThread(
+              sessionId,
+              agentId,
+              threadId,
+              onStreamEnd,
+              resumeAttempt + 1,
+              opts,
+            );
+          },
+          Math.min(400 * 2 ** resumeAttempt, 5_000),
+        );
       } else if (
         stillStreaming &&
         !wasIntentional &&
@@ -3193,6 +3245,7 @@ export async function attachThread(
       } else if (state.abortController === controller) {
         state.abortController = previousController;
       }
+      if (!wasIntentional && connected && !stillStreaming) notify(state);
     };
   });
 }
@@ -3244,7 +3297,7 @@ async function sendTurnWebSocket(
       listenOnly: false,
     };
     liveSockets.set(sessionId, live);
-    if (isDyxzEmbedded()) startSocketPing(live);
+    startSocketPing(live);
 
     let settled = false;
     let sawTurnStarted = false;
@@ -3427,7 +3480,10 @@ async function sendTurnWebSocket(
       // Prefer onclose to decide resume vs fail — browsers almost always fire both.
     };
 
-    ws.onclose = () => {
+    let closed = false;
+    ws.onclose = live.onConnectionLost = () => {
+      if (closed) return;
+      closed = true;
       if (liveSockets.has(sessionId) && liveSockets.get(sessionId)?.ws !== ws) {
         settle(true);
         return;
@@ -3436,6 +3492,7 @@ async function sendTurnWebSocket(
       const userCancelled = live.userCancelled;
       // Capture before any finish() clears streaming flags.
       const focused = isSessionFocused(sessionId);
+      if (!wasIntentional && openedForTurn) state.historyStale = true;
       clearLiveSocket(sessionId, ws);
       controller.signal.removeEventListener("abort", onAbort);
 
@@ -3465,7 +3522,8 @@ async function sendTurnWebSocket(
         touchStreamActivity(sessionId);
         if (!settled) settle(true);
         setTimeout(() => {
-          if (sessionStates.get(sessionId) !== state) return;
+          if (sessionStates.get(sessionId) !== state || !state.isStreaming)
+            return;
           void attachThread(
             sessionId,
             agentId,

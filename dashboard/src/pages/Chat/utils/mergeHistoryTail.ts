@@ -239,6 +239,7 @@ export function mergeHistoryWithLocalTail(
   loaded: ChatMessage[],
   current: ChatMessage[],
   isStreaming = false,
+  messagesAtRead?: readonly ChatMessage[],
 ): ChatMessage[] {
   if (current.length === 0) return loaded;
 
@@ -252,7 +253,14 @@ export function mergeHistoryWithLocalTail(
     // outside the page. Only a send created in this running store can append.
     const pending = newSendIndex(current, loadedIds);
     if (pending < 0) return loaded;
-    return appendPendingTurn(loaded, current.slice(pending));
+    const questionExistedAtRead =
+      !messagesAtRead ||
+      messagesAtRead.some((message) => message.id === current[pending].id);
+    return appendPendingTurn(
+      loaded,
+      current.slice(pending),
+      questionExistedAtRead,
+    );
   }
 
   let lastOverlap = firstOverlap;
@@ -318,6 +326,7 @@ export function mergeHistoryWithLocalTail(
 function appendPendingTurn(
   before: ChatMessage[],
   pendingTurn: ChatMessage[],
+  questionExistedAtRead: boolean,
 ): ChatMessage[] {
   const user = pendingTurn.find((message) => message.role === "user");
   const userTs = user?.timestamp ?? 0;
@@ -325,6 +334,7 @@ function appendPendingTurn(
   // A page that already has an older timestamp is real history: a row with
   // no timestamp stays with that history. A page with no older timestamp is
   // the tail of this turn, including when the stored answer has no timestamp.
+  // If the question was sent during the read, untimestamped rows stay before it.
   const hasOlderTimestamp = before.some((message) => {
     const ts = message.timestamp ?? 0;
     return ts > 0 && ts <= userTs;
@@ -333,7 +343,8 @@ function appendPendingTurn(
   const newer: ChatMessage[] = [];
   for (const message of before) {
     const ts = message.timestamp ?? 0;
-    const afterQuestion = ts > userTs || (ts <= 0 && !hasOlderTimestamp);
+    const afterQuestion =
+      ts > userTs || (ts <= 0 && !hasOlderTimestamp && questionExistedAtRead);
     if (afterQuestion) newer.push(message);
     else older.push(message);
   }

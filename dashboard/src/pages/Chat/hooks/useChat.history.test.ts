@@ -149,41 +149,46 @@ describe("history failures", () => {
     ).toEqual(["older", "latest"]);
   });
 
-  it("keeps a message sent while the history request is still in flight", async () => {
-    let resolveHistory: (value: unknown) => void = () => {};
-    const gate = new Promise((resolve) => {
-      resolveHistory = resolve;
-    });
-    vi.spyOn(octopThreadsApi, "history").mockImplementation(
-      () => gate as ReturnType<typeof octopThreadsApi.history>,
-    );
-    const { result } = renderHook(() => useChat(thread, "agent"));
-    let pending!: Promise<void>;
-    act(() => {
-      pending = result.current.loadHistory(thread);
-    });
-    // Dynamic import inside the loader yields before the request is awaited.
-    await flushHistoryRequest();
-    act(() => {
-      chatStore.appendUserMessage(thread, {
-        id: "local-user",
-        role: "user",
-        content: "继续做",
-        timestamp: Date.now(),
+  it.each(["loadHistory", "refreshHistory"] as const)(
+    "keeps a message sent while %s is still in flight",
+    async (operation) => {
+      let resolveHistory: (value: unknown) => void = () => {};
+      const gate = new Promise((resolve) => {
+        resolveHistory = resolve;
       });
-    });
-    resolveHistory({
-      thread_id: thread,
-      messages: [{ id: "old", role: "assistant", content: "之前的回复" }],
-      has_more: false,
-    });
-    await act(async () => {
-      await pending;
-    });
-    expect(
-      chatStore.getSnapshot(thread).messages.map((message) => message.content),
-    ).toEqual(["之前的回复", "继续做"]);
-  });
+      vi.spyOn(octopThreadsApi, "history").mockImplementation(
+        () => gate as ReturnType<typeof octopThreadsApi.history>,
+      );
+      const { result } = renderHook(() => useChat(thread, "agent"));
+      let pending!: Promise<void>;
+      act(() => {
+        pending = result.current[operation](thread);
+      });
+      // Dynamic import inside the loader yields before the request is awaited.
+      await flushHistoryRequest();
+      act(() => {
+        chatStore.appendUserMessage(thread, {
+          id: "local-user",
+          role: "user",
+          content: "继续做",
+          timestamp: Date.now(),
+        });
+      });
+      resolveHistory({
+        thread_id: thread,
+        messages: [{ id: "old", role: "assistant", content: "之前的回复" }],
+        has_more: false,
+      });
+      await act(async () => {
+        await pending;
+      });
+      expect(
+        chatStore
+          .getSnapshot(thread)
+          .messages.map((message) => message.content),
+      ).toEqual(["之前的回复", "继续做"]);
+    },
+  );
 
   it("shows a cached turn that history has not stored while the server turn is still active", async () => {
     flushInflightTail(thread, [

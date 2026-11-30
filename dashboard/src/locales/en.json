@@ -1723,7 +1723,7 @@
     "loadingEarlierMessages": "Loading earlier messages…",
     "scrollForEarlierMessages": "Scroll up for earlier messages",
     "refreshingMessages": "Refreshing messages…",
-    "streamResumed": "Connection restored. Pull down to refresh if anything looks incomplete.",
+    "streamResumed": "Connection restored. The full result will sync automatically when the task finishes.",
     "regenerate": "Regenerate",
     "fork": "Fork",
     "forkFromHere": "Fork from here",

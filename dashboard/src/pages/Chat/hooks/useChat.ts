@@ -978,6 +978,7 @@ export function useChat(
     () => chatStore.getSnapshot(stableSessionId),
     [stableSessionId],
   );
+  const snapshot = useSyncExternalStore(subscribeStore, getStoreSnapshot);
   const {
     messages,
     isStreaming,
@@ -990,7 +991,7 @@ export function useChat(
     pendingPlanPath,
     liveSpeakers,
     activeTurnId,
-  } = useSyncExternalStore(subscribeStore, getStoreSnapshot);
+  } = snapshot;
 
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyRefreshing, setHistoryRefreshing] = useState(false);
@@ -1014,9 +1015,8 @@ export function useChat(
   const attachAfterHistory = useCallback(
     (key: string, targetThreadId: string) => {
       if (!agentId || !targetThreadId) return;
-      // No post-stream refreshHistory here: full replace can wipe prepended
-      // older pages and fight “load earlier / jump to bottom” UX. Seal via
-      // stream chunks / done; user overscroll refresh remains available.
+      // Subscribe without replacing hydrated history. Dropped streams refresh
+      // after the turn finishes, retaining older pages and any newer send.
       void chatStore.attachThread(key, agentId, targetThreadId);
     },
     [agentId],
@@ -1192,6 +1192,7 @@ export function useChat(
               loaded.messages,
               local,
               current.isStreaming,
+              snap.messages,
             ),
             local,
           ),
@@ -1298,8 +1299,8 @@ export function useChat(
   /**
    * Force-reload the latest history page from the API.
    *
-   * Used when the user overscrolls at the bottom to recover from a dropped WS
-   * stream that left the last assistant turn incomplete in memory.
+   * Used after a dropped WS turn finishes, or when the user overscrolls at the
+   * bottom, to recover the complete transcript without dropping older pages.
    */
   const refreshHistory = useCallback(
     async (targetSessionId?: string) => {
@@ -1331,13 +1332,38 @@ export function useChat(
       setHistoryRefreshing(true);
 
       try {
+        let loaded = await loadThreadHistory(agentId, key, { offset: 0 });
+        let projectionAttempts = 0;
+        while (
+          loaded.projectionLoading &&
+          loadGenRef.current === gen &&
+          chatStore.isHistoryReadCurrent(key, epoch) &&
+          projectionAttempts < 20
+        ) {
+          projectionAttempts += 1;
+          await new Promise((resolve) =>
+            window.setTimeout(
+              resolve,
+              Math.max(500, Math.min(loaded.retryAfterMs, 5000)),
+            ),
+          );
+          if (
+            loadGenRef.current !== gen ||
+            !chatStore.isHistoryReadCurrent(key, epoch)
+          )
+            return;
+          loaded = await loadThreadHistory(agentId, key, { offset: 0 });
+        }
+        if (loaded.projectionLoading) {
+          throw new Error("History projection is not ready");
+        }
         const {
           messages: latest,
           hasMore,
           nextOffset,
           nextCursor,
           turnActive,
-        } = await loadThreadHistory(agentId, key, { offset: 0 });
+        } = loaded;
         // Stale after a concurrent loadHistory / newer refresh — drop apply only.
         if (
           loadGenRef.current !== gen ||
@@ -1360,7 +1386,12 @@ export function useChat(
         chatStore.setHistoryPage(
           key,
           preserveLocalComposerContext(
-            mergeHistoryWithLocalTail(latest, local, current.isStreaming),
+            mergeHistoryWithLocalTail(
+              latest,
+              local,
+              current.isStreaming,
+              snap.messages,
+            ),
             local,
           ),
           {
@@ -1395,6 +1426,40 @@ export function useChat(
       await refreshHistory();
     else await loadHistory(stableSessionId);
   }, [loadMoreHistory, refreshHistory, loadHistory, stableSessionId]);
+
+  // A resume socket only receives subsequent chunks. Once the turn is idle,
+  // replace the incomplete tail with persisted history, retaining older pages
+  // and any new user message that arrived while the fetch was in flight.
+  useEffect(() => {
+    if (
+      !snapshot.isStreaming &&
+      !historyError &&
+      chatStore.isHistoryStale(stableSessionId)
+    ) {
+      void refreshHistory();
+    }
+  }, [snapshot, stableSessionId, refreshHistory, historyError]);
+
+  useEffect(() => {
+    if (!agentId || stableSessionId.startsWith("__")) return;
+    const recover = () => {
+      if (
+        document.visibilityState === "hidden" ||
+        chatStore.getFocusedChatSession() !== stableSessionId
+      )
+        return;
+      chatStore.recoverThreadConnection(stableSessionId, agentId);
+      if (chatStore.isHistoryStale(stableSessionId)) setHistoryError(false);
+    };
+    document.addEventListener("visibilitychange", recover);
+    window.addEventListener("pageshow", recover);
+    window.addEventListener("online", recover);
+    return () => {
+      document.removeEventListener("visibilitychange", recover);
+      window.removeEventListener("pageshow", recover);
+      window.removeEventListener("online", recover);
+    };
+  }, [agentId, stableSessionId]);
 
   /**
    * Edit a historical user message: truncate everything from that message
