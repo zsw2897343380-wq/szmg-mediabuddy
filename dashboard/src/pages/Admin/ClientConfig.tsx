@@ -38,12 +38,14 @@ import {
 } from "../../layouts/clientMenus";
 import { navSectionLabel } from "../../layouts/sidebarNav";
 import { apiErrorMessage } from "../../utils/apiError";
+import { safeWebMenuUrl } from "../../utils/webMenuUrl";
 import PageShell from "../../layouts/PageShell";
 import PageLoading from "../../components/PageLoading";
 import MenuSortList from "./MenuSortList";
 import styles from "./ClientConfig.module.less";
 
 const ChatStarters = lazy(() => import("./ChatStarters"));
+const PublishedClientPreview = lazy(() => import("./PublishedClientPreview"));
 
 export default function ClientConfigPage() {
   const { t } = useTranslation();
@@ -97,6 +99,7 @@ function MenuEditor() {
   const [state, setState] = useState<MenuState | null>(null);
   const [config, setConfig] = useState<MenuConfig | null>(null);
   const [surfaceKey, setSurfaceKey] = useState<"pc" | "h5">("pc");
+  const [publishedPreview, setPublishedPreview] = useState(false);
   const [previewLanguage, setPreviewLanguage] = useState(
     i18n.language.startsWith("zh") ? "zh" : "en",
   );
@@ -123,6 +126,10 @@ function MenuEditor() {
     catalog.flatMap((s) => s.items.map((item) => [item.key, item] as const)),
   );
   const surface = config?.[surfaceKey];
+  const editingWeb =
+    editing?.kind === "item" &&
+    (editing.fresh ||
+      surface?.items.find((item) => item.key === editing.id)?.type === "web");
   const label = (item: ClientMenuItem, language = i18n.language) =>
     (language.startsWith("zh") ? item.name : item.name_en) ||
     t(
@@ -196,6 +203,22 @@ function MenuEditor() {
     form.setFieldsValue(item);
     setEditing({ kind: "item", id: item.key });
   };
+  const addWebMenu = () => {
+    form.resetFields();
+    form.setFieldsValue({
+      name: "",
+      name_en: "",
+      icon: "globe",
+      group: "",
+      url: "",
+      open_mode: "embed",
+    });
+    setEditing({
+      kind: "item",
+      id: `web_${crypto.randomUUID().replaceAll("-", "")}`,
+      fresh: true,
+    });
+  };
   const editGroup = (group?: MenuGroup) => {
     form.resetFields();
     form.setFieldsValue(group || { name: "", name_en: "", enabled: true });
@@ -208,22 +231,29 @@ function MenuEditor() {
   const submitEdit = async () => {
     const values = await form.validateFields();
     if (!surface || !editing) return;
-    if (editing.kind === "item")
+    if (editing.kind === "item") {
+      const item = {
+        name: values.name?.trim() || "",
+        name_en: values.name_en?.trim() || "",
+        icon: values.icon,
+        group: values.group || null,
+        ...(editingWeb
+          ? {
+              type: "web" as const,
+              url: safeWebMenuUrl(values.url)!,
+              open_mode: values.open_mode,
+            }
+          : {}),
+      };
       update({
         ...surface,
-        items: surface.items.map((item) =>
-          item.key === editing.id
-            ? {
-                ...item,
-                name: values.name.trim(),
-                name_en: values.name_en.trim(),
-                icon: values.icon,
-                group: values.group || null,
-              }
-            : item,
-        ),
+        items: editing.fresh
+          ? [...surface.items, { ...item, key: editing.id, enabled: true }]
+          : surface.items.map((current) =>
+              current.key === editing.id ? { ...current, ...item } : current,
+            ),
       });
-    else {
+    } else {
       const group: MenuGroup = {
         id: editing.id,
         name: values.name.trim(),
@@ -259,6 +289,7 @@ function MenuEditor() {
         {menuIcon(item.icon) ?? byKey.get(item.key)?.icon}
       </span>
       <span className={styles.itemName}>{label(item)}</span>
+      {item.type === "web" && <Tag>{t("clientMenus.webMenu")}</Tag>}
       <Switch
         aria-label={t("clientMenus.enableItem", { name: label(item) })}
         checked={item.enabled}
@@ -279,6 +310,25 @@ function MenuEditor() {
       >
         {t("common.edit")}
       </Button>
+      {item.type === "web" && (
+        <Popconfirm
+          title={t("clientMenus.deleteWebConfirm")}
+          onConfirm={() =>
+            update({
+              ...surface!,
+              items: surface!.items.filter((entry) => entry.key !== item.key),
+            })
+          }
+        >
+          <Button
+            danger
+            disabled={busy}
+            aria-label={t("clientMenus.deleteItem", { name: label(item) })}
+          >
+            {t("common.delete")}
+          </Button>
+        </Popconfirm>
+      )}
     </>
   );
   const renderItems = (group: string | null) => {
@@ -365,6 +415,12 @@ function MenuEditor() {
           </Tag>
         </Space>
         <Space wrap>
+          <Button
+            disabled={!state || busy}
+            onClick={() => setPublishedPreview(true)}
+          >
+            {t("clientMenus.viewPublished")}
+          </Button>
           <Popconfirm
             key={surfaceKey}
             title={t("clientMenus.resetConfirm")}
@@ -389,6 +445,14 @@ function MenuEditor() {
           </Popconfirm>
         </Space>
       </div>
+      {publishedPreview && (
+        <Suspense fallback={<PageLoading />}>
+          <PublishedClientPreview
+            initialSurface={surfaceKey}
+            onClose={() => setPublishedPreview(false)}
+          />
+        </Suspense>
+      )}
       {surface && (
         <div className={styles.columns}>
           <div className={styles.editor}>
@@ -537,12 +601,24 @@ function MenuEditor() {
                 }}
               />
             </div>
-            <Button
-              disabled={busy || surface.groups.length >= 24}
-              onClick={() => editGroup()}
-            >
-              {t("clientMenus.addGroup")}
-            </Button>
+            <Space wrap>
+              <Button
+                disabled={busy || surface.groups.length >= 24}
+                onClick={() => editGroup()}
+              >
+                {t("clientMenus.addGroup")}
+              </Button>
+              <Button
+                disabled={
+                  busy ||
+                  surface.items.filter((item) => item.type === "web").length >=
+                    24
+                }
+                onClick={addWebMenu}
+              >
+                {t("clientMenus.addWebMenu")}
+              </Button>
+            </Space>
           </div>
           <Card
             title={t("clientMenus.preview")}
@@ -620,7 +696,9 @@ function MenuEditor() {
                     const other = getFieldValue(
                       field === "name" ? "name_en" : "name",
                     );
-                    return editing?.kind === "group" || other?.trim()
+                    return editing?.kind === "group" ||
+                      editingWeb ||
+                      other?.trim()
                       ? value?.trim()
                         ? Promise.resolve()
                         : Promise.reject(
@@ -636,9 +714,54 @@ function MenuEditor() {
           ))}
           {editing?.kind === "item" && (
             <>
-              <Typography.Paragraph type="secondary">
-                {t("clientMenus.namesHint")}
-              </Typography.Paragraph>
+              {!editingWeb && (
+                <Typography.Paragraph type="secondary">
+                  {t("clientMenus.namesHint")}
+                </Typography.Paragraph>
+              )}
+              {editingWeb && (
+                <>
+                  <Form.Item
+                    name="url"
+                    label={t("clientMenus.webUrl")}
+                    rules={[
+                      { required: true, message: t("clientMenus.invalidUrl") },
+                      { max: 2048 },
+                      {
+                        validator: (_, value: string) =>
+                          safeWebMenuUrl(value)
+                            ? Promise.resolve()
+                            : Promise.reject(
+                                new Error(t("clientMenus.invalidUrl")),
+                              ),
+                      },
+                    ]}
+                  >
+                    <Input
+                      placeholder="https://example.com/app"
+                      maxLength={2048}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    name="open_mode"
+                    label={t("clientMenus.openMode")}
+                    rules={[{ required: true }]}
+                  >
+                    <Select
+                      options={[
+                        { value: "embed", label: t("clientMenus.embedMode") },
+                        {
+                          value: "new_tab",
+                          label: t("clientMenus.newTabMode"),
+                        },
+                      ]}
+                    />
+                  </Form.Item>
+                  <Typography.Paragraph type="secondary">
+                    {t("clientMenus.embedHint")}
+                  </Typography.Paragraph>
+                </>
+              )}
               <Form.Item name="icon" label={t("clientMenus.icon")}>
                 <Select
                   options={[
