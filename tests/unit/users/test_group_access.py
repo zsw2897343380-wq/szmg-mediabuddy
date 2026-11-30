@@ -40,6 +40,41 @@ def test_schema_version_includes_user_groups(repos: RepoBundle) -> None:
     assert {"user_group", "user_group_member", "resource_group_grant"}.issubset(names)
 
 
+@pytest.mark.parametrize(
+    "missing_tables",
+    [
+        ("resource_group_grant", "user_group_member", "user_group"),
+        ("resource_group_grant",),
+        ("user_group_member",),
+        ("user_group",),
+    ],
+)
+def test_current_schema_repairs_missing_group_tables(
+    repos: RepoBundle, missing_tables: tuple[str, ...]
+) -> None:
+    member = _user(repos, "member")
+    outsider = _user(repos, "outsider")
+    with repos.db.transaction() as conn:
+        for table in missing_tables:
+            conn.execute(f"DROP TABLE {table}")
+
+    run_migrations(repos.db)
+    access = GroupAccess(repos)
+    assert model_ref_allowed(repos, model_ref="openai/gpt", user_id=member, is_admin=False)
+    group = repos.user_group_repo.create(name="design", description=None)
+    assert group.enabled
+    repos.user_group_member_repo.add(group.user_group_id, member)
+    access.set_visibility(RESOURCE_MODEL, "openai/gpt", "groups", [group.user_group_id])
+
+    run_migrations(repos.db)
+    assert repos.user_group_member_repo.group_ids_for_user(member) == {group.user_group_id}
+    assert model_ref_allowed(repos, model_ref="openai/gpt", user_id=member, is_admin=False)
+    assert not model_ref_allowed(repos, model_ref="openai/gpt", user_id=outsider, is_admin=False)
+    with repos.db.connect() as conn:
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 29
+        assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+
+
 def test_no_grants_allow_everyone(repos: RepoBundle) -> None:
     user_id = _user(repos, "ada")
     access = GroupAccess(repos)

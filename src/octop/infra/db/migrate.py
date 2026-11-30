@@ -1599,6 +1599,27 @@ def _ensure_skill_package_shared_schema(db: DatabasePool) -> None:
     _ensure_column(db, "skill_packages", "shared", "INTEGER NOT NULL DEFAULT 0")
 
 
+def _ensure_user_groups_schema(db: DatabasePool) -> None:
+    """Repair missing v23 tables even when the migration watermark is current."""
+    if all(
+        _table_exists(db, table)
+        for table in ("user_group", "user_group_member", "resource_group_grant")
+    ):
+        return
+    suffix = ".pg.sql" if db.dialect == "postgresql" else ".sql"
+    sql = (
+        (_MIGRATIONS_DIR / f"023_user_groups{suffix}")
+        .read_text(encoding="utf-8")
+        .replace("UPDATE _schema_version SET version = 23;", "")
+    )
+    if db.dialect == "postgresql":
+        with db.connect() as conn, conn.transaction():
+            _apply_postgresql_migration(conn, sql)
+    else:
+        with db.connect() as conn:
+            conn.executescript(sql)
+
+
 def _ensure_user_group_profile_schema(db: DatabasePool) -> None:
     """Enable flag and preset avatar on user groups. Idempotent."""
     if not _table_exists(db, "user_group"):
@@ -2583,6 +2604,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_skill_copy_policy_schema(db)
     _ensure_skill_package_download_schema(db)
     _ensure_skill_package_shared_schema(db)
+    _ensure_user_groups_schema(db)
     _ensure_user_group_profile_schema(db)
     _ensure_knowledge_base_icon_url_schema(db)
     _ensure_bridge_icon_url_schema(db)
