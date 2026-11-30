@@ -130,6 +130,7 @@ import { getEmbeddedToken, setEmbeddedToken } from "../../api/embeddedSession";
 import { UNAUTHORIZED_EVENT } from "../../api/request";
 
 beforeEach(() => {
+  vi.unstubAllEnvs();
   mocks.menus = null;
   vi.clearAllMocks();
   mocks.streaming = false;
@@ -165,6 +166,32 @@ function invalidCredential() {
 }
 
 describe("embedded chat login gate", () => {
+  it("uses an explicitly supplied local development session without the native SDK", async () => {
+    vi.stubEnv("DEV", true);
+    vi.stubEnv("VITE_DYXZ_DEV_TOKEN", "local-test-session");
+    render(<EmbeddedDyxz />);
+    await waitFor(() => expect(getEmbeddedToken()).toBe("local-test-session"));
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    expect(mocks.session).toHaveBeenCalled();
+    expect(mocks.silent).not.toHaveBeenCalled();
+    expect(mocks.native).not.toHaveBeenCalled();
+    expect(mocks.exchange).not.toHaveBeenCalled();
+  });
+
+  it("keeps native login required outside development even if a test token is supplied", async () => {
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("VITE_DYXZ_DEV_TOKEN", "local-test-session");
+    render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    expect(mocks.native).toHaveBeenCalledOnce();
+    expect(mocks.exchange).toHaveBeenCalledOnce();
+    expect(getEmbeddedToken()).toBe("octop-1");
+  });
+
   it("shows the feature entry only when published H5 configuration enables it", async () => {
     const surface = {
       menu_visible: true,

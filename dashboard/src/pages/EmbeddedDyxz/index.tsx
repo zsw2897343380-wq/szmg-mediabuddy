@@ -127,6 +127,18 @@ export default function EmbeddedDyxz() {
     signal: AbortSignal,
     silent = false,
   ): Promise<boolean> {
+    const localToken =
+      import.meta.env.DEV &&
+      ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
+        ? import.meta.env.VITE_DYXZ_DEV_TOKEN?.trim()
+        : "";
+    if (localToken) {
+      if (getEmbeddedToken() !== localToken) setEmbeddedToken(localToken);
+      const me = await embeddedDyxzApi.session(signal);
+      assertActive(signal);
+      setUser(me);
+      return false;
+    }
     let credential = await nativeCredential(signal, {
       silent,
     });
@@ -350,7 +362,7 @@ export default function EmbeddedDyxz() {
 
   function showHistory() {
     setSheet("history");
-    if (!identity.current) {
+    if (!user) {
       setNotice(t("embedded.guestHistory"));
       return;
     }
