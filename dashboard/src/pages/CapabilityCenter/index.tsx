@@ -26,7 +26,11 @@ export default function CapabilityCenter() {
   const { pathname } = useLocation();
   const user = useCurrentUser();
   const menus = useClientMenus();
-  const surface = menus?.[isDyxzEmbedded() ? "h5" : "pc"];
+  const embedded = isDyxzEmbedded();
+  const surface =
+    !embedded && user?.role === "admin"
+      ? undefined
+      : menus?.[embedded ? "h5" : "pc"];
   const { activeAgentId } = useAgent();
   const [headerElement, setHeaderElement] = useState<HTMLDivElement | null>(
     null,

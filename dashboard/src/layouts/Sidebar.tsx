@@ -453,7 +453,7 @@ export default function Sidebar({
       clientNavigationSections(
         applyClientMenus(
           clientMenuCatalog(user, mobileEnabled),
-          menuConfig?.pc,
+          user?.role === "admin" ? undefined : menuConfig?.pc,
           i18n.language,
         ),
       ),

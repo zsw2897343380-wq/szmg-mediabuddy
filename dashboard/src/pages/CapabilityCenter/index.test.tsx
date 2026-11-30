@@ -7,6 +7,7 @@ import CapabilityCenter from ".";
 const mocks = vi.hoisted(() => ({
   menus: null as MenuConfig | null,
   embedded: false,
+  role: "user",
   permissions: ["experts", "skills", "connector_builtin"],
 }));
 vi.mock("../../hooks/useClientMenus", () => ({
@@ -18,7 +19,7 @@ vi.mock("../../api/embeddedSession", () => ({
 vi.mock("../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({
     id: 1,
-    role: "user",
+    role: mocks.role,
     permissions: mocks.permissions,
   }),
 }));
@@ -61,6 +62,7 @@ function surface(keys: string[]): MenuSurface {
 }
 beforeEach(() => {
   mocks.embedded = false;
+  mocks.role = "user";
   mocks.permissions = ["experts", "skills", "connector_builtin"];
   mocks.menus = {
     pc: surface(["experts", "skills", "connectors"]),
@@ -119,4 +121,39 @@ it("does not display disabled child tabs", () => {
       name: "nav.skills",
     }),
   ).toBeNull();
+});
+
+it("ignores PC child visibility, labels and ordering for administrators", () => {
+  mocks.role = "admin";
+  mocks.permissions = [];
+  mocks.menus!.pc.items.reverse();
+  mocks.menus!.pc.items[0].name = "自定义连接器";
+  mocks.menus!.pc.groups[0].enabled = false;
+  render(
+    <MemoryRouter initialEntries={["/experts"]}>
+      <CapabilityCenter />
+    </MemoryRouter>,
+  );
+  expect(
+    within(screen.getByRole("navigation"))
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["nav.experts", "nav.skills", "nav.connectors"]);
+});
+
+it("continues using published H5 child configuration for administrators", () => {
+  mocks.role = "admin";
+  mocks.embedded = true;
+  mocks.menus!.h5.items[0].name = "我的连接";
+  mocks.menus!.h5.items[1].enabled = false;
+  render(
+    <MemoryRouter initialEntries={["/connectors"]}>
+      <CapabilityCenter />
+    </MemoryRouter>,
+  );
+  expect(
+    within(screen.getByRole("navigation"))
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["我的连接", "nav.skills"]);
 });
