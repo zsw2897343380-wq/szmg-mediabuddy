@@ -70,22 +70,33 @@ function NavigationItems({
           {navSectionLabel(section, t) && (
             <h3>{navSectionLabel(section, t)}</h3>
           )}
-          {section.items.map((item) => (
-            <button
-              type="button"
-              key={item.key}
-              disabled={disabled}
-              aria-current={
-                pathname === item.path || item.activePaths?.includes(pathname)
-                  ? "page"
-                  : undefined
-              }
-              onClick={() => onNavigate(item.path)}
-            >
-              {item.icon}
-              <span>{item.label ?? t(item.labelKey)}</span>
-            </button>
-          ))}
+          {section.items.map((item) => {
+            const NavigationElement = item.externalUrl ? "a" : "button";
+            return (
+              <NavigationElement
+                type={item.externalUrl ? undefined : "button"}
+                href={item.externalUrl}
+                target={item.externalUrl ? "_blank" : undefined}
+                rel={item.externalUrl ? "noopener noreferrer" : undefined}
+                key={item.key}
+                disabled={item.externalUrl ? undefined : disabled}
+                aria-disabled={disabled || undefined}
+                tabIndex={disabled ? -1 : undefined}
+                aria-current={
+                  pathname === item.path || item.activePaths?.includes(pathname)
+                    ? "page"
+                    : undefined
+                }
+                onClick={(event) => {
+                  if (disabled) event.preventDefault();
+                  else if (!item.externalUrl) onNavigate(item.path);
+                }}
+              >
+                {item.icon}
+                <span>{item.label ?? t(item.labelKey)}</span>
+              </NavigationElement>
+            );
+          })}
         </div>
       ))}
     </nav>

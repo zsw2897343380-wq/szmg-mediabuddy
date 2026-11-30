@@ -24,6 +24,7 @@ export default function SidebarCollapsedIconNav({
     <div className={styles.collapsedNav}>
       {items.map((item) => {
         const active = selectedKey === item.key;
+        const NavigationElement = item.externalUrl ? "a" : "button";
         const showUpdateBadge =
           item.key === "admin-advanced" && role === "admin" && hasUpdate;
         return (
@@ -39,15 +40,20 @@ export default function SidebarCollapsedIconNav({
             placement="right"
             mouseEnterDelay={0.2}
           >
-            <button
-              type="button"
+            <NavigationElement
+              type={item.externalUrl ? undefined : "button"}
+              href={item.externalUrl}
+              target={item.externalUrl ? "_blank" : undefined}
+              rel={item.externalUrl ? "noopener noreferrer" : undefined}
               data-nav-key={item.key}
               className={
                 active
                   ? `${styles.collapsedNavBtn} ${styles.collapsedNavBtnActive}`
                   : styles.collapsedNavBtn
               }
-              onClick={() => onNavigate(item.path)}
+              onClick={
+                item.externalUrl ? undefined : () => onNavigate(item.path)
+              }
               onMouseEnter={() => prefetchRoute(item.path)}
               aria-label={item.label ?? t(item.labelKey)}
               aria-current={active ? "page" : undefined}
@@ -70,7 +76,7 @@ export default function SidebarCollapsedIconNav({
                   {item.badge.charAt(0).toUpperCase()}
                 </span>
               )}
-            </button>
+            </NavigationElement>
           </Tooltip>
         );
       })}

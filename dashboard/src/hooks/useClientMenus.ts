@@ -6,20 +6,29 @@ import {
 } from "../api/modules/clientMenus";
 
 /** Keep the last good publication on refresh errors; drafts never reach consumers. */
-export function useClientMenus() {
+export function useClientMenuPublication() {
   const [config, setConfig] = useState<MenuConfig | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   useEffect(() => {
     let active = true;
     let sequence = 0;
     const refresh = () => {
       const current = ++sequence;
+      setLoading(true);
       void clientMenusApi
         .published()
         .then((data) => {
-          if (active && current === sequence) setConfig(data);
+          if (active && current === sequence) {
+            setConfig(data);
+            setError(false);
+          }
         })
         .catch(() => {
-          /* Preserve the last publication or built-in defaults. */
+          if (active && current === sequence) setError(true);
+        })
+        .finally(() => {
+          if (active && current === sequence) setLoading(false);
         });
     };
     refresh();
@@ -31,5 +40,9 @@ export function useClientMenus() {
       window.removeEventListener("focus", refresh);
     };
   }, []);
-  return config;
+  return { config, loading, error };
+}
+
+export function useClientMenus() {
+  return useClientMenuPublication().config;
 }

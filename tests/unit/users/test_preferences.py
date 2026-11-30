@@ -134,9 +134,16 @@ def test_sidebar_nav_rejects_unknown_item_and_dangling_group() -> None:
         validate_sidebar_nav({"groups": [], "items": [{"key": "not-a-nav"}]})
     assert ei.value.code is ErrorCode.SLASH_BAD_ARGS
     with pytest.raises(OctopError):
+        validate_sidebar_nav({"groups": [], "items": [{"key": "web_short"}]})
+    with pytest.raises(OctopError):
         validate_sidebar_nav({"groups": [], "items": [{"key": "chat", "group": "settings"}]})
     with pytest.raises(OctopError):
         validate_sidebar_nav({"groups": [{"id": "c_short", "name": "X"}], "items": []})
+
+
+def test_web_menu_placement_roundtrip() -> None:
+    layout = {"groups": [], "items": [{"key": "web_12345678"}, {"key": "chat"}]}
+    assert get_sidebar_nav_from_json(merge_sidebar_nav_json("{}", layout)) == layout
 
 
 def test_sidebar_nav_clear_and_invalid_payload() -> None:

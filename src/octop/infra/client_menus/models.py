@@ -1,10 +1,19 @@
-"""Navigation metadata only: routes and authorization remain code-owned."""
+"""Built-in navigation metadata and administrator-published web destinations."""
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    HttpUrl,
+    StringConstraints,
+    TypeAdapter,
+    model_validator,
+)
 
 MENU_KEYS = (
     "chat",
@@ -36,6 +45,8 @@ Icon = Literal[
 ]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
 GroupId = Annotated[str, StringConstraints(pattern=r"^(settings|control|c_[a-z0-9]{8,32})$")]
+WEB_MENU_KEY = re.compile(r"web_[a-z0-9]{8,32}")
+_HTTP_URL = TypeAdapter(HttpUrl)
 
 
 class StrictModel(BaseModel):
@@ -57,29 +68,58 @@ class MenuGroup(StrictModel):
 
 class MenuItem(StrictModel):
     key: str
+    type: Literal["builtin", "web"] = Field(
+        default="builtin", description="Built-in destination or administrator-published webpage"
+    )
     name: Name = ""
     name_en: Name = ""
     icon: Icon = ""
     enabled: bool = True
     group: GroupId | None = None
+    url: str = Field(
+        default="",
+        max_length=2048,
+        description="Public absolute HTTP/HTTPS URL for web menus; never include credentials",
+    )
+    open_mode: Literal["embed", "new_tab"] = Field(
+        default="embed",
+        description="Embed in the content area or open a new window; web menus only",
+    )
 
     @model_validator(mode="after")
     def names_paired(self) -> MenuItem:
         if bool(self.name) != bool(self.name_en):
             raise ValueError("Provide both translated names, or leave both empty for defaults")
+        if self.type == "web":
+            if WEB_MENU_KEY.fullmatch(self.key) is None or not self.name:
+                raise ValueError("Web menus require a web ID and translated names")
+            value = self.url.strip()
+            if (
+                not value.lower().startswith(("https://", "http://"))
+                or "\\" in value
+                or any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in value)
+            ):
+                raise ValueError("Web menus require an absolute HTTP or HTTPS URL")
+            parsed = _HTTP_URL.validate_python(value)
+            if parsed.username is not None or parsed.password is not None:
+                raise ValueError("Web menu URLs must not contain credentials")
+            self.url = str(parsed)
+        elif self.key not in MENU_KEYS or self.url or self.open_mode != "embed":
+            raise ValueError("Built-in menu destinations cannot be overridden")
         return self
 
 
 class MenuSurface(StrictModel):
     menu_visible: bool = True
-    root_order: list[str] = Field(default_factory=list, max_length=36)
+    root_order: list[str] = Field(default_factory=list, max_length=60)
     groups: list[MenuGroup] = Field(default_factory=list, max_length=24)
-    items: list[MenuItem] = Field(max_length=len(MENU_KEYS))
+    items: list[MenuItem] = Field(max_length=len(MENU_KEYS) + 24)
 
     @model_validator(mode="after")
     def validate_structure(self) -> MenuSurface:
         keys = [i.key for i in self.items]
-        if len(keys) != len(set(keys)) or set(keys) != set(MENU_KEYS):
+        builtin_keys = {i.key for i in self.items if i.type == "builtin"}
+        if len(keys) != len(set(keys)) or builtin_keys != set(MENU_KEYS):
             raise ValueError("All built-in menu keys must occur exactly once")
         group_ids = {g.id for g in self.groups}
         if len(group_ids) != len(self.groups):

@@ -1,4 +1,5 @@
 import type { NavItem, NavSection } from "./sidebarNav";
+import { isWebMenuKey } from "../utils/webMenuUrl";
 import {
   SIDEBAR_NAV_KEYS,
   builtinNavGroupLabelKey,
@@ -114,7 +115,23 @@ export function editorFromCatalog(
     }
   }
   for (const key of defaultKeyOrder(base)) {
-    if (!seen.has(key)) hidden.push(key);
+    if (seen.has(key)) continue;
+    if (!isWebMenuKey(key)) {
+      hidden.push(key);
+      continue;
+    }
+    // New published web entries should also appear for users with older personal layouts.
+    const group = base.groups.find(
+      (entry) => base.itemsByGroup[entry.id]?.includes(key),
+    );
+    if (group) {
+      if (!groupIds.has(group.id)) {
+        groups.push(group);
+        groupIds.add(group.id);
+        itemsByGroup[group.id] = [];
+      }
+      itemsByGroup[group.id].push(key);
+    } else ungrouped.push(key);
   }
   return { groups, ungrouped, itemsByGroup, hidden };
 }
@@ -147,7 +164,9 @@ export function preservedPlacements(
   if (!layout) return [];
   const visible = new Set(catalogItems(sections).keys());
   return layout.items.filter(
-    (item) => NAV_KEY_SET.has(item.key) && !visible.has(item.key),
+    (item) =>
+      (NAV_KEY_SET.has(item.key) || isWebMenuKey(item.key)) &&
+      !visible.has(item.key),
   );
 }
 

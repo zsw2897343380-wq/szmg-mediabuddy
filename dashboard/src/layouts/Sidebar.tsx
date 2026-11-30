@@ -182,6 +182,7 @@ function NavItemButton({
     t,
     Boolean(chatRailOpen),
   );
+  const NavigationElement = item.externalUrl ? "a" : "button";
 
   return (
     <div
@@ -202,11 +203,14 @@ function NavItemButton({
         }
       }}
     >
-      <button
-        type="button"
+      <NavigationElement
+        type={item.externalUrl ? undefined : "button"}
+        href={item.externalUrl}
+        target={item.externalUrl ? "_blank" : undefined}
+        rel={item.externalUrl ? "noopener noreferrer" : undefined}
         className={styles.navItemMain}
         aria-current={active ? "page" : undefined}
-        onClick={() => onNavigate(item.path)}
+        onClick={item.externalUrl ? undefined : () => onNavigate(item.path)}
         style={{
           color: active
             ? "var(--fn-sidebar-item-active-text)"
@@ -264,7 +268,7 @@ function NavItemButton({
             </span>
           )}
         </span>
-      </button>
+      </NavigationElement>
       {showToggle ? (
         <button
           type="button"

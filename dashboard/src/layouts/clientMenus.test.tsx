@@ -48,6 +48,113 @@ const surface: MenuSurface = {
   ],
 };
 describe("published client navigation", () => {
+  it("projects web menus in root/group order without granting built-in permissions", () => {
+    const web = {
+      key: "web_12345678",
+      type: "web" as const,
+      name: "新闻工具",
+      name_en: "News tools",
+      icon: "globe",
+      enabled: true,
+      group: null,
+      url: "https://tools.example.com/app#/home",
+      open_mode: "embed" as const,
+    };
+    const configured: MenuSurface = {
+      ...surface,
+      root_order: [web.key, "chat", "settings"],
+      items: [
+        ...surface.items,
+        web,
+        {
+          ...web,
+          key: "web_abcdefgh",
+          group: "settings",
+          open_mode: "new_tab",
+        },
+      ],
+    };
+    const user = { ...admin, role: "user", permissions: [] } as OctopUser;
+    const result = applyClientMenus(clientMenuCatalog(user), configured, "en");
+    const items = result.flatMap((section) => section.items);
+    expect(items.map((item) => item.key)).toEqual([
+      web.key,
+      "chat",
+      "web_abcdefgh",
+    ]);
+    expect(items[0]).toMatchObject({
+      label: "News tools",
+      path: `/client-pages/${web.key}`,
+      externalUrl: undefined,
+    });
+    expect(items[2].externalUrl).toBe(web.url);
+    expect(
+      applyClientMenus(
+        clientMenuCatalog(user),
+        { ...configured, groups: [{ ...surface.groups[0], enabled: false }] },
+        "zh",
+      ).flatMap((section) => section.items.map((item) => item.key)),
+    ).toEqual([web.key, "chat"]);
+    const invalid = {
+      ...configured,
+      items: [...surface.items, { ...web, url: "javascript:alert(1)" }],
+    };
+    expect(
+      applyClientMenus(clientMenuCatalog(user), invalid, "zh")
+        .flatMap((section) => section.items)
+        .some((item) => item.key === web.key),
+    ).toBe(false);
+  });
+
+  it("shows newly published web menus with an older personal layout and preserves explicit hiding", () => {
+    const published: MenuSurface = {
+      ...surface,
+      items: [
+        ...surface.items,
+        {
+          key: "web_12345678",
+          type: "web",
+          name: "网页",
+          name_en: "Website",
+          icon: "globe",
+          enabled: true,
+          group: "settings",
+          url: "https://tools.example.com/",
+        },
+      ],
+    };
+    const sections = applyClientMenus(
+      clientMenuCatalog(admin),
+      published,
+      "zh",
+    );
+    const layout = { groups: [], items: [{ key: "chat" }] };
+    expect(
+      sectionsFromLayout(sections, layout)
+        .flatMap((section) => section.items)
+        .map((item) => item.key),
+    ).toEqual(["chat", "web_12345678"]);
+    expect(
+      sectionsFromLayout(sections, {
+        ...layout,
+        items: [...layout.items, { key: "web_12345678", hidden: true }],
+      })
+        .flatMap((section) => section.items)
+        .map((item) => item.key),
+    ).toEqual(["chat"]);
+    expect(
+      sectionsFromLayout(
+        applyClientMenus(
+          clientMenuCatalog(admin),
+          { ...published, items: surface.items },
+          "zh",
+        ),
+        layout,
+      )
+        .flatMap((section) => section.items)
+        .map((item) => item.key),
+    ).toEqual(["chat"]);
+  });
   it.each([
     ["c_capabilities", "chat", "tasks"],
     ["chat", "c_capabilities", "tasks"],

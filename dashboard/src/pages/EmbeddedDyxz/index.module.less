@@ -115,18 +115,27 @@
   }
 }
 .featureNav {
+  a {
+    width: 100%;
+    text-align: left;
+    text-decoration: none;
+    color: inherit;
+    border-bottom: 1px solid #8883;
+    padding: 17px 8px;
+  }
   h3 {
     margin: 20px 8px 4px;
     font-size: 13px;
     color: #71717d;
   }
-  button {
+  button,
+  a {
     display: flex;
     align-items: center;
     gap: 10px;
     min-height: 48px;
   }
-  button[aria-current="page"] {
+  [aria-current="page"] {
     color: #7859ee;
     background: #f5f2ff;
   }

@@ -15,6 +15,7 @@ import {
 import type { OctopUser } from "../api/modules/auth";
 import type { MenuSurface } from "../api/modules/clientMenus";
 import { canAccessPath } from "../utils/permissions";
+import { isWebMenuKey, safeWebMenuUrl } from "../utils/webMenuUrl";
 import { buildNavSections, type NavItem, type NavSection } from "./sidebarNav";
 
 export const menuIcons = {
@@ -130,7 +131,20 @@ export function applyClientMenus(
     language.startsWith("zh") ? zh : en || zh;
   const items = (group: string | null): NavItem[] =>
     surface.items.flatMap((entry) => {
-      const original = byKey.get(entry.key);
+      const url = entry.type === "web" ? safeWebMenuUrl(entry.url) : null;
+      const original: NavItem | undefined =
+        entry.type === "web"
+          ? url && isWebMenuKey(entry.key)
+            ? {
+                key: entry.key,
+                path: `/client-pages/${entry.key}`,
+                activePaths: [`/client-pages/${entry.key}`],
+                labelKey: "clientMenus.webMenu",
+                icon: menuIcon("globe"),
+                externalUrl: entry.open_mode === "new_tab" ? url : undefined,
+              }
+            : undefined
+          : byKey.get(entry.key);
       if (
         !original ||
         !entry.enabled ||

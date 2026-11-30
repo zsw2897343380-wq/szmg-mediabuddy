@@ -31,6 +31,7 @@ const AgentConfigPage = lazy(() => import("../pages/Agent/Config"));
 
 const SharedSkillsPage = lazy(() => import("../pages/Admin/SharedSkills"));
 const ClientConfigPage = lazy(() => import("../pages/Admin/ClientConfig"));
+const ClientWebPage = lazy(() => import("../pages/ClientWebPage"));
 const ChatStartersPage = lazy(() => import("../pages/Admin/ChatStarters"));
 const SharedExpertsPage = lazy(() => import("../pages/Admin/SharedExperts"));
 
@@ -108,6 +109,7 @@ export const pathToKey: Record<string, string> = {
  * Pages that should fill the entire content area without padding/scroll wrapper.
  */
 export const FULLSCREEN_PATHS = new Set([
+  "/client-pages",
   "/assistants",
   "/experts",
   "/skills",
@@ -151,6 +153,8 @@ export function isPersonalizationPath(pathname: string): boolean {
 }
 
 export function resolveSelectedKey(pathname: string): string {
+  if (pathname.startsWith("/client-pages/"))
+    return pathname.split("/")[2] ?? "";
   if (pathToKey[pathname]) return pathToKey[pathname];
   if (pathname.startsWith("/chat/")) return "chat";
   if (pathname.startsWith("/workbench/")) return "workbench";
@@ -166,6 +170,7 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/chat/:agentId/:threadId", element: null, useWrapper: true },
 
   // Common
+  { path: "/client-pages/:menuId", element: <ClientWebPage /> },
   { path: "/assistants", element: <AssistantsPage /> },
   { path: "/experts", element: <CapabilityCenter /> },
   { path: "/tasks", element: <CronJobsPage /> },

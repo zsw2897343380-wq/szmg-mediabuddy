@@ -91,6 +91,104 @@ def test_legacy_configuration_without_root_order() -> None:
     assert config.pc.root_order == []
 
 
+def web_menu(**changes: object) -> dict[str, object]:
+    return {
+        "key": "web_12345678",
+        "type": "web",
+        "name": "新闻工具",
+        "name_en": "News tools",
+        "url": "https://tools.example.com/app?view=mobile#/home",
+        "open_mode": "embed",
+        **changes,
+    }
+
+
+def test_web_menu_draft_publication_and_independent_surfaces(repo: SettingsRepo) -> None:
+    data = defaults().model_dump()
+    data["pc"]["items"].append(web_menu(group="settings"))
+    data["h5"]["items"].append(web_menu(url="https://mobile.example.com/", open_mode="new_tab"))
+    data["h5"]["menu_visible"] = True
+    data["h5"]["root_order"].insert(0, "web_12345678")
+    config = MenuConfig.model_validate(data)
+    save(repo, config, 0, publish=False)
+    assert read_state(repo).published == defaults()
+    save(repo, config, 1, publish=True)
+    published = read_state(repo).published
+    assert published.pc.items[-1].group == "settings"
+    assert published.h5.items[-1].url == "https://mobile.example.com/"
+    assert published.h5.items[-1].open_mode == "new_tab"
+    assert published.h5.root_order[0] == "web_12345678"
+    config.pc.items.pop()
+    save(repo, config, 2, publish=True)
+    assert all(item.type == "builtin" for item in read_state(repo).published.pc.items)
+    assert read_state(repo).published.h5.items[-1].type == "web"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "javascript:alert(1)",
+        "data:text/html,test",
+        "//example.com/app",
+        "/admin/users",
+        "https:example.com",
+        "ftp://example.com/file",
+        "https://user:secret@example.com/",
+        "https://",
+        "https://example.com/\napp",
+        "https://example.com\\@other.test",
+    ],
+)
+def test_reject_invalid_web_menu_urls(url: str) -> None:
+    data = defaults().model_dump()
+    data["pc"]["items"].append(web_menu(url=url))
+    with pytest.raises(ValidationError):
+        MenuConfig.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"key": "admin-users"},
+        {"key": "web_short"},
+        {"name": "", "name_en": ""},
+        {"type": "builtin"},
+        {"open_mode": "popup"},
+        {"group": "c_missing1"},
+    ],
+)
+def test_reject_invalid_web_menus(changes: dict[str, object]) -> None:
+    data = defaults().model_dump()
+    data["pc"]["items"].append(web_menu(**changes))
+    with pytest.raises(ValidationError):
+        MenuConfig.model_validate(data)
+
+
+def test_web_menus_cannot_override_builtin_routes_or_duplicate_ids() -> None:
+    data = defaults().model_dump()
+    data["pc"]["items"][0]["url"] = "https://example.com"
+    with pytest.raises(ValidationError):
+        MenuConfig.model_validate(data)
+    data = defaults().model_dump()
+    data["pc"]["items"].extend([web_menu(), web_menu()])
+    with pytest.raises(ValidationError):
+        MenuConfig.model_validate(data)
+
+
+def test_web_menu_limit_and_legacy_builtin_fields() -> None:
+    data = defaults().model_dump()
+    for surface in ("pc", "h5"):
+        for item in data[surface]["items"]:
+            for field in ("type", "url", "open_mode"):
+                del item[field]
+    assert MenuConfig.model_validate(data) == defaults()
+    data["pc"]["items"].extend(web_menu(key=f"web_{index:08d}") for index in range(24))
+    assert len(MenuConfig.model_validate(data).pc.items) == len(defaults().pc.items) + 24
+    data["pc"]["items"].append(web_menu(key="web_99999999"))
+    with pytest.raises(ValidationError):
+        MenuConfig.model_validate(data)
+
+
 @pytest.mark.parametrize(
     "invalid", ["missing", "duplicate", "unknown", "group", "chat", "nested", "icon", "name", "pc"]
 )

@@ -51,6 +51,8 @@ export interface NavItem {
   label?: string;
   activePaths?: string[];
   badge?: string;
+  /** An explicit external link, opened without sharing the Octop window. */
+  externalUrl?: string;
 }
 
 export interface NavSection {

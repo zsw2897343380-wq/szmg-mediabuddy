@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
 
+from octop.infra.client_menus.models import WEB_MENU_KEY
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.url import normalize_nav_url
 
@@ -259,7 +260,7 @@ def validate_sidebar_nav(value: Any) -> tuple[list[SidebarNavGroup], list[Sideba
         if not isinstance(raw, dict):
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "invalid sidebar nav item")
         key = str(raw.get("key") or "").strip()
-        if key not in SIDEBAR_NAV_KEYS:
+        if key not in SIDEBAR_NAV_KEYS and WEB_MENU_KEY.fullmatch(key) is None:
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "unknown sidebar nav item")
         if key in seen_keys:
             raise OctopError(ErrorCode.SLASH_BAD_ARGS, "duplicate sidebar nav item")

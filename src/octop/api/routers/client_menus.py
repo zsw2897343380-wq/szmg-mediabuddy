@@ -15,7 +15,7 @@ manage = [Depends(require_permission("client_menus_manage"))]
     "/client-menus", response_model=MenuConfig, summary="Published PC and H5 navigation metadata"
 )
 def published(response: Response, server: OctopServer = Depends(get_server)) -> MenuConfig:
-    """Anonymous labels and visibility only; does not grant access to any functionality."""
+    """Public menu metadata and web destinations; built-in feature permissions still apply."""
     response.headers["Cache-Control"] = "no-store"
     assert server.services is not None
     return service.read_state(server.services.settings_repo).published

@@ -9,11 +9,14 @@ export interface MenuGroup {
 }
 export interface ClientMenuItem {
   key: string;
+  type?: "builtin" | "web";
   name: string;
   name_en: string;
   icon: string;
   enabled: boolean;
   group: string | null;
+  url?: string;
+  open_mode?: "embed" | "new_tab";
 }
 export interface MenuSurface {
   menu_visible: boolean;
