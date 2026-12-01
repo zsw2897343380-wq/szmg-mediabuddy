@@ -22,7 +22,8 @@ vi.mock("../../hooks/useServerCapabilities", () => ({
   useServerCapabilities: () => ({ mobileEnabled: false }),
 }));
 vi.mock("react-i18next", () => {
-  const t = (key: string) => key;
+  const t = (key: string, values?: { name?: string }) =>
+    values?.name ? `${key}:${values.name}` : key;
   return { useTranslation: () => ({ t, i18n: { language: "zh" } }) };
 });
 vi.mock("../../layouts/PageShell", () => ({
@@ -129,4 +130,93 @@ it("validates web addresses and adds a PC draft without changing H5", async () =
   });
   expect(saved.pc.root_order?.at(-1)).toMatch(/^web_/);
   expect(saved.h5.items).toEqual(mocks.config!.h5.items);
+});
+
+it("toggles all child menus when a parent group is toggled", async () => {
+  mocks.config!.pc = {
+    menu_visible: true,
+    root_order: ["chat", "c_testing1"],
+    groups: [
+      {
+        id: "c_testing1",
+        name: "能力中心",
+        name_en: "Capabilities",
+        enabled: true,
+      },
+    ],
+    items: [
+      ...mocks.config!.pc.items,
+      {
+        key: "experts",
+        name: "专家",
+        name_en: "Experts",
+        icon: "",
+        enabled: true,
+        group: "c_testing1",
+      },
+      {
+        key: "skills",
+        name: "技能",
+        name_en: "Skills",
+        icon: "",
+        enabled: true,
+        group: "c_testing1",
+      },
+    ],
+  };
+
+  render(
+    <MemoryRouter>
+      <ClientConfigPage />
+    </MemoryRouter>,
+  );
+
+  const parent = await screen.findByRole("switch", {
+    name: "clientMenus.enableItem:能力中心",
+  });
+  fireEvent.click(parent);
+  expect(parent).not.toBeChecked();
+  expect(
+    screen.getByRole("switch", {
+      name: "clientMenus.enableItem:专家",
+    }),
+  ).not.toBeChecked();
+  expect(
+    screen.getByRole("switch", {
+      name: "clientMenus.enableItem:技能",
+    }),
+  ).not.toBeChecked();
+
+  fireEvent.click(screen.getByRole("button", { name: "clientMenus.save" }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  const disabled = mocks.save.mock.calls[0][0] as MenuConfig;
+  expect(disabled.pc.groups[0].enabled).toBe(false);
+  expect(
+    disabled.pc.items
+      .filter((item) => item.group === "c_testing1")
+      .every((item) => !item.enabled),
+  ).toBe(true);
+
+  fireEvent.click(parent);
+  expect(parent).toBeChecked();
+  expect(
+    screen.getByRole("switch", {
+      name: "clientMenus.enableItem:专家",
+    }),
+  ).toBeChecked();
+  expect(
+    screen.getByRole("switch", {
+      name: "clientMenus.enableItem:技能",
+    }),
+  ).toBeChecked();
+
+  fireEvent.click(screen.getByRole("button", { name: "clientMenus.save" }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledTimes(2));
+  const enabled = mocks.save.mock.calls[1][0] as MenuConfig;
+  expect(enabled.pc.groups[0].enabled).toBe(true);
+  expect(
+    enabled.pc.items
+      .filter((item) => item.group === "c_testing1")
+      .every((item) => item.enabled),
+  ).toBe(true);
 });

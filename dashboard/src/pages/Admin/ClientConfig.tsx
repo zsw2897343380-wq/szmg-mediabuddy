@@ -564,6 +564,11 @@ function MenuEditor() {
                                 groups: surface.groups.map((g) =>
                                   g.id === id ? { ...g, enabled } : g,
                                 ),
+                                items: surface.items.map((item) =>
+                                  item.group === id
+                                    ? { ...item, enabled }
+                                    : item,
+                                ),
                               })
                             }
                           />
