@@ -287,6 +287,7 @@ function ChatPageInner() {
     useExpertChatWelcome(activeAgent);
   const { skills: chatSkills } = useSkills(
     chatSkillCatalogAgentId(resolvedAgentId, agentChatReady, agentsLoading),
+    { hideUnpublishedBuiltins: true },
   );
   const chatSubagents = useChatSubagents(
     chatSkillCatalogAgentId(resolvedAgentId, agentChatReady, agentsLoading),

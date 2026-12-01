@@ -49,6 +49,12 @@ export interface SkillDetail extends SkillSpec {
   raw: string;
 }
 
+interface SharedSkillCatalogSummary {
+  slug: string;
+  published: boolean;
+  source: "upload" | "builtin";
+}
+
 interface ServerSummary {
   /** Directory name — the stable identifier for operations. */
   slug?: string;
@@ -101,16 +107,32 @@ const toDetail = (row: ServerDetail): SkillDetail => ({
   raw: row.raw || "",
 });
 
+export function hideUnpublishedBuiltinSkills(
+  skills: SkillSpec[],
+  catalog: SharedSkillCatalogSummary[],
+): SkillSpec[] {
+  const publishedBuiltinSlugs = new Set(
+    catalog
+      .filter((skill) => skill.published && skill.source === "builtin")
+      .map((skill) => skill.slug),
+  );
+  return skills.filter(
+    (skill) =>
+      skill.kind !== "builtin" || publishedBuiltinSlugs.has(skill.slug),
+  );
+}
+
 /**
  * Manage the per-agent skills list for the current ``activeAgentId``.
  */
 export function useSkills(
   agentId: string | null,
-  options?: { enabled?: boolean },
+  options?: { enabled?: boolean; hideUnpublishedBuiltins?: boolean },
 ) {
   const { t } = useTranslation();
   const { modal, message } = App.useApp();
   const enabled = options?.enabled !== false && !!agentId;
+  const filterBuiltinCatalog = options?.hideUnpublishedBuiltins === true;
 
   const {
     data: skills,
@@ -120,12 +142,23 @@ export function useSkills(
   } = useAsyncResource<SkillSpec[]>(
     [],
     async () => {
-      const rows = await request<ServerSummary[]>(
-        `/agents/${encodeURIComponent(agentId!)}/skills`,
-        {
-          cache: "no-store",
-        },
-      );
+      const catalogPromise = filterBuiltinCatalog
+        ? request<SharedSkillCatalogSummary[]>("/shared-skills", {
+            cache: "no-store",
+          }).catch((error) => {
+            console.error("Failed to load published built-in skills", error);
+            return [];
+          })
+        : Promise.resolve<SharedSkillCatalogSummary[]>([]);
+      const [rows, catalog] = await Promise.all([
+        request<ServerSummary[]>(
+          `/agents/${encodeURIComponent(agentId!)}/skills`,
+          {
+            cache: "no-store",
+          },
+        ),
+        catalogPromise,
+      ]);
       const list = rows || [];
       const corrupt = list.filter((row) => row.corrupt);
       if (corrupt.length > 0) {
@@ -135,9 +168,12 @@ export function useSkills(
           }),
         );
       }
-      return list.filter((row) => !row.corrupt).map(toSpec);
+      const resolved = list.filter((row) => !row.corrupt).map(toSpec);
+      return filterBuiltinCatalog
+        ? hideUnpublishedBuiltinSkills(resolved, catalog)
+        : resolved;
     },
-    [agentId, message, t],
+    [agentId, filterBuiltinCatalog, message, t],
     {
       enabled,
       errorFallback: t("skills.loadFailed"),
