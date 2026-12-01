@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { OctopAgent } from "./AgentContext";
 import {
   agentsSnapshotEqual,
+  hasTransitioningLocalAgent,
   mapBridgeAgent,
   projectChatAgentOption,
   selectEnabledExperts,
@@ -112,6 +113,19 @@ describe("selectEnabledExperts", () => {
     expect(selectEnabledExperts(agents, null).map((a) => a.agent_id)).toEqual([
       "L1",
     ]);
+  });
+});
+
+describe("hasTransitioningLocalAgent", () => {
+  it("detects local startup and shutdown without polling remote experts", () => {
+    expect(hasTransitioningLocalAgent([agent("A", "starting")])).toBe(true);
+    expect(hasTransitioningLocalAgent([agent("A", "stopping")])).toBe(true);
+    expect(
+      hasTransitioningLocalAgent([
+        agent("bridge:cid:A", "starting", { bridge: true }),
+        agent("B", "running"),
+      ]),
+    ).toBe(false);
   });
 });
 

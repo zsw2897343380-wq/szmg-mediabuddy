@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { Eye, EyeOff, GraduationCap, Info } from "lucide-react";
@@ -46,6 +46,20 @@ export default function ExpertPickerPopover({
       }),
     [agents, filterVisible, selectedAgentIds],
   );
+
+  const previousAgentIdsRef = useRef(
+    new Set(agents.map((agent) => agent.agent_id)),
+  );
+  useEffect(() => {
+    const previousIds = previousAgentIdsRef.current;
+    const hasNewAgent = agents.some(
+      (agent) => !previousIds.has(agent.agent_id),
+    );
+    previousAgentIdsRef.current = new Set(
+      agents.map((agent) => agent.agent_id),
+    );
+    if (showingHidden && hasNewAgent) setShowingHidden(false);
+  }, [agents, showingHidden]);
 
   // Leave the hidden-only view once nothing remains hidden.
   const viewingHidden = showingHidden && hiddenAgents.length > 0;

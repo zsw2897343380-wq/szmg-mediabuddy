@@ -153,6 +153,14 @@ export function selectEnabledExperts(
   return [pinnedActive, ...enabled];
 }
 
+export function hasTransitioningLocalAgent(agents: OctopAgent[]): boolean {
+  return agents.some(
+    (agent) =>
+      !agent.bridge &&
+      (agent.state === "starting" || agent.state === "stopping"),
+  );
+}
+
 function sameMemberIds(left?: string[], right?: string[]): boolean {
   const a = left ?? [];
   const b = right ?? [];
@@ -556,6 +564,20 @@ export function AgentProvider({
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  // Agent creation returns before deferred bootstrap finishes. Refresh more
+  // frequently while a local runtime is transitioning so newly summoned
+  // experts become available to the chat picker without waiting for its
+  // normal 10-second badge poll.
+  const hasTransitioningAgent = hasTransitioningLocalAgent(agents);
+  useEffect(() => {
+    if (!hasTransitioningAgent) return;
+    const intervalId = window.setInterval(
+      () => void refresh({ silent: true }),
+      1_000,
+    );
+    return () => window.clearInterval(intervalId);
+  }, [hasTransitioningAgent, refresh]);
 
   // Re-sync agent runtime state when the user returns to the tab (e.g. after
   // stopping an expert on another page).

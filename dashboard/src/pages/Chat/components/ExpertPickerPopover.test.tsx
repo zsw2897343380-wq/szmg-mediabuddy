@@ -109,4 +109,52 @@ describe("ExpertPickerPopover hide shared experts", () => {
     expect(screen.queryByText("我的专家")).not.toBeInTheDocument();
     expect(screen.getByText("共享专家甲")).toBeInTheDocument();
   });
+
+  it("returns to the visible list when a newly started expert appears", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <MemoryRouter>
+        <ExpertPickerPopover
+          agents={agents}
+          selectedAgentIds={[]}
+          onSelect={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getAllByRole("button", {
+        name: /chat\.expertHide|Hide expert|隐藏专家/,
+      })[1],
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: /chat\.expertPickerHidden|Hidden experts|已隐藏专家/,
+      }),
+    );
+    expect(screen.getByText("共享专家甲")).toBeInTheDocument();
+    expect(screen.queryByText("我的专家")).not.toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <ExpertPickerPopover
+          agents={[
+            ...agents,
+            {
+              agent_id: "own-2",
+              name: "刚召唤的专家",
+              is_shared: false,
+              is_owner: true,
+            },
+          ]}
+          selectedAgentIds={[]}
+          onSelect={() => undefined}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("刚召唤的专家")).toBeInTheDocument();
+    expect(screen.getByText("我的专家")).toBeInTheDocument();
+    expect(screen.queryByText("共享专家甲")).not.toBeInTheDocument();
+  });
 });
