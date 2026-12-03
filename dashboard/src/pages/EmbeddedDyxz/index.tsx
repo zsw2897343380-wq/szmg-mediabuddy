@@ -54,7 +54,6 @@ export default function EmbeddedDyxz() {
   const home = location.pathname === "/";
   const [user, setUser] = useState<OctopUser | null>(null);
   const [businessAuthorized, setBusinessAuthorized] = useState(false);
-  const [retry, setRetry] = useState(0);
   const [offset, setOffset] = useState(0);
   const [draft, setDraft] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -273,20 +272,20 @@ export default function EmbeddedDyxz() {
 
   // The shell and home draft stay mounted while business pages change. A direct
   // link gets the same native login gate as a menu click, before any page API.
-  const enterPage = useRef(() => {});
-  enterPage.current = () => {
-    void withIdentity(async () => setBusinessAuthorized(true));
+  const enterPage = useRef<(silent?: boolean) => void>(() => {});
+  enterPage.current = (silent = false) => {
+    void withIdentity(async () => setBusinessAuthorized(true), { silent });
   };
   useEffect(() => {
     setBusinessAuthorized(false);
-    if (!home) enterPage.current();
+    if (!home) enterPage.current(true);
     else void withIdentity(async () => {}, { silent: true });
     return () => {
       operation.current?.abort();
       operation.current = null;
       setBusy(false);
     };
-  }, [home, retry]);
+  }, [home]);
 
   useEffect(() => {
     const expired = () => {
@@ -418,17 +417,13 @@ export default function EmbeddedDyxz() {
                 </Suspense>
               ) : (
                 <div className={styles.loginGate}>
-                  <p role="status">
-                    {busy
-                      ? t("embedded.authenticating")
-                      : notice || t("embedded.loginRequired")}
-                  </p>
+                  <p role="status">{notice || t("embedded.loginRequired")}</p>
                   <button
                     type="button"
                     onClick={() =>
                       busy
                         ? operation.current?.abort()
-                        : setRetry((value) => value + 1)
+                        : enterPage.current(false)
                     }
                   >
                     {t(busy ? "embedded.cancel" : "embedded.loginContinue")}
@@ -652,17 +647,6 @@ export default function EmbeddedDyxz() {
                 {notice}
               </p>
             )}
-            {busy && (
-              <div className={styles.notice} role="status">
-                {t("embedded.authenticating")}
-                <button
-                  type="button"
-                  onClick={() => operation.current?.abort()}
-                >
-                  {t("embedded.cancel")}
-                </button>
-              </div>
-            )}
             <form
               className={styles.composer}
               onSubmit={(e) => {
@@ -744,12 +728,17 @@ export default function EmbeddedDyxz() {
                   <option value="disabled">{t("embedded.fast")}</option>
                   <option value="enabled">{t("embedded.deep")}</option>
                 </select>
-                {chat.isStreaming ? (
+                {chat.isStreaming || busy ? (
                   <button
                     type="button"
                     className={styles.send}
-                    aria-label={t("embedded.stop")}
-                    onClick={chat.cancelStream}
+                    aria-label={t(
+                      chat.isStreaming ? "embedded.stop" : "embedded.cancel",
+                    )}
+                    onClick={() => {
+                      if (chat.isStreaming) chat.cancelStream();
+                      else operation.current?.abort();
+                    }}
                   >
                     <Square size={16} />
                   </button>

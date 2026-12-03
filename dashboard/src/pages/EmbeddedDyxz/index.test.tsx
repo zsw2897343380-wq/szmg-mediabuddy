@@ -301,13 +301,22 @@ describe("embedded chat login gate", () => {
     expect(mocks.send.mock.calls[0][15]).toBe("apec");
   });
   it("keeps a verified business session across internal page navigation", async () => {
+    mocks.silent.mockResolvedValueOnce({
+      uid: "member-1",
+      token: "native-1",
+    });
     render(<EmbeddedDyxz path="/experts" />);
     await screen.findByText("business-page");
     fireEvent.click(screen.getByRole("link", { name: "open-knowledge" }));
     expect(screen.getByText("business-page")).toBeTruthy();
-    expect(mocks.native).toHaveBeenCalledTimes(1);
+    expect(mocks.silent).toHaveBeenCalledTimes(1);
+    expect(mocks.native).not.toHaveBeenCalled();
   });
   it("removes protected pages on session expiry and offers native login again", async () => {
+    mocks.silent.mockResolvedValueOnce({
+      uid: "member-1",
+      token: "native-1",
+    });
     render(<EmbeddedDyxz path="/tasks" />);
     await screen.findByText("business-page");
     act(() => {
@@ -317,7 +326,8 @@ describe("embedded chat login gate", () => {
     expect(screen.queryByText("business-page")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "登录并继续" }));
     await screen.findByText("business-page");
-    expect(mocks.native).toHaveBeenCalledTimes(2);
+    expect(mocks.silent).toHaveBeenCalledTimes(1);
+    expect(mocks.native).toHaveBeenCalledTimes(1);
   });
   it("hides the feature menu and starts a new task directly", async () => {
     render(<EmbeddedDyxz />);
@@ -343,10 +353,19 @@ describe("embedded chat login gate", () => {
     render(<EmbeddedDyxz path="/knowledge-bases" />);
     await screen.findByRole("button", { name: "登录并继续" });
     expect(screen.queryByText("business-page")).toBeNull();
+    expect(screen.queryByText(zh.embedded.authenticating)).toBeNull();
+    expect(mocks.silent).toHaveBeenCalledTimes(1);
+    expect(mocks.native).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "登录并继续" }));
+    await screen.findByRole("button", { name: "登录并继续" });
     fireEvent.click(screen.getByRole("button", { name: "登录并继续" }));
     await screen.findByText("business-page");
   });
   it("keeps the new task entry on a direct feature page", async () => {
+    mocks.silent.mockResolvedValueOnce({
+      uid: "member-1",
+      token: "native-1",
+    });
     render(<EmbeddedDyxz path="/tasks" />);
     await screen.findByText("business-page");
     expect(screen.queryByRole("button", { name: zh.embedded.menu })).toBeNull();
@@ -384,8 +403,12 @@ describe("embedded chat login gate", () => {
   it("authenticates on first send and sends the draft exactly once", async () => {
     render(<EmbeddedDyxz />);
     compose();
-    send();
-    send();
+    const form = screen
+      .getByRole("textbox", { name: "消息内容" })
+      .closest("form");
+    expect(form).not.toBeNull();
+    fireEvent.submit(form!);
+    fireEvent.submit(form!);
     await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
     expect(mocks.exchange).toHaveBeenCalledWith(
       { uid: "member-1", token: "native-1" },
@@ -512,6 +535,9 @@ describe("embedded chat login gate", () => {
     render(<EmbeddedDyxz />);
     compose();
     send();
+    expect(
+      screen.queryByText(zh.embedded.authenticating),
+    ).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "取消" }));
     await act(async () => resolve({ uid: "member-1", token: "native-1" }));
     expect(mocks.exchange).not.toHaveBeenCalled();
