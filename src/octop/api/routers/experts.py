@@ -209,6 +209,17 @@ class SharedExpertSummary(ExpertListingBody):
     updated_at: int
 
 
+class SharedExpertFile(BaseModel):
+    name: str = Field(description="Existing Markdown path in the shared snapshot")
+    content: str = Field(max_length=2_000_000)
+
+
+class UpdateExpertListingBody(ExpertListingBody):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=20_000)
+    file_contents: list[SharedExpertFile] | None = Field(default=None, max_length=2048)
+
+
 class BuiltinExpertCandidate(ExpertListingBody):
     template_id: str
     name: str
@@ -641,11 +652,11 @@ async def manage_shared_experts(
 @router.put(
     "/experts/management/listings/{expert_id}",
     response_model=SharedExpertSummary,
-    summary="Change shared expert categories and publication status",
+    summary="Update shared expert metadata, prompt files and publication status",
 )
 async def update_shared_expert(
     expert_id: str,
-    body: ExpertListingBody,
+    body: UpdateExpertListingBody,
     user: Any = Depends(require_permission("shared_experts_manage")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
@@ -655,9 +666,30 @@ async def update_shared_expert(
         server.services.shared_expert_category_repo,
         user,
         expert_id,
+        files_repo=server.services.control_file_repo,
         **body.model_dump(),
     )
     return await asyncio.to_thread(_published_summary_dict, row, server)
+
+
+@router.get(
+    "/experts/management/listings/{expert_id}/files",
+    response_model=list[SharedExpertFile],
+    summary="Read editable shared expert prompt files, including unpublished snapshots",
+    description="Requires shared_experts_manage. Updating these files affects future installations only.",
+)
+async def shared_expert_files(
+    expert_id: str,
+    user: Any = Depends(require_permission("shared_experts_manage")),
+    server: Any = Depends(get_server),
+) -> list[dict[str, str]]:
+    return await asyncio.to_thread(
+        shared_management.editable_files,
+        server.services.published_expert_repo,
+        server.services.control_file_repo,
+        user,
+        expert_id,
+    )
 
 
 @router.get(

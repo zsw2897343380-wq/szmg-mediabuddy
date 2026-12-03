@@ -52,6 +52,62 @@ async def test_private_creation_is_not_shared_and_cannot_publish(env: Any) -> No
         assert response.status_code == 403, (path, response.text)
 
 
+async def test_edit_shared_snapshot_preserves_other_files_and_identity(env: Any) -> None:
+    client, server, admin = env
+    peer = await create_user(client, admin, username="edit-viewer")
+    repo = server.services.published_expert_repo
+    files = server.services.control_file_repo
+    original = repo.create(
+        id="editable", slug="editable", name="Original", created_by="1", published=False
+    )
+    files.replace_tree(
+        files.PUBLISHED_EXPERT,
+        original.id,
+        [
+            ("SOUL.md", b"Original prompt"),
+            ("manifest.json", b"{}"),
+            ("avatar.png", b"\x00\xff"),
+        ],
+    )
+    path = f"/api/experts/management/listings/{original.id}"
+    assert (await client.get(f"{path}/files", headers=peer)).status_code == 403
+    assert (await client.get(f"{path}/files", headers=admin)).json() == [
+        {"name": "SOUL.md", "content": "Original prompt"}
+    ]
+    body = {
+        "primary_category": "media",
+        "category": "",
+        "published": False,
+        "name": "Updated",
+        "description": "New description",
+        "file_contents": [{"name": "SOUL.md", "content": "New prompt"}],
+    }
+    assert (await client.put(path, headers=peer, json=body)).status_code == 403
+    response = await client.put(path, headers=admin, json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()["name"] == "Updated"
+    assert response.json()["id"] == original.id
+    assert dict(files.list_files(files.PUBLISHED_EXPERT, original.id)) == {
+        "SOUL.md": b"New prompt",
+        "manifest.json": b"{}",
+        "avatar.png": b"\x00\xff",
+    }
+    for invalid in ("../SOUL.md", "manifest.json", "missing.md"):
+        rejected = await client.put(
+            path,
+            headers=admin,
+            json={
+                **body,
+                "name": "Must not save",
+                "file_contents": [{"name": invalid, "content": "bad"}],
+            },
+        )
+        assert rejected.status_code == 400, rejected.text
+    assert repo.get(original.id).name == "Updated"
+    assert repo.get(original.id).pk == original.pk
+    assert repo.get(original.id).published is False
+
+
 async def test_delegated_manager_publishes_builtin_and_relists_snapshot(env: Any) -> None:
     client, server, admin = env
     manager = await create_user(

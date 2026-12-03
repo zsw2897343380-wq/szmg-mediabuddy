@@ -100,6 +100,9 @@
     "deleteConfirm": "Delete “{{name}}”?"
   },
   "sharedExperts": {
+    "promptFile": "Prompt file",
+    "promptContent": "File content",
+    "updateHint": "Updates apply to future installations. Existing personal experts are unchanged.",
     "nameRequired": "Enter an expert name",
     "title": "Shared expert management",
     "subtitle": "Manage shared experts, categories and publication status",
@@ -8515,6 +8518,11 @@
     "uncategorized": "Uncategorized"
   },
   "sharedSkills": {
+    "content": "Skill content (SKILL.md)",
+    "replaceZip": "Upload a new ZIP version (optional)",
+    "replaceZipHint": "Upload a ZIP containing one skill. Saving replaces all files and preserves the identifier and categories. Existing personal copies are unchanged.",
+    "singleZipRequired": "Upload a ZIP containing exactly one skill to update this entry.",
+    "replacementReady": "The new version is ready. Save to replace all skill files.",
     "title": "Shared skill management",
     "subtitle": "Manage shared skills, categories and publication status.",
     "catalog": "Shared skills",

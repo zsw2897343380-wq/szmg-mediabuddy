@@ -82,6 +82,17 @@ class CategoryBody(BaseModel):
 
 class ListingBody(CategoryBody):
     published: bool = True
+    raw: str | None = Field(
+        default=None,
+        max_length=2_000_000,
+        description="Updated SKILL.md; other files are preserved",
+    )
+    files: list[SkillFile] | None = Field(
+        default=None,
+        min_length=1,
+        max_length=2048,
+        description="Optional complete replacement skill tree; takes precedence over raw",
+    )
 
 
 class BuiltinSkillSummary(SharedSkillSummary):
@@ -187,7 +198,7 @@ async def builtin_skills(
 @router.put(
     "/management/skills/{slug}",
     response_model=SkillResult,
-    summary="Change shared categories and publication status",
+    summary="Update shared skill content, categories and publication status",
     description="Requires shared_skills_manage. Unpublished skills cannot be browsed or newly installed; existing personal copies remain.",
 )
 async def update_listing(
@@ -198,6 +209,24 @@ async def update_listing(
 ) -> SkillResult:
     await asyncio.to_thread(store.update_listing, slug, user, **body.model_dump())
     return SkillResult(slug=slug)
+
+
+@router.get(
+    "/management/skills/{slug}",
+    response_model=SharedSkillDetail,
+    summary="Read shared skill content for editing, including unpublished skills",
+)
+async def management_skill_detail(
+    slug: str,
+    request: Request,
+    store: SharedSkillCatalog = Depends(catalog),
+    user: User = Depends(require_permission("shared_skills_manage")),
+) -> SharedSkillDetail:
+    return SharedSkillDetail.model_validate(
+        await asyncio.to_thread(
+            store.management_detail, slug, user, resolve_request_locale(request)
+        )
+    )
 
 
 @router.post(

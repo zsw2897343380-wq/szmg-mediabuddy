@@ -44,6 +44,43 @@ def payload(category: str = "新闻写作") -> dict[str, Any]:
     }
 
 
+async def test_edit_and_replace_unpublished_skill_preserves_identity(env: Any) -> None:
+    client, server, admin = env
+    reader = await create_user(client, admin, username="edit-reader", permissions=[])
+    await client.post("/api/shared-skills", headers=admin, json={**payload(), "published": False})
+    repo = server.services.shared_skill_repo
+    original = repo.get("news")
+    path = "/api/shared-skills/management/skills/news"
+    assert (await client.get(path, headers=reader)).status_code == 403
+    assert (await client.get(path, headers=admin)).json()["raw"].endswith("# Instructions")
+    body = {
+        "primary_category": "媒体技能",
+        "category": "新闻写作",
+        "published": False,
+        "raw": "# Updated",
+    }
+    assert (await client.put(path, headers=reader, json=body)).status_code == 403
+    response = await client.put(path, headers=admin, json=body)
+    assert response.status_code == 200, response.text
+    assert dict(repo.files("news"))["SKILL.md"] == b"# Updated"
+    assert dict(repo.files("news"))["scripts/data.bin"] == b"\x00\xff"
+    invalid = {**body, "files": [{"path": "../bad", "content_base64": "YQ=="}]}
+    assert (await client.put(path, headers=admin, json=invalid)).status_code == 400
+    assert dict(repo.files("news"))["SKILL.md"] == b"# Updated"
+    replacement = [
+        {"path": "SKILL.md", "content_base64": base64.b64encode(b"# New version").decode()}
+    ]
+    assert (
+        await client.put(path, headers=admin, json={**body, "files": replacement})
+    ).status_code == 200
+    assert dict(repo.files("news")) == {"SKILL.md": b"# New version"}
+    updated = repo.get("news")
+    assert updated["skill_id"] == original["skill_id"]
+    assert updated["created_by"] == original["created_by"]
+    assert updated["published"] == 0
+    assert updated["manifest"] == "# New version"
+
+
 async def test_published_skill_visible_to_all_without_package(env: Any) -> None:
     client, server, admin = env
     reader = await create_user(client, admin, username="catalog-reader", permissions=[])

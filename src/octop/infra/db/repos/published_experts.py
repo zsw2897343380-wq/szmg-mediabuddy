@@ -163,14 +163,37 @@ class PublishedExpertRepo:
         return row
 
     def update_listing(
-        self, expert_id: str, *, primary_category: str, category: str, published: bool
+        self,
+        expert_id: str,
+        *,
+        primary_category: str,
+        category: str,
+        published: bool,
+        name: str | None = None,
+        description: str | None = None,
+        file_contents: list[dict[str, str]] | None = None,
     ) -> PublishedExpertRow | None:
         with self._db.transaction() as conn:
             conn.execute(
                 "UPDATE published_experts SET primary_category = ?, category = ?, "
-                "published = ?, updated_at = ? WHERE published_expert_id = ?",
-                (primary_category, category, int(published), now_ts(), expert_id),
+                "published = ?, updated_at = ?, name = COALESCE(?, name), "
+                "description = COALESCE(?, description) WHERE published_expert_id = ?",
+                (
+                    primary_category,
+                    category,
+                    int(published),
+                    now_ts(),
+                    name,
+                    description,
+                    expert_id,
+                ),
             )
+            for part in file_contents or []:
+                conn.execute(
+                    "UPDATE control_files SET content = ? WHERE namespace = 'published_expert' "
+                    "AND owner_id = ? AND path = ?",
+                    (part["content"].encode("utf-8"), expert_id, part["name"]),
+                )
         return self.get(expert_id)
 
     def delete(self, expert_id: str) -> None:

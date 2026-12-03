@@ -10,6 +10,8 @@ import SharedSkillsPage from "./SharedSkills";
 
 const mocks = vi.hoisted(() => ({
   management: vi.fn(),
+  managementDetail: vi.fn(),
+  parseZip: vi.fn(),
   builtins: vi.fn(),
   updateListing: vi.fn(),
   publishBuiltin: vi.fn(),
@@ -17,6 +19,9 @@ const mocks = vi.hoisted(() => ({
   permissions: ["shared_skills_manage"],
 }));
 vi.mock("../../api/modules/sharedSkills", () => ({ sharedSkillsApi: mocks }));
+vi.mock("../Agent/Skills/components/parseSkillZip", () => ({
+  parseSkillZip: mocks.parseZip,
+}));
 vi.mock("../../api/modules/sharedCategories", () => ({
   sharedCategoriesApi: { list: mocks.categories },
 }));
@@ -55,6 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.permissions = ["shared_skills_manage"];
   mocks.management.mockResolvedValue([shared]);
+  mocks.managementDetail.mockResolvedValue({ ...shared, raw: "# Original" });
   mocks.builtins.mockResolvedValue([
     {
       ...shared,
@@ -158,7 +164,63 @@ it("keeps the dialog and displays a failed save", async () => {
   mocks.updateListing.mockRejectedValueOnce(new Error("Save rejected"));
   render(<SharedSkillsPage />);
   fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
-  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  fireEvent.click(await screen.findByRole("button", { name: "common.save" }));
   expect(await screen.findByText("Save rejected")).toBeInTheDocument();
   expect(screen.getByRole("dialog")).toBeInTheDocument();
+});
+
+it("saves edited skill content under the existing slug", async () => {
+  render(<SharedSkillsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+  fireEvent.change(await screen.findByLabelText("sharedSkills.content"), {
+    target: { value: "# Updated" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  await waitFor(() =>
+    expect(mocks.updateListing).toHaveBeenCalledWith("news", {
+      primary_category: "推荐工具",
+      category: "写作",
+      published: true,
+      raw: "# Updated",
+    }),
+  );
+});
+
+it("replaces files under the selected slug even when the ZIP folder has a new name", async () => {
+  mocks.parseZip.mockResolvedValue([
+    {
+      slug: "new-folder",
+      files: [{ path: "SKILL.md", contentBase64: "bmV3" }],
+    },
+  ]);
+  render(<SharedSkillsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+  fireEvent.change(await screen.findByLabelText("sharedSkills.replaceZip"), {
+    target: { files: [new File(["zip"], "update.zip")] },
+  });
+  await screen.findByText("sharedSkills.replacementReady");
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  await waitFor(() =>
+    expect(mocks.updateListing).toHaveBeenCalledWith("news", {
+      primary_category: "推荐工具",
+      category: "写作",
+      published: true,
+      files: [{ path: "SKILL.md", content_base64: "bmV3" }],
+    }),
+  );
+});
+
+it("rejects multi-skill ZIPs before saving", async () => {
+  mocks.parseZip.mockResolvedValue([
+    { slug: "one", files: [] },
+    { slug: "two", files: [] },
+  ]);
+  render(<SharedSkillsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+  fireEvent.change(await screen.findByLabelText("sharedSkills.replaceZip"), {
+    target: { files: [new File(["zip"], "many.zip")] },
+  });
+  await screen.findByText("sharedSkills.singleZipRequired");
+  expect(mocks.updateListing).not.toHaveBeenCalled();
+  expect(screen.queryByText("sharedSkills.replacementReady")).toBeNull();
 });

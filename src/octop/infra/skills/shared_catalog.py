@@ -158,15 +158,52 @@ class SharedSkillCatalog:
         primary_category: str,
         category: str,
         published: bool,
+        raw: str | None = None,
+        files: list[dict[str, str]] | None = None,
     ) -> None:
         self._require_manager(user)
+        normalized = None
+        if files is not None or raw is not None:
+            try:
+                if files is not None:
+                    normalized = list(
+                        normalize_skill_files(
+                            [
+                                (
+                                    part["path"],
+                                    base64.b64decode(part["content_base64"], validate=True),
+                                )
+                                for part in files
+                            ]
+                        )
+                    )
+                    raw = next(
+                        data.decode("utf-8") for path, data in normalized if path == "SKILL.md"
+                    )
+                else:
+                    list(normalize_skill_files([("SKILL.md", (raw or "").encode("utf-8"))]))
+            except (SkillPackageError, ValueError, binascii.Error) as exc:
+                raise OctopError(ErrorCode.SLASH_BAD_ARGS, str(exc)) from exc
         primary_category, category = validate_assignment(
             self.categories, primary_category, category
         )
         if not self.repo.update_listing(
-            slug, primary_category=primary_category, category=category, published=published
+            slug,
+            primary_category=primary_category,
+            category=category,
+            published=published,
+            raw=raw,
+            files=normalized,
         ):
             raise OctopError.localized(ErrorCode.NOT_FOUND)
+
+    def management_detail(self, slug: str, user: User, locale: Locale) -> dict[str, Any]:
+        self._require_manager(user)
+        row = self.repo.get(slug)
+        if row is None:
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
+        _, body = parse_frontmatter(row["manifest"])
+        return {**self._summary(row, locale), "raw": row["manifest"], "body": body}
 
     def detail(self, slug: str, locale: Locale) -> dict[str, Any]:
         row = self.repo.get(slug)

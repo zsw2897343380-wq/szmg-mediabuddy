@@ -100,6 +100,9 @@
     "deleteConfirm": "确定删除“{{name}}”吗？"
   },
   "sharedExperts": {
+    "promptFile": "提示词文件",
+    "promptContent": "文件内容",
+    "updateHint": "更新用于之后的安装或召唤，已经创建的个人专家不受影响。",
     "nameRequired": "请输入专家名称",
     "title": "共享专家管理",
     "subtitle": "管理所有人可召唤的专家、分类和上下架状态",
@@ -8515,6 +8518,11 @@
     "uncategorized": "未分类"
   },
   "sharedSkills": {
+    "content": "技能内容（SKILL.md）",
+    "replaceZip": "上传新版本 ZIP（可选）",
+    "replaceZipHint": "上传只包含一个技能的 ZIP，保存后替换此技能的全部文件，保留原标识及分类。已安装的个人副本不受影响。",
+    "singleZipRequired": "更新时请上传只包含一个技能的 ZIP。",
+    "replacementReady": "新版本已就绪，点击保存后替换全部技能文件。",
     "title": "共享技能管理",
     "subtitle": "管理全员共享的技能、分类及上架状态。",
     "catalog": "共享技能",

@@ -20,11 +20,18 @@ export interface SharedSkillListing {
   primary_category: string;
   category: string;
   published: boolean;
+  raw?: string;
+  files?: { path: string; content_base64: string }[];
 }
 export interface BuiltinSharedSkill extends SharedSkill {
   conflict: boolean;
 }
 export const sharedSkillsApi = {
+  managementDetail: (slug: string) =>
+    request<SharedSkillDetail>(
+      `/shared-skills/management/skills/${encodeURIComponent(slug)}`,
+      { cache: "no-store" },
+    ),
   management: () =>
     request<SharedSkill[]>("/shared-skills/management/skills", {
       cache: "no-store",

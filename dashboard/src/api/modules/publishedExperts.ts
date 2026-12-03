@@ -110,7 +110,19 @@ export const publishedExpertsApi = {
   management: () => request<ManagedExpert[]>("/experts/management/listings"),
   builtins: () =>
     request<BuiltinExpertCandidate[]>("/experts/management/builtins"),
-  updateListing: (id: string, body: ExpertListingBody) =>
+  editableFiles: (id: string) =>
+    request<{ name: string; content: string }[]>(
+      `/experts/management/listings/${encodeURIComponent(id)}/files`,
+      { cache: "no-store" },
+    ),
+  updateListing: (
+    id: string,
+    body: ExpertListingBody & {
+      name?: string;
+      description?: string;
+      file_contents?: { name: string; content: string }[];
+    },
+  ) =>
     request<ManagedExpert>(
       `/experts/management/listings/${encodeURIComponent(id)}`,
       {

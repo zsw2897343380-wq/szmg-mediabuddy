@@ -11,6 +11,7 @@ import SharedExpertsPage from "./SharedExperts";
 
 const mocks = vi.hoisted(() => ({
   management: vi.fn(),
+  editableFiles: vi.fn(),
   builtins: vi.fn(),
   updateListing: vi.fn(),
   publishBuiltin: vi.fn(),
@@ -80,6 +81,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.permissions = ["shared_experts_manage"];
   mocks.management.mockResolvedValue([listed]);
+  mocks.editableFiles.mockResolvedValue([
+    { name: "SOUL.md", content: "Original" },
+  ]);
   mocks.builtins.mockResolvedValue([
     {
       template_id: "general",
@@ -127,6 +131,28 @@ const show = () =>
       <SharedExpertsPage />
     </MemoryRouter>,
   );
+it("updates metadata and prompt content without publishing a new expert", async () => {
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+  fireEvent.change(await screen.findByLabelText("sharedExperts.name"), {
+    target: { value: "Updated expert" },
+  });
+  fireEvent.change(screen.getByLabelText("sharedExperts.promptContent"), {
+    target: { value: "Updated prompt" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  await waitFor(() =>
+    expect(mocks.updateListing).toHaveBeenCalledWith("shared", {
+      primary_category: "media",
+      category: "新闻",
+      published: true,
+      name: "Updated expert",
+      description: "A snapshot",
+      file_contents: [{ name: "SOUL.md", content: "Updated prompt" }],
+    }),
+  );
+  expect(mocks.publish).not.toHaveBeenCalled();
+});
 it("requires its own permission and does not load private data without it", () => {
   mocks.permissions = ["shared_skills_manage"];
   show();

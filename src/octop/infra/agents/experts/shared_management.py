@@ -8,6 +8,7 @@ from octop.infra.agents.experts.catalog import ExpertCatalog
 from octop.infra.agents.experts.publish import resolve_published_expert_slug
 from octop.infra.agents.experts.snapshot_store import delete_snapshot, persist_snapshot_dir
 from octop.infra.catalog_categories import validate_assignment
+from octop.infra.db.repos.control_files import ControlFileRepo
 from octop.infra.db.repos.published_experts import PublishedExpertRepo, PublishedExpertRow
 from octop.infra.db.repos.shared_categories import SharedCategoryRepo
 from octop.infra.errors import ErrorCode, OctopError
@@ -40,15 +41,56 @@ def update_listing(
     primary_category: str,
     category: str,
     published: bool,
+    name: str | None = None,
+    description: str | None = None,
+    file_contents: list[dict[str, str]] | None = None,
+    files_repo: ControlFileRepo | None = None,
 ) -> PublishedExpertRow:
     require_manager(user)
+    if name is not None:
+        name = name.strip()
+        if not name:
+            raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS)
+    if file_contents is not None:
+        assert files_repo is not None
+        allowed = {part["name"] for part in editable_files(repo, files_repo, user, expert_id)}
+        names = [part["name"] for part in file_contents]
+        if len(set(names)) != len(names) or any(path not in allowed for path in names):
+            raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS)
     primary_category, category = validate_assignment(categories, primary_category, category)
     row = repo.update_listing(
-        expert_id, primary_category=primary_category, category=category, published=published
+        expert_id,
+        primary_category=primary_category,
+        category=category,
+        published=published,
+        name=name,
+        description=description,
+        file_contents=file_contents,
     )
     if row is None:
         raise OctopError.localized(ErrorCode.NOT_FOUND)
     return row
+
+
+def editable_files(
+    repo: PublishedExpertRepo,
+    files_repo: ControlFileRepo,
+    user: User,
+    expert_id: str,
+) -> list[dict[str, str]]:
+    require_manager(user)
+    if repo.get(expert_id) is None:
+        raise OctopError.localized(ErrorCode.NOT_FOUND)
+    result = []
+    for path, content in files_repo.list_files(ControlFileRepo.PUBLISHED_EXPERT, expert_id):
+        if not path.lower().endswith(".md"):
+            continue
+        try:
+            text = content.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        result.append({"name": path, "content": text})
+    return result
 
 
 def builtin_candidates(

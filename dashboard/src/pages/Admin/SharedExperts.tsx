@@ -66,6 +66,8 @@ export default function SharedExpertsPage() {
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [files, setFiles] = useState<{ name: string; content: string }[]>([]);
+  const [selectedFile, setSelectedFile] = useState("");
   const reload = useCallback(() => setRevision((value) => value + 1), []);
   useEffect(() => {
     if (!canManage) return;
@@ -133,14 +135,28 @@ export default function SharedExpertsPage() {
       (value) => value.toLowerCase().includes(query.trim().toLowerCase()),
     ),
   );
-  const edit = (row: Row) => {
-    setEditing(row);
-    setPrimary(row.primary_category);
-    setCategory(row.category);
-    setPublished(row.listing ? row.published : true);
-    setName(row.name);
-    setDescription(row.description);
-    setSaveError("");
+  const edit = async (row: Row) => {
+    if (saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const contents = row.listing
+        ? await publishedExpertsApi.editableFiles(row.listing.id)
+        : [];
+      setFiles(contents);
+      setSelectedFile(contents[0]?.name ?? "");
+      setEditing(row);
+      setPrimary(row.primary_category);
+      setCategory(row.category);
+      setPublished(row.listing ? row.published : true);
+      setName(row.listing?.name ?? row.name);
+      setDescription(row.listing?.description ?? row.description);
+      setSaveError("");
+    } catch (err) {
+      setError(apiErrorMessage(err, t("experts.loadFailed"), t));
+    } finally {
+      setSaving(false);
+    }
   };
   const save = async () => {
     if (!editing || saving) return;
@@ -148,7 +164,7 @@ export default function SharedExpertsPage() {
       setSaveError(t("sharedSkills.primaryRequired"));
       return;
     }
-    if (!editing.listing && editing.agentId && !name.trim()) {
+    if ((editing.listing || editing.agentId) && !name.trim()) {
       setSaveError(t("sharedExperts.nameRequired"));
       return;
     }
@@ -161,7 +177,12 @@ export default function SharedExpertsPage() {
     };
     try {
       if (editing.listing)
-        await publishedExpertsApi.updateListing(editing.listing.id, body);
+        await publishedExpertsApi.updateListing(editing.listing.id, {
+          ...body,
+          name: name.trim(),
+          description,
+          file_contents: files,
+        });
       else if (editing.templateId)
         await publishedExpertsApi.publishBuiltin(editing.templateId, body);
       else if (editing.agentId)
@@ -369,7 +390,7 @@ export default function SharedExpertsPage() {
                   onFinish={() => void save()}
                   aria-label={t("sharedExperts.editListing")}
                 >
-                  {editing?.agentId && !editing.listing && (
+                  {(editing?.agentId || editing?.listing) && (
                     <>
                       <Form.Item
                         label={t("sharedExperts.name")}
@@ -397,6 +418,53 @@ export default function SharedExpertsPage() {
                             setDescription(event.target.value)
                           }
                           disabled={saving}
+                        />
+                      </Form.Item>
+                    </>
+                  )}
+                  {files.length > 0 && (
+                    <>
+                      <Form.Item
+                        label={t("sharedExperts.promptFile")}
+                        htmlFor="shared-expert-file"
+                      >
+                        <select
+                          id="shared-expert-file"
+                          value={selectedFile}
+                          disabled={saving}
+                          onChange={(event) =>
+                            setSelectedFile(event.target.value)
+                          }
+                        >
+                          {files.map((file) => (
+                            <option key={file.name} value={file.name}>
+                              {file.name}
+                            </option>
+                          ))}
+                        </select>
+                      </Form.Item>
+                      <Form.Item
+                        label={t("sharedExperts.promptContent")}
+                        htmlFor="shared-expert-content"
+                        help={t("sharedExperts.updateHint")}
+                      >
+                        <Input.TextArea
+                          id="shared-expert-content"
+                          rows={12}
+                          disabled={saving}
+                          value={
+                            files.find((file) => file.name === selectedFile)
+                              ?.content ?? ""
+                          }
+                          onChange={(event) =>
+                            setFiles((current) =>
+                              current.map((file) =>
+                                file.name === selectedFile
+                                  ? { ...file, content: event.target.value }
+                                  : file,
+                              ),
+                            )
+                          }
                         />
                       </Form.Item>
                     </>

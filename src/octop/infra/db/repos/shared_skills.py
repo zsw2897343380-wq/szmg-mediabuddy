@@ -83,9 +83,37 @@ class SharedSkillRepo:
         return True
 
     def update_listing(
-        self, slug: str, *, primary_category: str, category: str, published: bool
+        self,
+        slug: str,
+        *,
+        primary_category: str,
+        category: str,
+        published: bool,
+        raw: str | None = None,
+        files: list[tuple[str, bytes]] | None = None,
     ) -> bool:
         with self._db.transaction() as conn:
+            if raw is not None:
+                conn.execute("UPDATE shared_skills SET manifest = ? WHERE slug = ?", (raw, slug))
+                conn.execute(
+                    "UPDATE shared_skill_files SET content = ? WHERE path = 'SKILL.md' "
+                    "AND skill_id = (SELECT skill_id FROM shared_skills WHERE slug = ?)",
+                    (raw.encode("utf-8"), slug),
+                )
+            if files is not None:
+                row = conn.execute(
+                    "SELECT skill_id FROM shared_skills WHERE slug = ?", (slug,)
+                ).fetchone()
+                if row is None:
+                    return False
+                conn.execute(
+                    "DELETE FROM shared_skill_files WHERE skill_id = ?", (row["skill_id"],)
+                )
+                for path, content in files:
+                    conn.execute(
+                        "INSERT INTO shared_skill_files (skill_id, path, content) VALUES (?, ?, ?)",
+                        (row["skill_id"], path, content),
+                    )
             return bool(
                 conn.execute(
                     "UPDATE shared_skills SET primary_category = ?, category = ?, published = ?,"
