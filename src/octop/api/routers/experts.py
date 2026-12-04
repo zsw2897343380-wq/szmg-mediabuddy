@@ -27,6 +27,7 @@ from octop.api.common.validators import assert_user_backend_root_dirs
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.experts import shared_management
 from octop.infra.agents.experts.avatar import (
+    avatar_etag,
     display_published_expert_icon_url,
     public_portrait_icon_url,
 )
@@ -39,6 +40,7 @@ from octop.infra.agents.experts.catalog import (
     preview_file_paths,
     preview_paths_from_expert_dir,
     read_text_file_contents,
+    resolve_expert_icon_url,
 )
 from octop.infra.agents.experts.composer_files import (
     ComposerApplyReport,
@@ -392,7 +394,11 @@ def _portal_hub_item(
         "description": _localized_pair(item.get("description")),
         "scene": str(item.get("scene") or ""),
         "sub_scene": str(item.get("sub_scene") or ""),
-        "icon_url": item.get("icon_url") if isinstance(item.get("icon_url"), str) else None,
+        "icon_url": resolve_expert_icon_url(
+            str(item.get("slug") or item.get("id") or ""),
+            item.get("icon_url"),
+            scene=str(item.get("scene") or "") or None,
+        ),
         "icon_name": item.get("icon_name") if isinstance(item.get("icon_name"), str) else None,
         "color": item.get("color") if isinstance(item.get("color"), str) else None,
         "skill_slugs": slugs,
@@ -757,6 +763,7 @@ async def list_published_experts(
 )
 async def get_published_expert_avatar(
     expert_id: str,
+    request: Request,
     _: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> Response:
@@ -766,7 +773,17 @@ async def get_published_expert_avatar(
     if found is None:
         raise OctopError(ErrorCode.NOT_FOUND, "avatar not uploaded")
     data, media_type = found
-    return Response(content=data, media_type=media_type)
+    etag = avatar_etag(data)
+    headers = {
+        "Cache-Control": "private, no-cache",
+        "ETag": etag,
+    }
+    if_none_match = request.headers.get("if-none-match", "")
+    if if_none_match == "*" or any(
+        tag.strip().removeprefix("W/") == etag for tag in if_none_match.split(",")
+    ):
+        return Response(status_code=304, headers=headers)
+    return Response(content=data, media_type=media_type, headers=headers)
 
 
 @router.get("/experts/published/{expert_id}", summary="Get published expert template detail")
@@ -1150,6 +1167,32 @@ async def install_expert_hub_item(
         "bootstrap_pending": not server.app_runtime.agent_registry.is_bootstrapped(row.agent_id),
         **report.as_api_fields(),
     }
+
+
+@router.get(
+    "/experts/default-prompt-files",
+    response_model=list[ComposerFileOverrideBody],
+    summary="Get the default Markdown files for a new expert workspace",
+)
+async def get_default_prompt_files(
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> list[dict[str, str]]:
+    from octop_harness.builtin.templates import iter_md_template_files  # noqa: PLC0415
+
+    from octop.infra.agents.workspace.dir import DEFAULT_SYSTEM_FILES_PATH  # noqa: PLC0415
+
+    locale = resolve_user_locale(user_repo=server.services.user_repo, user_id=user.id)
+    files = await asyncio.to_thread(iter_md_template_files, locale)
+    return [
+        {
+            "name": name,
+            "content": content.decode("utf-8").replace(
+                "{{BOOTSTRAP_MARKER}}", f"{DEFAULT_SYSTEM_FILES_PATH}/.bootstrapped"
+            ),
+        }
+        for name, content in files
+    ]
 
 
 @router.get("/experts/{expert_id}")

@@ -34,6 +34,8 @@ const ROUTE_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   "/admin/shared-skills": () => import("../pages/Admin/SharedSkills"),
   "/admin/shared-experts": () => import("../pages/Admin/SharedExperts"),
   "/admin/users": () => import("../pages/Admin/Users"),
+  "/personalization/memory/settings/global": () =>
+    import("../pages/Agent/Personalization"),
   "/admin/backend": () => import("../pages/Admin/Storage"),
   "/admin/plugins": () => import("../pages/Admin/Plugins"),
   "/admin/security": () => import("../pages/Settings/Security"),

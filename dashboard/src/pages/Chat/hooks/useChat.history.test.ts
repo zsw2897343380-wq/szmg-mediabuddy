@@ -171,12 +171,19 @@ describe("history failures", () => {
           id: "local-user",
           role: "user",
           content: "继续做",
-          timestamp: Date.now(),
+          timestamp: 5_000,
         });
       });
       resolveHistory({
         thread_id: thread,
-        messages: [{ id: "old", role: "assistant", content: "之前的回复" }],
+        messages: [
+          {
+            id: "old",
+            timestamp: 1_000,
+            role: "assistant",
+            content: "之前的回复",
+          },
+        ],
         has_more: false,
       });
       await act(async () => {

@@ -21,6 +21,7 @@ USER_TURN_WS_KEYS = frozenset(
         "mcp_servers",
         "knowledge_base_ids",
         "skills",
+        "capsule_id",
         "messages",
         "target_agent_ids",
         "delivery",
