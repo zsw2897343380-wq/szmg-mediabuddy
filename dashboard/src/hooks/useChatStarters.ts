@@ -3,24 +3,26 @@ import { useTranslation } from "react-i18next";
 import {
   chatStartersApi,
   type StarterConfig,
-  type StarterMode,
 } from "../api/modules/chatStarters";
 import { apiErrorMessage } from "../utils/apiError";
 
-export function defaultCapsule(mode?: StarterMode) {
-  return (
-    mode?.capsules.find((c) => c.id === mode.default_capsule_id) ??
-    mode?.capsules[0]
-  );
-}
-
-export function useChatStarters() {
+export function useChatStarters(conversationKey = "") {
   const { t, i18n } = useTranslation();
   const translator = useRef(t);
   translator.current = t;
   const [config, setConfig] = useState<StarterConfig | null>(null);
-  const [modeId, setModeId] = useState("");
-  const [capsuleId, setCapsuleId] = useState<string | null>(null);
+  const [storedSelection, setSelection] = useState({
+    conversationKey,
+    modeId: null as string | null,
+    capsuleId: null as string | null,
+  });
+  // Reset before rendering a different conversation so a stale selection can
+  // never reach its composer. null means inherit; "" explicitly clears a scene.
+  const selection =
+    storedSelection.conversationKey === conversationKey
+      ? storedSelection
+      : { conversationKey, modeId: null, capsuleId: null };
+  if (selection !== storedSelection) setSelection(selection);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   useEffect(() => {
@@ -45,24 +47,39 @@ export function useChatStarters() {
       active = false;
     };
   }, [version, i18n.language]);
-  const mode = config?.modes.find((m) => m.id === modeId) ?? config?.modes[0];
-  const capsule =
-    capsuleId === ""
-      ? undefined
-      : mode?.capsules.find((c) => c.id === capsuleId) ?? defaultCapsule(mode);
+  const mode =
+    selection.modeId === null
+      ? config?.modes[0]
+      : config?.modes.find((m) => m.id === selection.modeId);
+  const displayMode = mode ?? config?.modes[0];
+  const capsule = displayMode?.capsules.find(
+    (c) => c.id === selection.capsuleId,
+  );
   const selectMode = (id: string) => {
-    setModeId(id);
-    setCapsuleId(null);
+    setSelection({
+      conversationKey,
+      modeId: mode?.id === id ? "" : id,
+      capsuleId: "",
+    });
   };
+  const selectCapsule = (id: string) =>
+    setSelection({ ...selection, capsuleId: id });
+  const reset = useCallback(
+    () => setSelection({ conversationKey, modeId: null, capsuleId: null }),
+    [conversationKey],
+  );
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const label = (zh: string, en?: string) =>
     i18n.language.startsWith("zh") ? zh : en || zh;
   return {
     config,
     mode,
+    displayMode,
     capsule,
     selectMode,
-    selectCapsule: setCapsuleId,
+    selectCapsule,
+    capsuleId: selection.capsuleId === null ? undefined : capsule?.id ?? "",
+    reset,
     label,
     error,
     reload,

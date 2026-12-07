@@ -9490,6 +9490,32 @@
     "lifecycleHint": "Published skills are available to all users. Unpublishing preserves installed personal copies and built-in agent capabilities."
   },
   "embedded": {
+    "suggestions": {
+      "task": {
+        "title": "Start a task",
+        "prompt": "Help me complete this task. Check the workspace first, and ask only for what is still missing:\n\n"
+      },
+      "plan": {
+        "title": "Make a plan",
+        "prompt": "Don't change files yet. Write a plan for this goal: steps, materials, and what done looks like.\n\n"
+      },
+      "analyze": {
+        "title": "Analyze the situation",
+        "prompt": "From the situation below, list the issues, risks, and what to handle first. Don't invent facts I didn't provide:\n\n"
+      },
+      "result": {
+        "title": "Produce a result",
+        "prompt": "Produce a ready-to-use result, with the conclusion first. My request and materials are:\n\n"
+      },
+      "refine": {
+        "title": "Refine a draft",
+        "prompt": "Refine the draft below: say what you will change, then give the full revised text.\n\n"
+      },
+      "remember": {
+        "title": "Remember a preference",
+        "prompt": "Remember this preference and apply it next time without asking again:\n\n"
+      }
+    },
     "features": "All features",
     "home": "Back to chat home",
     "loginRequired": "Sign in with First Scene to use this feature.",

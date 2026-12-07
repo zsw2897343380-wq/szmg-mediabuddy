@@ -95,9 +95,20 @@ export default function EmbeddedDyxz() {
     };
   }, []);
 
-  const starters = useChatStarters();
+  const starters = useChatStarters(`${agentId ?? ""}/${threadId ?? ""}`);
   const { config, label } = starters;
   const selected = starters.capsule;
+  const suggestions = selected
+    ? selected.templates.map((item) => ({
+        id: item.id,
+        title: label(item.title, item.title_en),
+        prompt: label(item.prompt, item.prompt_en),
+      }))
+    : ["task", "plan", "analyze", "result", "refine", "remember"].map((id) => ({
+        id,
+        title: t(`embedded.suggestions.${id}.title`),
+        prompt: t(`embedded.suggestions.${id}.prompt`),
+      }));
 
   useEffect(() => {
     if (threadId && agentId) void loadHistory(threadId);
@@ -342,7 +353,7 @@ export default function EmbeddedDyxz() {
         undefined,
         undefined,
         undefined,
-        !threadId || changed ? selected?.id ?? "" : undefined,
+        !threadId || changed ? selected?.id ?? "" : starters.capsuleId,
       );
       setDraft("");
       setFiles([]);
@@ -351,6 +362,8 @@ export default function EmbeddedDyxz() {
 
   function newChat() {
     if (busy || chat.isStreaming) return;
+    starters.reset();
+    setOffset(0);
     setThreadId(null);
     setDraft("");
     setFiles([]);
@@ -539,7 +552,7 @@ export default function EmbeddedDyxz() {
                   </div>
                 )}
                 <div className={styles.skills}>
-                  {starters.mode?.capsules.map((item) => (
+                  {starters.displayMode?.capsules.map((item) => (
                     <button
                       type="button"
                       key={item.id}
@@ -558,37 +571,34 @@ export default function EmbeddedDyxz() {
                     </button>
                   ))}
                 </div>
-                <div className={styles.section}>
-                  <span>{t("embedded.try")}</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOffset(
-                        (offset + 1) % (selected?.templates.length || 1),
-                      )
-                    }
-                  >
-                    <RefreshCw size={14} />
-                    {t("embedded.shuffle")}
-                  </button>
-                </div>
+                {suggestions.length > 0 && (
+                  <div className={styles.section}>
+                    <span>{t("embedded.try")}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setOffset((offset + 1) % suggestions.length)
+                      }
+                    >
+                      <RefreshCw size={14} />
+                      {t("embedded.shuffle")}
+                    </button>
+                  </div>
+                )}
                 <div className={styles.tasks}>
-                  {selected?.templates.map((_, i) => {
-                    const item =
-                      selected.templates[
-                        (i + offset) % selected.templates.length
-                      ];
+                  {suggestions.map((_, i) => {
+                    const item = suggestions[(i + offset) % suggestions.length];
                     return (
                       <button
                         type="button"
                         key={item.id}
                         disabled={busy}
                         onClick={() => {
-                          setDraft(label(item.prompt, item.prompt_en));
+                          setDraft(item.prompt);
                           input.current?.focus();
                         }}
                       >
-                        <span>{label(item.title, item.title_en)}</span>
+                        <span>{item.title}</span>
                         <ArrowUpRight size={17} />
                       </button>
                     );

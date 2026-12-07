@@ -290,6 +290,7 @@ describe("embedded chat login gate", () => {
   });
   it("uses published templates without logging a guest in and sends the capsule ID after login", async () => {
     render(<EmbeddedDyxz />);
+    fireEvent.click(await screen.findByRole("button", { name: /APEC专题/ }));
     fireEvent.click(await screen.findByRole("button", { name: "会议日报" }));
     expect(
       (screen.getByRole("textbox", { name: "消息内容" }) as HTMLTextAreaElement)
@@ -299,6 +300,60 @@ describe("embedded chat login gate", () => {
     send();
     await waitFor(() => expect(mocks.send).toHaveBeenCalled());
     expect(mocks.send.mock.calls[0][15]).toBe("apec");
+  });
+  it("selects the first mode while sending ordinary chat without a capsule", async () => {
+    render(<EmbeddedDyxz />);
+    const mode = await screen.findByRole("button", { name: /媒体助理/ });
+    expect(mode).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(zh.embedded.try)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /APEC专题/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "开始一项任务" }));
+    expect(screen.getByRole("textbox", { name: "消息内容" })).toHaveValue(
+      zh.embedded.suggestions.task.prompt,
+    );
+    expect(mocks.native).not.toHaveBeenCalled();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    expect(mocks.send.mock.calls[0][15]).toBe("");
+  });
+  it("inherits a selected scene for follow-ups without an exit scene action", async () => {
+    render(<EmbeddedDyxz />);
+    fireEvent.click(await screen.findByRole("button", { name: /媒体助理/ }));
+    fireEvent.click(screen.getByRole("button", { name: /APEC专题/ }));
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    expect(mocks.send.mock.calls[0][15]).toBe("apec");
+    compose("继续");
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
+    expect(mocks.send.mock.calls[1][15]).toBeUndefined();
+    expect(screen.queryByRole("button", { name: "退出场景" })).toBeNull();
+  });
+  it("restores the first mode and clears the capsule when starting another chat", async () => {
+    render(<EmbeddedDyxz />);
+    fireEvent.click(await screen.findByRole("button", { name: /媒体助理/ }));
+    fireEvent.click(screen.getByRole("button", { name: /APEC专题/ }));
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    expect(mocks.send.mock.calls[0][15]).toBe("apec");
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.newChat }));
+    expect(screen.getByRole("button", { name: /媒体助理/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /APEC专题/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
+    expect(mocks.send.mock.calls[1][15]).toBe("");
   });
   it("keeps a verified business session across internal page navigation", async () => {
     mocks.silent.mockResolvedValueOnce({

@@ -83,7 +83,8 @@ export function WelcomeComposerHeader({
   starters: ChatStarters;
 }) {
   const { t } = useTranslation();
-  const { mode, capsule, selectCapsule, label } = starters;
+  const { displayMode, capsule, selectCapsule, label } = starters;
+  if (!displayMode) return null;
   return (
     <div className={styles.welcomeComposerHeader}>
       <div className={styles.welcomeCategoryStrip}>
@@ -92,7 +93,7 @@ export function WelcomeComposerHeader({
           role="group"
           aria-label={t("chatWelcome.categories.label")}
         >
-          {mode?.capsules.map((item) => (
+          {displayMode.capsules.map((item) => (
             <button
               type="button"
               key={item.id}

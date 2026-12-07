@@ -5,10 +5,7 @@ import WelcomeScreen, {
   WelcomeSuggestions,
 } from "./WelcomeScreen";
 import { starterFixture } from "../../../hooks/chatStarters.fixture";
-import {
-  defaultCapsule,
-  type ChatStarters,
-} from "../../../hooks/useChatStarters";
+import type { ChatStarters } from "../../../hooks/useChatStarters";
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
@@ -17,9 +14,12 @@ function starters(): ChatStarters {
   return {
     config: starterFixture,
     mode: starterFixture.modes[0],
-    capsule: defaultCapsule(starterFixture.modes[0]),
+    displayMode: starterFixture.modes[0],
+    capsule: starterFixture.modes[0].capsules[1],
+    capsuleId: "apec",
     selectMode: vi.fn(),
     selectCapsule: vi.fn(),
+    reset: vi.fn(),
     label: (zh: string) => zh,
     error: "",
     reload: vi.fn(),
@@ -32,13 +32,40 @@ describe("published chat starters", () => {
     fireEvent.click(screen.getByRole("button", { name: /新闻采编/ }));
     expect(data.selectMode).toHaveBeenCalledWith("news");
   });
-  it("uses the configured default capsule and permits clearing it", () => {
+  it("shows an explicitly selected capsule and permits clearing it", () => {
     const data = starters();
     render(<WelcomeComposerHeader starters={data} />);
     const button = screen.getByRole("button", { name: /APEC专题/ });
     expect(button.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(button);
     expect(data.selectCapsule).toHaveBeenCalledWith("");
+  });
+  it("shows the first mode as selected while leaving its capsules unpressed", () => {
+    const data = starters();
+    data.capsule = undefined;
+    data.capsuleId = undefined;
+    render(
+      <>
+        <WelcomeScreen starters={data} />
+        <WelcomeComposerHeader starters={data} />
+      </>,
+    );
+    expect(screen.getByRole("button", { name: /媒体助理/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: /APEC专题/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /APEC专题/ }));
+    expect(data.selectCapsule).toHaveBeenCalledWith("apec");
+  });
+  it("hides the capsule strip when no modes are published", () => {
+    const data = starters();
+    data.displayMode = undefined;
+    const { container } = render(<WelcomeComposerHeader starters={data} />);
+    expect(container).toBeEmptyDOMElement();
   });
   it("fills the full prompt rather than its title", () => {
     const onPromptClick = vi.fn();

@@ -163,7 +163,7 @@ export function useChatSend({
           mode,
           policy,
           sessionMode,
-          capsuleId,
+          tid === activeThreadId ? capsuleId : undefined,
         );
       };
 

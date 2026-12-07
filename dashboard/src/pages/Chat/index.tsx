@@ -187,7 +187,10 @@ function ChatPageInner() {
   );
   // Imperative handle to push a new prefill into the already-mounted ChatInput.
   const chatInputRef = useRef<ChatInputHandle | null>(null);
-  const starters = useChatStarters();
+  const starters = useChatStarters(
+    `${routeAgentId ?? ""}/${threadId ?? location.key}`,
+  );
+  const resetStarters = starters.reset;
 
   // Clear the router state after consuming prefillInput so it doesn't persist
   // on subsequent visits or page refreshes.
@@ -789,9 +792,7 @@ function ChatPageInner() {
   );
 
   const { handleSend } = useChatSend({
-    capsuleId: messages.some((m) => m.role === "user")
-      ? undefined
-      : starters.capsule?.id ?? "",
+    capsuleId: activeThreadId ? starters.capsuleId : starters.capsule?.id ?? "",
     resolvedAgentId,
     activeThreadId,
     selectedModel,
@@ -1055,9 +1056,10 @@ function ChatPageInner() {
   });
 
   const handleNewChat = useCallback(() => {
+    resetStarters();
     clearQueued();
     startNewChat();
-  }, [clearQueued, startNewChat]);
+  }, [clearQueued, startNewChat, resetStarters]);
 
   useEffect(() => {
     return chatStore.onSlashAction((ev) => {

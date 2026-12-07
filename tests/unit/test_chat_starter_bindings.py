@@ -190,6 +190,19 @@ async def test_reuse_personal_copy_and_real_invocation_tokens(environment: Any) 
     assert (await prepare(env, "")).tokens == []
 
 
+async def test_explicit_exit_skips_inherited_expert_and_skill_bindings(environment: Any) -> None:
+    env = environment
+    result = await prepare(env, "")
+    assert result.capsule_id == ""
+    assert result.target_ids == result.skills == result.tokens == []
+    assert result.prefix("unrelated question") == "unrelated question"
+    env.server.services.thread_message_repo.page.assert_not_called()
+    env.registry.start.assert_not_awaited()
+    env.registry.list_skill_summaries.assert_not_awaited()
+    env.installer.assert_not_awaited()
+    env.store.install.assert_not_awaited()
+
+
 async def test_missing_resources_install_once_under_concurrent_turns(
     environment: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
