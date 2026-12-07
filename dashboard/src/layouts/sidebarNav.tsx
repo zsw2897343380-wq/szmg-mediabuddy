@@ -93,6 +93,7 @@ export const SIDEBAR_NAV_KEYS = [
   "admin-client-config",
   "models",
   "admin-storage",
+  "admin-stored-files",
   "admin-plugins",
   "admin-security",
   "admin-advanced",
@@ -151,6 +152,7 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "admin-client-config",
   "models",
   "admin-storage",
+  "admin-stored-files",
   "admin-plugins",
   "admin-security",
   "admin-advanced",
@@ -347,6 +349,14 @@ export function buildNavSections(
       path: "/admin/backend",
       icon: <HardDrive size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.adminStorage",
+    });
+  }
+  if (navAllowed(user, "admin-stored-files")) {
+    adminItems.push({
+      key: "admin-stored-files",
+      path: "/admin/stored-files",
+      icon: <HardDrive size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "fileStorage.filesTitle",
     });
   }
   if (navAllowed(user, "admin-plugins")) {

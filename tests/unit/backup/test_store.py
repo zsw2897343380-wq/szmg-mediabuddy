@@ -147,6 +147,7 @@ def test_peek_backup_contents_reads_manifest(tmp_path: Path) -> None:
         includes_plugins=False,
         includes_knowledge=False,
         includes_library=True,
+        includes_files=True,
         includes_chats=False,
     )
     write_backup_file(layout, "octop-backup-peek.tar.gz", archive.read_bytes())

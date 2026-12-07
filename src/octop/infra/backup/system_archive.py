@@ -189,6 +189,7 @@ def _build_manifest(
         includes_plugins=include_plugins,
         includes_knowledge=include_knowledge,
         includes_library=True,
+        includes_files=True,
         includes_chats=include_chats,
     )
 
@@ -342,6 +343,7 @@ def create_system_backup(
                         skip_chats=False,
                     )
                 _add_dir(tf, paths.library_dir, _LIBRARY_DIR, skip_chats=False)
+                _add_dir(tf, paths.root / "files", "files", skip_chats=False)
 
         partial.replace(dest)
     except Exception:
@@ -732,6 +734,11 @@ def restore_system_backup(
             )
 
         restored_library_files = 0
+        restored_managed_files = 0
+        if manifest.includes_files:
+            restored_managed_files = _replace_tree_from_archive(
+                extracted, paths.root / "files", "files"
+            )
         if manifest.includes_library:
             restored_library_files = _replace_tree_from_archive(
                 extracted,
@@ -757,6 +764,7 @@ def restore_system_backup(
         "plugin_files": restored_plugin_files,
         "knowledge_files": restored_knowledge_files,
         "library_files": restored_library_files,
+        "managed_files": restored_managed_files,
         "restore_config": restore_config,
         "chats_restored": manifest.includes_chats,
         "preserved_chat_rows": preserved_chat_rows,

@@ -8,6 +8,7 @@ import mimetypes
 from octop.infra.db.repos.library import LibraryItemRow
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.file_storage.service import FileStorageService
 from octop.infra.library.blobs import LibraryBlobs
 from octop.infra.utils.ulid import new_ulid
 
@@ -30,6 +31,7 @@ class LibraryService:
     def __init__(self, services: SharedServices) -> None:
         self._repo = services.library_repo
         self._blobs = LibraryBlobs(services.paths, services.config.database)
+        self._files = FileStorageService(services)
         self._max_bytes = services.config.max_upload_bytes
 
     def _get(self, owner_id: int, item_id: str) -> LibraryItemRow:
@@ -123,7 +125,14 @@ class LibraryService:
             )
         item_id = new_ulid()
         try:
-            self._blobs.write(owner_id, item_id, content)
+            self._files.put(
+                owner_id,
+                name,
+                content,
+                mimetypes.guess_type(name)[0] or "application/octet-stream",
+                "library",
+                file_id=item_id,
+            )
             return self._create(
                 owner_id,
                 name=name,
@@ -168,7 +177,10 @@ class LibraryService:
 
     def _cleanup(self, owner_id: int, item_id: str) -> None:
         try:
-            self._blobs.delete(owner_id, item_id)
+            if self._files.repo.get(item_id):
+                self._files.delete(item_id)
+            else:
+                self._blobs.delete(owner_id, item_id)
         except Exception:
             logger.exception("Could not remove library original %s for user %s", item_id, owner_id)
 
@@ -177,6 +189,8 @@ class LibraryService:
         if row.kind != "file":
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
         try:
+            if self._files.repo.get(item_id):
+                return row, self._files.read(item_id)[1]
             return row, self._blobs.read(owner_id, item_id)
         except FileNotFoundError as exc:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc

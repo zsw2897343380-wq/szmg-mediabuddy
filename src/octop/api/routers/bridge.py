@@ -13,6 +13,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from starlette.websockets import WebSocketState
 
+from octop.api.common.managed_upload import ManagedUploadRoute
 from octop.api.deps import get_server, require_permission, resolve_user_from_token
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import RESOURCE_BRIDGE, GroupAccess
@@ -26,7 +27,9 @@ from octop.infra.users.profile_avatar import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(
+    route_class=ManagedUploadRoute,
+)
 
 
 def _bridge_avatar_api_path(connection_id: str) -> str:

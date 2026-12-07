@@ -33,6 +33,7 @@ class BackupManifest:
     includes_plugins: bool = False
     includes_knowledge: bool = False
     includes_library: bool = False
+    includes_files: bool = False
     includes_chats: bool = True
 
     def to_json(self) -> str:
@@ -51,6 +52,7 @@ class BackupManifest:
             "includes_plugins": self.includes_plugins,
             "includes_knowledge": self.includes_knowledge,
             "includes_library": self.includes_library,
+            "includes_files": self.includes_files,
             "includes_chats": self.includes_chats,
             "agents": [asdict(a) for a in self.agents],
         }
@@ -90,6 +92,7 @@ class BackupManifest:
                 bool(data["includes_knowledge"]) if "includes_knowledge" in data else False
             ),
             includes_library=bool(data.get("includes_library", False)),
+            includes_files=bool(data.get("includes_files", False)),
             # Legacy archives dumped the full database; missing key means chats are present.
             includes_chats=bool(data["includes_chats"]) if "includes_chats" in data else True,
         )

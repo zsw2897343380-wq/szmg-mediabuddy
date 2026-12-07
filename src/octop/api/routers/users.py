@@ -9,6 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
+from octop.api.common.managed_upload import ManagedUploadRoute
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.auth.ldap.config import LDAP_KIND
 from octop.infra.auth.mfa import MfaService
@@ -30,7 +31,9 @@ from octop.infra.users.resource_policy import (
 )
 from octop.infra.utils.locale import resolve_request_locale
 
-router = APIRouter()
+router = APIRouter(
+    route_class=ManagedUploadRoute,
+)
 logger = logging.getLogger(__name__)
 
 UserBatchAction = Literal["enable", "disable", "delete", "set_token_quota", "set_max_agents"]

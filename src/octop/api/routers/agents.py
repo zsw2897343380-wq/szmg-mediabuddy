@@ -15,6 +15,7 @@ from octop.api.common.agent import (
     assert_agent_owner,
 )
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
+from octop.api.common.managed_upload import ManagedUploadRoute
 from octop.api.common.validators import assert_user_backend_root_dirs
 from octop.api.common.workspace import require_agent_workspace
 from octop.api.deps import current_user, get_server
@@ -47,7 +48,9 @@ from octop.infra.utils.locale import resolve_request_locale
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(
+    route_class=ManagedUploadRoute,
+)
 
 
 class AgentCreateBody(AgentRuntimeFields):

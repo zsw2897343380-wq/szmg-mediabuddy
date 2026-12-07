@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from octop.api.common.client_ip import resolve_client_ip
+from octop.api.common.managed_upload import ManagedUploadRoute
 from octop.api.deps import ACCESS_TOKEN_RESPONSE_HEADER, current_user, get_server
 from octop.infra.auth.captcha import current_env, ensure_captcha, load_effective, public_config
 from octop.infra.auth.mfa import MfaService
@@ -20,7 +21,9 @@ from octop.infra.utils.locale import normalize_locale
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(
+    route_class=ManagedUploadRoute,
+)
 
 
 def _user_json(user: Any, *, locale: str | None = None) -> dict[str, Any]:

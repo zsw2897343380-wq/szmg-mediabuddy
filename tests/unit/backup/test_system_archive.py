@@ -10,12 +10,14 @@ from pathlib import Path
 
 import pytest
 
-from octop.config import DatabaseConfig
+from octop.config import DatabaseConfig, OctopConfig
 from octop.infra.backup.manifest import MANIFEST_VERSION, BackupManifest
 from octop.infra.backup.system_archive import create_system_backup, restore_system_backup
 from octop.infra.db.migrate import run_migrations
 from octop.infra.db.pool import SqlitePool
+from octop.infra.db.services import RepoBundle, SharedServices
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.file_storage.service import FileStorageService
 from octop.infra.utils.paths import PathLayout
 
 
@@ -57,6 +59,7 @@ def test_legacy_manifest_defaults_plugins_omitted() -> None:
     assert loaded.includes_plugins is False
     assert loaded.includes_knowledge is False
     assert loaded.includes_library is False
+    assert loaded.includes_files is False
     assert loaded.includes_chats is True
 
 
@@ -84,6 +87,8 @@ def test_roundtrip_backup(layout: PathLayout, tmp_path: Path) -> None:
     library_doc = layout.library_dir / "library01" / "content"
     library_doc.parent.mkdir(parents=True)
     library_doc.write_bytes(b"personal document")
+    storage = FileStorageService(SharedServices(layout, OctopConfig(), RepoBundle.from_pool(pool)))
+    original = storage.put(1, "original.txt", b"managed original", "text/plain", "test")
     layout.config.write_text('{"port": 8088}', encoding="utf-8")
 
     class Row:
@@ -113,6 +118,10 @@ def test_roundtrip_backup(layout: PathLayout, tmp_path: Path) -> None:
         db_config=DatabaseConfig(),
         restore_config=True,
     )
+    restored_storage = FileStorageService(
+        SharedServices(restore_layout, OctopConfig(), RepoBundle.from_pool(restore_pool))
+    )
+    assert restored_storage.read(original.id)[1] == b"managed original"
     restore_pool.close()
 
     assert result["agents"] == 1
@@ -144,6 +153,7 @@ def test_roundtrip_backup(layout: PathLayout, tmp_path: Path) -> None:
     assert manifest["manifest_version"] == MANIFEST_VERSION
     assert manifest["database_driver"] == "sqlite"
     assert manifest["includes_library"] is True
+    assert manifest["includes_files"] is True
 
 
 def test_restore_library_replaces_stale_files_but_legacy_archive_keeps_them(
@@ -1220,7 +1230,7 @@ def test_restore_repairs_old_physical_schema_with_current_watermark(tmp_path: Pa
             "SELECT instance_id, shared FROM connectors WHERE instance_id = 'instance-1'"
         ).fetchone()
 
-    assert result["schema_version"] == 32
+    assert result["schema_version"] == 33
     assert "shared" in columns
     assert connector is not None
     assert connector["shared"] == 0
@@ -1274,7 +1284,7 @@ def test_refuse_newer_schema_backup_before_database_replace(
     assert excinfo.value.code == ErrorCode.BACKUP_SCHEMA_INCOMPATIBLE
     assert excinfo.value.details == {
         "archive_schema_version": 999,
-        "runtime_schema_version": 32,
+        "runtime_schema_version": 33,
     }
     with pool.connect() as conn:
         assert (

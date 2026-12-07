@@ -1,0 +1,19 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin-block-end: 20px;
+}
+.notice {
+  margin-block-end: 16px;
+}
+.filter {
+  min-width: 180px;
+}
+@media (max-width: 600px) {
+  .toolbar :global(.ant-input),
+  .toolbar :global(.ant-select-selection-search-input) {
+    font-size: 16px;
+  }
+}

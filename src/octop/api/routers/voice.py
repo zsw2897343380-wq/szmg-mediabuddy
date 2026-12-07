@@ -23,6 +23,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.websockets import WebSocketState
 
+from octop.api.common.managed_upload import ManagedUploadRoute
 from octop.api.deps import (
     current_user,
     get_server,
@@ -37,7 +38,9 @@ from octop.infra.voice import realtime
 from octop.infra.voice.manager import VoiceManager
 from octop.infra.voice.presets import load_voice_presets
 
-router = APIRouter()
+router = APIRouter(
+    route_class=ManagedUploadRoute,
+)
 admin_router = APIRouter()
 
 

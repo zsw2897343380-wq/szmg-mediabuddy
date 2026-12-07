@@ -128,6 +128,8 @@ export const NAV_PERMISSIONS = {
   "admin-client-config": ["client_menus_manage", "chat_starters_manage"],
   models: PERM.modelsPage,
   "admin-storage": PERM.storage,
+  "admin-file-storage": "admin",
+  "admin-stored-files": "admin",
   "admin-plugins": PERM.plugins,
   "admin-security": PERM.securityPage,
   "admin-advanced": PERM.advancedPage,

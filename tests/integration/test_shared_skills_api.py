@@ -86,6 +86,13 @@ async def test_published_skill_visible_to_all_without_package(env: Any) -> None:
     reader = await create_user(client, admin, username="catalog-reader", permissions=[])
     response = await client.post("/api/shared-skills", headers=admin, json=payload())
     assert response.status_code == 200, response.text
+    originals = (await client.get("/api/file-storage/files", headers=admin)).json()
+    assert originals["total"] == 2
+    assert {item["name"] for item in originals["items"]} == {"SKILL.md", "data.bin"}
+    # Rejected duplicate publication must not retain staged originals.
+    rejected = await client.post("/api/shared-skills", headers=admin, json=payload())
+    assert rejected.status_code >= 400
+    assert (await client.get("/api/file-storage/files", headers=admin)).json()["total"] == 2
     rows = (await client.get("/api/shared-skills", headers=reader)).json()
     assert [(r["slug"], r["category"]) for r in rows] == [("news", "新闻写作")]
     assert rows[0]["primary_category"] == "媒体技能"

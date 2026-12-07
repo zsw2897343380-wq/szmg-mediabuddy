@@ -12,6 +12,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from octop.api.common.content_disposition import content_disposition
+from octop.api.common.managed_upload import EncodedUpload, ManagedUploadRoute
 from octop.api.common.workspace import coerce_read_content
 from octop.api.deps import get_server, require_permission
 from octop.infra.agents.experts.skillhub_market import (
@@ -39,7 +40,7 @@ from octop.infra.users.identity import User
 from octop.infra.utils.frontmatter import parse_frontmatter
 from octop.infra.utils.locale import Locale, resolve_request_locale
 
-router = APIRouter(prefix="/skill-packages")
+router = APIRouter(route_class=ManagedUploadRoute, prefix="/skill-packages")
 
 _SAFE_SKILLHUB_REASONS: dict[SkillHubMarketErrorKind, str] = {
     SkillHubMarketErrorKind.NOT_FOUND: "skillset not found",
@@ -95,9 +96,8 @@ class FromSkillHubBody(BaseModel):
     shared: bool = False
 
 
-class SkillFilePart(BaseModel):
-    path: str
-    content_base64: str
+class SkillFilePart(EncodedUpload):
+    pass
 
 
 class CreatePackageSkillBody(BaseModel):

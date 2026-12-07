@@ -7,6 +7,7 @@ import asyncio
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
+from octop.api.common.managed_upload import EncodedUpload, ManagedUploadRoute
 from octop.api.common.workspace import require_running_workspace
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.server import OctopServer
@@ -14,7 +15,7 @@ from octop.infra.skills.shared_catalog import SharedSkillCatalog
 from octop.infra.users.identity import User
 from octop.infra.utils.locale import resolve_request_locale
 
-router = APIRouter(prefix="/shared-skills")
+router = APIRouter(prefix="/shared-skills", route_class=ManagedUploadRoute)
 
 
 class SharedSkillSummary(BaseModel):
@@ -35,9 +36,8 @@ class SharedSkillDetail(SharedSkillSummary):
     body: str
 
 
-class SkillFile(BaseModel):
+class SkillFile(EncodedUpload):
     path: str = Field(description="Path relative to the skill directory, including SKILL.md")
-    content_base64: str
 
 
 class PublishSkillBody(BaseModel):
@@ -130,6 +130,7 @@ async def publish_skill(
     body: PublishSkillBody,
     store: SharedSkillCatalog = Depends(catalog),
     user: User = Depends(require_permission("shared_skills_manage")),
+    server: OctopServer = Depends(get_server),
 ) -> SkillResult:
     slug = await asyncio.to_thread(
         store.publish_encoded,
@@ -206,6 +207,7 @@ async def update_listing(
     body: ListingBody,
     store: SharedSkillCatalog = Depends(catalog),
     user: User = Depends(require_permission("shared_skills_manage")),
+    server: OctopServer = Depends(get_server),
 ) -> SkillResult:
     await asyncio.to_thread(store.update_listing, slug, user, **body.model_dump())
     return SkillResult(slug=slug)

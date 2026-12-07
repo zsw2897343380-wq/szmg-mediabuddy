@@ -25,6 +25,13 @@ async def test_upload_and_workspace_download(env_with_agent: Any) -> None:
     r2 = await client.get(body["access_url"], headers=auth)
     assert r2.status_code == 200, r2.text
     assert r2.content == b"hello attachment"
+    inventory = (await client.get("/api/file-storage/files", headers=auth)).json()
+    assert inventory["total"] == 1
+    original = inventory["items"][0]
+    assert original["name"] == "note.txt"
+    assert original["source"] == "/agents/{agent_id}/upload"
+    download = await client.get(f"/api/file-storage/files/{original['id']}/download", headers=auth)
+    assert download.content == b"hello attachment"
 
 
 async def test_upload_pdf_workspace_path(env_with_agent: Any) -> None:

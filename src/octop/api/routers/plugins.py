@@ -13,6 +13,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import assert_agent_owner as _assert_agent_owner
+from octop.api.common.managed_upload import ManagedUploadRoute
 from octop.api.common.upload_limit import read_upload_capped
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.plugins.manager import PluginManager
@@ -24,7 +25,7 @@ from octop.infra.agents.plugins.plugin_tool_defaults import (
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.server import OctopServer
 
-router = APIRouter(prefix="/plugins", tags=["plugins"])
+router = APIRouter(route_class=ManagedUploadRoute, prefix="/plugins", tags=["plugins"])
 
 _UI_CONTENT_TYPES = {
     ".js": "text/javascript; charset=utf-8",

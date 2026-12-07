@@ -14,6 +14,7 @@ from pydantic import BaseModel
 
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.common.content_disposition import content_disposition
+from octop.api.common.managed_upload import ManagedUploadRoute, original_upload_limit
 from octop.api.common.workspace import (
     coerce_read_content,
     file_info_to_dict,
@@ -135,7 +136,9 @@ _FROM_WORKSPACE_DESC = (
 )
 
 
-router = APIRouter()
+router = APIRouter(
+    route_class=ManagedUploadRoute,
+)
 
 
 @router.get("/agents/{agent_id}/workspace/tree")
@@ -608,6 +611,7 @@ async def export_workspace_archive(
     "/agents/{agent_id}/workspace/archive",
     summary="Import workspace zip",
 )
+@original_upload_limit(_MAX_WORKSPACE_ARCHIVE_BYTES)
 async def import_workspace_archive(
     agent_id: str,
     request: Request,

@@ -27,6 +27,7 @@ const AdminSecurityPage = lazy(() => import("../pages/Settings/Security"));
 const AdvancedSettingsPage = lazy(
   () => import("../pages/Settings/AdvancedSettings"),
 );
+const FileStoragePage = lazy(() => import("../pages/Admin/FileStorage"));
 const AdminStoragePage = lazy(() => import("../pages/Admin/Storage"));
 const AdminPluginsPage = lazy(() => import("../pages/Admin/Plugins"));
 const AgentConfigPage = lazy(() => import("../pages/Agent/Config"));
@@ -114,6 +115,8 @@ export const pathToKey: Record<string, string> = {
   "/admin/client-config": "admin-client-config",
   "/admin/memory": "personalization",
   "/admin/backend": "admin-storage",
+  "/admin/file-storage": "admin-file-storage",
+  "/admin/stored-files": "admin-stored-files",
   "/admin/plugins": "admin-plugins",
   "/admin/advanced": "admin-advanced",
   "/admin/security": "admin-security",
@@ -285,6 +288,11 @@ export const routeConfigs: RouteConfig[] = [
     element: <RedirectPreserveSearch to={memoryPaths.global} />,
   },
   { path: "/admin/backend", element: <AdminStoragePage /> },
+  {
+    path: "/admin/file-storage",
+    element: <Navigate to="/admin/stored-files" replace />,
+  },
+  { path: "/admin/stored-files", element: <FileStoragePage view="files" /> },
   {
     path: "/admin/audit",
     element: <Navigate to="/admin/security?tab=audit" replace />,

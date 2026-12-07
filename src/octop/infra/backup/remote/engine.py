@@ -59,6 +59,7 @@ def _flags_to_dict(flags: BackupContentFlags) -> dict[str, bool]:
         "includes_plugins": flags.includes_plugins,
         "includes_knowledge": flags.includes_knowledge,
         "includes_library": flags.includes_library,
+        "includes_files": flags.includes_files,
         "includes_chats": flags.includes_chats,
     }
 
@@ -71,6 +72,7 @@ def _flags_from_dict(raw: dict[str, Any]) -> BackupContentFlags:
         includes_plugins=bool(raw.get("includes_plugins", True)),
         includes_knowledge=bool(raw.get("includes_knowledge", True)),
         includes_library=bool(raw.get("includes_library", False)),
+        includes_files=bool(raw.get("includes_files", False)),
         includes_chats=bool(raw.get("includes_chats", True)),
     )
 
@@ -133,6 +135,7 @@ class RemoteBackupEngine:
                 "includes_plugins": flags.includes_plugins,
                 "includes_knowledge": flags.includes_knowledge,
                 "includes_library": flags.includes_library,
+                "includes_files": flags.includes_files,
                 "includes_chats": flags.includes_chats,
                 "remote_status": "remote_ok",
             }

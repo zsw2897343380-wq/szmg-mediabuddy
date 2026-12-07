@@ -15,6 +15,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from octop.api.common.content_disposition import content_disposition
+from octop.api.common.managed_upload import ManagedUploadRoute, original_upload_limit
 from octop.api.deps import get_server, require_permission
 from octop.config import BackupConfig, DatabaseConfig, load_config
 from octop.infra.backup.auto import (
@@ -60,7 +61,9 @@ from octop.infra.utils.paths import PathLayout
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(
+    route_class=ManagedUploadRoute,
+)
 
 _MAX_IMPORT_BYTES = 512 * 1024 * 1024
 
@@ -591,6 +594,7 @@ async def export_backup(
 
 
 @router.post("/backup/import", summary="Upload backup archive to backups dir")
+@original_upload_limit(_MAX_IMPORT_BYTES)
 async def import_backup(
     file: UploadFile = File(...),  # noqa: B008
     _: Any = Depends(require_permission("backup")),

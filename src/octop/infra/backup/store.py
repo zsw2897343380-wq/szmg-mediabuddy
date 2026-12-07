@@ -72,6 +72,7 @@ class BackupFileInfo:
     includes_plugins: bool = True
     includes_knowledge: bool = True
     includes_library: bool = False
+    includes_files: bool = False
     includes_chats: bool = True
 
     def to_dict(self) -> dict[str, str | int | bool]:
@@ -86,6 +87,7 @@ class BackupFileInfo:
             "includes_plugins": self.includes_plugins,
             "includes_knowledge": self.includes_knowledge,
             "includes_library": self.includes_library,
+            "includes_files": self.includes_files,
             "includes_chats": self.includes_chats,
         }
 
@@ -134,6 +136,7 @@ def backup_file_info(path: Path) -> BackupFileInfo:
         includes_plugins=contents.includes_plugins,
         includes_knowledge=contents.includes_knowledge,
         includes_library=contents.includes_library,
+        includes_files=contents.includes_files,
         includes_chats=contents.includes_chats,
     )
 
@@ -146,6 +149,7 @@ class BackupContentFlags:
     includes_plugins: bool = True
     includes_knowledge: bool = True
     includes_library: bool = False
+    includes_files: bool = False
     includes_chats: bool = True
 
 
@@ -194,6 +198,7 @@ def peek_backup_contents(path: Path) -> BackupContentFlags:
         includes_plugins=bool(manifest.includes_plugins),
         includes_knowledge=bool(manifest.includes_knowledge),
         includes_library=bool(manifest.includes_library),
+        includes_files=bool(manifest.includes_files),
         includes_chats=bool(manifest.includes_chats),
     )
 

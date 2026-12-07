@@ -43,6 +43,7 @@ from pydantic import BaseModel, Field
 
 from octop.api.common.agent import require_agent_owner_row, require_agent_row
 from octop.api.common.content_disposition import content_disposition
+from octop.api.common.managed_upload import EncodedUpload, ManagedUploadRoute
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.manager import (
     skill_package_ids_list,
@@ -71,7 +72,7 @@ from octop.infra.skills.skill_transfer import (
 from octop.infra.utils.frontmatter import parse_frontmatter
 from octop.infra.utils.locale import Locale, resolve_request_locale
 
-router = APIRouter()
+router = APIRouter(route_class=ManagedUploadRoute)
 
 _BUILTIN_ROOT = "_builtin_skills"
 _SKILLS_ROOT = "skills"
@@ -608,9 +609,8 @@ async def export_skills_zip(
 # --- write endpoints --------------------------------------------------------
 
 
-class SkillFilePart(BaseModel):
-    path: str
-    content_base64: str
+class SkillFilePart(EncodedUpload):
+    pass
 
 
 class CreateSkillBody(BaseModel):

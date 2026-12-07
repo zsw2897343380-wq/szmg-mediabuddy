@@ -22,6 +22,7 @@ from octop.infra.db.repos.channels import ChannelRepo
 from octop.infra.db.repos.connectors import ConnectorRepo
 from octop.infra.db.repos.control_files import ControlFileRepo
 from octop.infra.db.repos.cron import CronJobRepo
+from octop.infra.db.repos.file_storage import FileStorageRepo
 from octop.infra.db.repos.invites import InviteRepo
 from octop.infra.db.repos.knowledge import KnowledgeRepo
 from octop.infra.db.repos.library import LibraryRepo
@@ -83,6 +84,7 @@ class RepoBundle:
     published_expert_repo: PublishedExpertRepo
     knowledge_repo: KnowledgeRepo
     library_repo: LibraryRepo
+    file_storage_repo: FileStorageRepo
     voice_provider_repo: SealedVoiceProviderRepo
     care_push_repo: CarePushRepo
     proactive_care_config_repo: ProactiveCareConfigRepo
@@ -128,6 +130,7 @@ class RepoBundle:
             published_expert_repo=PublishedExpertRepo(db),
             knowledge_repo=KnowledgeRepo(db),
             library_repo=LibraryRepo(db),
+            file_storage_repo=FileStorageRepo(db),
             voice_provider_repo=SealedVoiceProviderRepo(VoiceProviderRepo(db), secret_repo),
             care_push_repo=CarePushRepo(db),
             proactive_care_config_repo=ProactiveCareConfigRepo(db),
@@ -257,6 +260,10 @@ class SharedServices:
     @property
     def library_repo(self) -> LibraryRepo:
         return self.repos.library_repo
+
+    @property
+    def file_storage_repo(self) -> FileStorageRepo:
+        return self.repos.file_storage_repo
 
     @property
     def voice_provider_repo(self) -> SealedVoiceProviderRepo:

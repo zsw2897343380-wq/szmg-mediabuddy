@@ -13,6 +13,7 @@ from octop.api.common.attachments import (
     dashboard_inbound_preview_url,
     save_attachment,
 )
+from octop.api.common.managed_upload import ManagedUploadRoute
 from octop.api.common.upload_limit import read_upload_capped
 from octop.api.common.workspace import require_running_workspace
 from octop.api.deps import current_user, get_server
@@ -20,7 +21,7 @@ from octop.config import DEFAULT_MAX_UPLOAD_MB, upload_mb_to_bytes
 from octop.infra.gateway.media.attachment_hints import sniff_image_media_type
 from octop.infra.gateway.media.inbound_store import INBOUND_EXTENSION_MEDIA_TYPES
 
-router = APIRouter()
+router = APIRouter(route_class=ManagedUploadRoute)
 
 
 def _resolve_media_type(filename: str, content_type: str | None, data: bytes = b"") -> str:

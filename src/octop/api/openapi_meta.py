@@ -94,6 +94,10 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "description": "Personal files and folders, accessible only to their owner; no indexing required.",
     },
     {
+        "name": "file-storage",
+        "description": "Administrator-managed upload destinations and original file inventory.",
+    },
+    {
         "name": "internal-mcp",
         "description": "Internal MCP gateway used by harness agents (no dashboard auth).",
     },

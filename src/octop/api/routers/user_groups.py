@@ -13,6 +13,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel, Field
 
+from octop.api.common.managed_upload import ManagedUploadRoute
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.groups import empty_group_access, group_access_by_group
@@ -26,7 +27,9 @@ from octop.infra.users.profile_avatar import (
     write_profile_avatar,
 )
 
-router = APIRouter()
+router = APIRouter(
+    route_class=ManagedUploadRoute,
+)
 
 _CATALOG_KEYS = (
     "users",

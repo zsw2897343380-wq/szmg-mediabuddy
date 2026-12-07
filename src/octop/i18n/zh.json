@@ -630,7 +630,11 @@
     "SHARED_CATEGORY_DUPLICATE": "同一层级已有同名分类。",
     "SHARED_CATEGORY_IN_USE": "该分类下有关联内容或子分类，无法删除。",
     "CAPSULE_UNAVAILABLE": "当前场景胶囊已下架或删除，请重新选择。",
-    "CAPSULE_RESOURCE_UNAVAILABLE": "场景绑定的资源 {resource} 已下架、被禁用或尚未就绪，请检查后重试。"
+    "CAPSULE_RESOURCE_UNAVAILABLE": "场景绑定的资源 {resource} 已下架、被禁用或尚未就绪，请检查后重试。",
+    "FILE_STORAGE_INVALID": "文件存储配置无效，请检查模式、端点、存储桶及凭据。",
+    "FILE_STORAGE_NOT_FOUND": "文件或存储配置不存在。",
+    "FILE_STORAGE_IN_USE": "该配置正在使用，或仍被已有文件引用。",
+    "FILE_STORAGE_UNAVAILABLE": "文件存储操作失败，请检查连接和存储桶读写权限。"
   },
   "desktop": {
     "install_log_deps": "正在安装 Python 依赖…",

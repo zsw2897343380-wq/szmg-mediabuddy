@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, model_validator
 
+from octop.api.common.managed_upload import ManagedUploadRoute
 from octop.api.common.public_base import resolve_public_base
 from octop.api.deps import current_user, get_server, require_permission
 from octop.i18n import tr
@@ -87,7 +88,9 @@ from octop.infra.utils.ulid import new_ulid
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(
+    route_class=ManagedUploadRoute,
+)
 
 _LOCALIZED_PROBE_KINDS = frozenset(
     {"agently-cli", "cnb", "eastmoney-mxds", "gitea", "ragflow", "wps-knowledgebase"}

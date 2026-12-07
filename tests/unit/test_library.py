@@ -94,7 +94,7 @@ def test_duplicate_upload_and_rename_preserve_original(library) -> None:
         service.update(alice, second.id, name="A.TXT", favorite=None)
     assert error.value.code == ErrorCode.LIBRARY_NAME_TAKEN
     assert service.download(alice, file.id)[1] == b"original"
-    assert len(list((services.paths.library_dir / str(alice)).iterdir())) == 2
+    assert services.file_storage_repo.list_files("", None, 50, 0)[1] == 2
     renamed = service.update(alice, file.id, name="A.html", favorite=None)
     assert renamed.mime_type == "text/html"
     folder = service.create_folder(alice, "folder", None)
@@ -114,7 +114,7 @@ def test_invalid_names(library, name: str) -> None:
 def test_upload_failure_has_no_visible_metadata(library) -> None:
     service, _, alice, _ = library
     with (
-        patch.object(service._blobs, "write", side_effect=OSError("disk full")),
+        patch.object(service._files, "put", side_effect=OSError("disk full")),
         pytest.raises(OSError),
     ):
         service.upload(alice, "failed.txt", None, b"x")
@@ -126,6 +126,7 @@ def test_upload_failure_has_no_visible_metadata(library) -> None:
         service.upload(alice, "failed.txt", None, b"x")
     assert listing(service, alice)[1] == 0
     assert not [path for path in service._blobs._root.rglob("*") if path.is_file()]
+    assert service._files.list_files("", None, 50, 0)[1] == 0
 
 
 def test_size_limit_and_file_parent(library) -> None:
@@ -149,7 +150,7 @@ def test_schema_31_upgrade_preserves_existing_items(library) -> None:
     run_migrations(services.db)
     assert service.download(alice, file.id)[1] == b"saved"
     with services.db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 32
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 33
 
 
 def test_schema_31_creates_personal_library(library) -> None:
