@@ -73,6 +73,7 @@ function BackupContentsTags({ row }: { row: BackupFileItem }) {
       ) : null}
       {row.includes_plugins ? <Tag>{t("backup.tagPlugins")}</Tag> : null}
       {row.includes_knowledge ? <Tag>{t("backup.tagKnowledge")}</Tag> : null}
+      {row.includes_library ? <Tag>{t("nav.library")}</Tag> : null}
       {row.includes_chats ? <Tag>{t("backup.tagChatsYes")}</Tag> : null}
     </div>
   );

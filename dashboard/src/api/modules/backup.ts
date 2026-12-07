@@ -16,6 +16,7 @@ export interface BackupFileItem {
   includes_skill_packages?: boolean;
   includes_plugins?: boolean;
   includes_knowledge?: boolean;
+  includes_library?: boolean;
   includes_chats?: boolean;
   remote_status?: RemoteMirrorStatus;
   remote_checked_at?: string;

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -25,7 +26,15 @@ def defaults() -> MenuConfig:
     settings = {"personalization", "channels", "token-usage", "bridge"}
     control = {"workbench", "remote-desktop"}
     pc = MenuSurface(
-        root_order=["chat", "c_capabilities", "tasks", "knowledge-bases", "settings", "control"],
+        root_order=[
+            "chat",
+            "c_capabilities",
+            "tasks",
+            "knowledge-bases",
+            "library",
+            "settings",
+            "control",
+        ],
         groups=[
             MenuGroup(
                 id="c_capabilities",
@@ -56,23 +65,29 @@ def defaults() -> MenuConfig:
     return MenuConfig(pc=pc, h5=h5)
 
 
+def _load_state(raw: str | None) -> MenuState:
+    if not raw:
+        return MenuState(draft=defaults(), published=defaults())
+    data = json.loads(raw)
+    # Upgrade stored menus without discarding their names, order or visibility.
+    for state_key in ("draft", "published"):
+        for surface_key in ("pc", "h5"):
+            surface = data[state_key][surface_key]
+            if not any(item["key"] == "library" for item in surface["items"]):
+                surface["items"].append(MenuItem(key="library").model_dump())
+                if surface.get("root_order"):
+                    surface["root_order"].append("library")
+    return MenuState.model_validate(data)
+
+
 def read_state(repo: SettingsRepo) -> MenuState:
-    raw = repo.get(KEY)
-    return (
-        MenuState.model_validate_json(raw)
-        if raw
-        else MenuState(draft=defaults(), published=defaults())
-    )
+    return _load_state(repo.get(KEY))
 
 
 def save(repo: SettingsRepo, config: MenuConfig, revision: int, *, publish: bool) -> MenuState:
     config = MenuConfig.model_validate(config.model_dump())
     raw = repo.get(KEY)
-    state = (
-        MenuState.model_validate_json(raw)
-        if raw
-        else MenuState(draft=defaults(), published=defaults())
-    )
+    state = _load_state(raw)
     if state.revision != revision:
         raise OctopError.localized(ErrorCode.CONFIG_CONFLICT, status=409)
     state.draft = config

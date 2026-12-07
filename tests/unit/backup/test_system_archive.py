@@ -56,6 +56,7 @@ def test_legacy_manifest_defaults_plugins_omitted() -> None:
     assert loaded.includes_skill_packages is True
     assert loaded.includes_plugins is False
     assert loaded.includes_knowledge is False
+    assert loaded.includes_library is False
     assert loaded.includes_chats is True
 
 
@@ -80,6 +81,9 @@ def test_roundtrip_backup(layout: PathLayout, tmp_path: Path) -> None:
     kb_doc = layout.knowledge_dir / "kb01" / "docs" / "doc1.md"
     kb_doc.parent.mkdir(parents=True, exist_ok=True)
     kb_doc.write_text("# note", encoding="utf-8")
+    library_doc = layout.library_dir / "library01" / "content"
+    library_doc.parent.mkdir(parents=True)
+    library_doc.write_bytes(b"personal document")
     layout.config.write_text('{"port": 8088}', encoding="utf-8")
 
     class Row:
@@ -115,6 +119,10 @@ def test_roundtrip_backup(layout: PathLayout, tmp_path: Path) -> None:
     assert result["skill_package_files"] == 1
     assert result["plugin_files"] == 1
     assert result["knowledge_files"] == 1
+    assert result["library_files"] == 1
+    assert (
+        restore_layout.library_dir / "library01" / "content"
+    ).read_bytes() == b"personal document"
     assert (restore_layout.agent_workspace("agent01") / "SOUL.md").read_text(
         encoding="utf-8"
     ) == "# soul"
@@ -135,6 +143,40 @@ def test_roundtrip_backup(layout: PathLayout, tmp_path: Path) -> None:
         manifest = json.loads(tf.extractfile("manifest.json").read().decode("utf-8"))
     assert manifest["manifest_version"] == MANIFEST_VERSION
     assert manifest["database_driver"] == "sqlite"
+    assert manifest["includes_library"] is True
+
+
+def test_restore_library_replaces_stale_files_but_legacy_archive_keeps_them(
+    layout: PathLayout, tmp_path: Path
+) -> None:
+    pool = SqlitePool(layout.db)
+    run_migrations(pool)
+    archive = tmp_path / "empty-library.tar.gz"
+    create_system_backup(
+        paths=layout, agent_rows=[], pool=pool, db_config=DatabaseConfig(), dest=archive
+    )
+    layout.library_dir.mkdir(parents=True)
+    stale = layout.library_dir / "stale"
+    stale.write_bytes(b"stale")
+    restore_system_backup(archive, paths=layout, pool=pool, db_config=DatabaseConfig())
+    assert not stale.exists()
+
+    legacy = tmp_path / "legacy.tar.gz"
+    with tarfile.open(archive, "r:gz") as source, tarfile.open(legacy, "w:gz") as dest:
+        for member in source.getmembers():
+            payload = source.extractfile(member).read()
+            if member.name == "manifest.json":
+                data = json.loads(payload)
+                data.pop("includes_library")
+                payload = json.dumps(data).encode()
+                member.size = len(payload)
+            dest.addfile(member, BytesIO(payload))
+    layout.library_dir.mkdir(parents=True, exist_ok=True)
+    stale.write_bytes(b"preserved")
+    result = restore_system_backup(legacy, paths=layout, pool=pool, db_config=DatabaseConfig())
+    assert result["library_files"] == 0
+    assert stale.read_bytes() == b"preserved"
+    pool.close()
 
 
 def test_backup_packs_config_workspace_dir(layout: PathLayout, tmp_path: Path) -> None:
@@ -1178,7 +1220,7 @@ def test_restore_repairs_old_physical_schema_with_current_watermark(tmp_path: Pa
             "SELECT instance_id, shared FROM connectors WHERE instance_id = 'instance-1'"
         ).fetchone()
 
-    assert result["schema_version"] == 31
+    assert result["schema_version"] == 32
     assert "shared" in columns
     assert connector is not None
     assert connector["shared"] == 0
@@ -1232,7 +1274,7 @@ def test_refuse_newer_schema_backup_before_database_replace(
     assert excinfo.value.code == ErrorCode.BACKUP_SCHEMA_INCOMPATIBLE
     assert excinfo.value.details == {
         "archive_schema_version": 999,
-        "runtime_schema_version": 31,
+        "runtime_schema_version": 32,
     }
     with pool.connect() as conn:
         assert (

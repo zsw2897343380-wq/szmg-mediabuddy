@@ -402,16 +402,20 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     // Restore per-thread draft when switching conversations or remounting.
     useEffect(() => {
       const composerKey = `${agentId ?? ""}:${threadId ?? ""}`;
-      if (composerKey === prevComposerKeyRef.current) return;
-      prevComposerKeyRef.current = composerKey;
-      userHasEditedRef.current = false;
-      ignoreInitialTextRef.current = null;
-      prevInitialTextRef.current = "";
-      setText(readInputDraft(agentId, threadId));
-      const pendingAttachments = consumePendingPrefillAttachments();
+      const composerChanged = composerKey !== prevComposerKeyRef.current;
+      if (composerChanged) {
+        prevComposerKeyRef.current = composerKey;
+        userHasEditedRef.current = false;
+        ignoreInitialTextRef.current = null;
+        prevInitialTextRef.current = "";
+        setText(readInputDraft(agentId, threadId));
+      }
+      // Cross-page attachments also arrive on the first mount, when the
+      // composer key already matches. Consume only for their target agent.
+      const pendingAttachments = consumePendingPrefillAttachments(agentId);
       if (pendingAttachments.length > 0) {
         restoreAttachments(pendingAttachments);
-      } else {
+      } else if (composerChanged) {
         clearAttachments();
       }
     }, [agentId, threadId, initialText, clearAttachments, restoreAttachments]);

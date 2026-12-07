@@ -146,6 +146,7 @@ def test_peek_backup_contents_reads_manifest(tmp_path: Path) -> None:
         includes_skill_packages=False,
         includes_plugins=False,
         includes_knowledge=False,
+        includes_library=True,
         includes_chats=False,
     )
     write_backup_file(layout, "octop-backup-peek.tar.gz", archive.read_bytes())
@@ -155,6 +156,7 @@ def test_peek_backup_contents_reads_manifest(tmp_path: Path) -> None:
     assert item.includes_skill_packages is False
     assert item.includes_plugins is False
     assert item.includes_knowledge is False
+    assert item.includes_library is True
     assert item.includes_chats is False
 
 

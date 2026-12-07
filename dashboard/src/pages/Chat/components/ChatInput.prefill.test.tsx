@@ -1,6 +1,15 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
-import { createRef } from "react";
+import { createRef, StrictMode, useRef, useState } from "react";
+import {
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom";
+import type { ChatAttachment } from "../hooks/sseHelpers";
 
 vi.mock("../../../hooks/useIsMobile", () => ({
   useIsMobile: () => false,
@@ -33,29 +42,12 @@ vi.mock("../../../hooks/viewport", () => ({
   needsComposerVisualViewportFix: () => false,
 }));
 
-vi.mock("../hooks/useChatAttachments", () => ({
-  useChatAttachments: () => ({
-    attachments: [],
-    uploading: false,
-    dragOver: false,
-    fileInputRef: { current: null },
-    folderInputRef: { current: null },
-    handleFileSelect: vi.fn(),
-    handleFolderSelect: vi.fn(),
-    handleFileChange: vi.fn(),
-    removeAttachment: vi.fn(),
-    clearAttachments: vi.fn(),
-    restoreAttachments: vi.fn(),
-    handlePaste: vi.fn(),
-    handleDragEnter: vi.fn(),
-    handleDragLeave: vi.fn(),
-    handleDragOver: vi.fn(),
-    handleDrop: vi.fn(),
-  }),
+vi.mock("../../../hooks/useServerUploadLimit", () => ({
+  useServerUploadLimit: () => ({ maxUploadBytes: 10485760, maxUploadMb: 10 }),
 }));
 
-vi.mock("../hooks/chatStore", () => ({
-  consumePendingPrefillAttachments: () => [],
+vi.mock("../hooks/chatStore", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../hooks/chatStore")>()),
   onSteerRestore: () => () => undefined,
   readInputDraft: (agentId: string) =>
     agentId === "agent-2" ? "target expert draft" : "",
@@ -63,7 +55,20 @@ vi.mock("../hooks/chatStore", () => ({
 }));
 
 vi.mock("./ChatInputPreviewBar", () => ({
-  default: () => null,
+  default: ({ attachments }: { attachments: ChatAttachment[] }) => (
+    <div>
+      {attachments.map((attachment) => (
+        <span key={attachment.url}>{attachment.filename}</span>
+      ))}
+    </div>
+  ),
+}));
+
+vi.mock("../../../api/modules/octopAgents", () => ({
+  octopAgentsApi: { markRead: vi.fn().mockResolvedValue(undefined) },
+}));
+vi.mock("../../../api/modules/octopThreads", () => ({
+  octopThreadsApi: { rebind: vi.fn().mockResolvedValue({}) },
 }));
 
 vi.mock("./ChatInputActionsRow", () => ({
@@ -132,9 +137,12 @@ vi.mock("../hooks/useSlashMentionInput", () => ({
 }));
 
 import ChatInput, { type ChatInputHandle } from "./ChatInput";
+import { setPendingPrefillAttachments } from "../hooks/chatStore";
+import { useChatNavigation } from "../hooks/useChatNavigation";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  setPendingPrefillAttachments([]);
 });
 
 describe("ChatInput prefill clear-on-send", () => {
@@ -289,5 +297,129 @@ describe("ChatInput prefill clear-on-send", () => {
     fireEvent.click(screen.getByRole("button", { name: "send" }));
     expect(onSend).toHaveBeenCalledWith("second question", undefined);
     expect(onQueue).not.toHaveBeenCalled();
+  });
+});
+
+describe("library attachment handoff", () => {
+  const attachment: ChatAttachment = {
+    url: "/api/attachment/library-notes.txt",
+    filename: "library-notes.txt",
+    workspacePath: "inbound/library-notes.txt",
+    mediaType: "text/plain",
+    kind: "file",
+  };
+  const inputProps = () => ({
+    onSend: vi.fn(),
+    onCancel: vi.fn(),
+    onNewChat: vi.fn(),
+    isStreaming: false,
+  });
+
+  it("restores attachments on the first mount and keeps them through StrictMode effect replay", () => {
+    const props = inputProps();
+    setPendingPrefillAttachments([attachment], "agent-1");
+    render(
+      <StrictMode>
+        <ChatInput {...props} agentId="agent-1" />
+      </StrictMode>,
+    );
+    expect(screen.getByText("library-notes.txt")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "send" })).toBeEnabled();
+    expect(props.onSend).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "send" }));
+    expect(props.onSend).toHaveBeenCalledWith("", [attachment]);
+    expect(screen.queryByText("library-notes.txt")).not.toBeInTheDocument();
+  });
+
+  it("waits for the target assistant and clears attachments when switching away", () => {
+    const props = inputProps();
+    setPendingPrefillAttachments([attachment], "agent-1");
+    const { rerender } = render(<ChatInput {...props} agentId="agent-other" />);
+    expect(screen.queryByText("library-notes.txt")).not.toBeInTheDocument();
+    rerender(<ChatInput {...props} agentId="agent-1" />);
+    expect(screen.getByText("library-notes.txt")).toBeInTheDocument();
+    rerender(<ChatInput {...props} agentId="agent-other" />);
+    expect(screen.queryByText("library-notes.txt")).not.toBeInTheDocument();
+    rerender(<ChatInput {...props} agentId="agent-1" />);
+    expect(screen.queryByText("library-notes.txt")).not.toBeInTheDocument();
+  });
+
+  it("keeps the attachment in a new chat after cross-route navigation and delayed session loading", () => {
+    const props = inputProps();
+    const loadHistory = vi.fn().mockResolvedValue(undefined);
+    const clearMessages = vi.fn();
+    const fetchSessions = vi.fn().mockResolvedValue([]);
+    const refreshAgents = vi.fn().mockResolvedValue(undefined);
+    const ensureThreadInList = vi.fn().mockResolvedValue("found");
+    const sessions = [
+      {
+        id: "existing",
+        name: "Existing chat",
+        threadId: "existing",
+        updatedAt: null,
+        channelType: "dashboard",
+        hasActivity: true,
+      },
+    ];
+    function LibrarySource() {
+      const navigate = useNavigate();
+      return (
+        <button
+          onClick={() => {
+            setPendingPrefillAttachments([attachment], "agent-1");
+            navigate("/chat/agent-1", { state: { newChat: true } });
+          }}
+        >
+          add library file
+        </button>
+      );
+    }
+    function ChatDestination() {
+      const { agentId, threadId } = useParams();
+      const location = useLocation();
+      const prefillInputRef = useRef("");
+      const [loaded, setLoaded] = useState(false);
+      useChatNavigation({
+        routeAgentId: agentId,
+        threadId,
+        resolvedAgentId: agentId,
+        activeThreadId: threadId ?? null,
+        sessions,
+        sessionsLoading: !loaded,
+        prefillInputRef,
+        loadHistory,
+        clearMessages,
+        ensureThreadInList,
+        fetchSessions,
+        refreshAgents,
+      });
+      return (
+        <>
+          <output>{location.pathname}</output>
+          <button onClick={() => setLoaded(true)}>load sessions</button>
+          <ChatInput {...props} agentId={agentId} threadId={threadId} />
+        </>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={["/library"]}>
+        <Routes>
+          <Route path="/library" element={<LibrarySource />} />
+          <Route
+            path="/chat/:agentId/:threadId?"
+            element={<ChatDestination />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "add library file" }));
+    expect(screen.getByText("library-notes.txt")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "load sessions" }));
+    expect(screen.getByRole("status")).toHaveTextContent("/chat/agent-1");
+    expect(screen.getByRole("status")).not.toHaveTextContent("existing");
+    expect(screen.getByText("library-notes.txt")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "send" })).toBeEnabled();
+    expect(loadHistory).not.toHaveBeenCalled();
+    expect(props.onSend).not.toHaveBeenCalled();
   });
 });

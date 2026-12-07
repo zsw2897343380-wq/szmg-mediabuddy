@@ -27,6 +27,7 @@ const guestSections: NavSection[] = [
         icon: null,
       },
       { key: "tasks", path: "/tasks", labelKey: "nav.tasks", icon: null },
+      { key: "library", path: "/library", labelKey: "nav.library", icon: null },
       {
         key: "knowledge-bases",
         path: "/knowledge-bases",

@@ -90,6 +90,10 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "description": "Private, shareable document knowledge bases and their indexing capability.",
     },
     {
+        "name": "library",
+        "description": "Personal files and folders, accessible only to their owner; no indexing required.",
+    },
+    {
         "name": "internal-mcp",
         "description": "Internal MCP gateway used by harness agents (no dashboard auth).",
     },

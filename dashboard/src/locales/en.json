@@ -293,7 +293,11 @@
     "SHARED_CATEGORY_DUPLICATE": "A category with this name already exists at this level.",
     "SHARED_CATEGORY_IN_USE": "This category contains content or subcategories and cannot be deleted.",
     "CAPSULE_UNAVAILABLE": "This capsule is no longer available. Please select another.",
-    "CAPSULE_RESOURCE_UNAVAILABLE": "Capsule resource {{resource}} is unpublished, disabled or not ready. Check it and retry."
+    "CAPSULE_RESOURCE_UNAVAILABLE": "Capsule resource {{resource}} is unpublished, disabled or not ready. Check it and retry.",
+    "LIBRARY_ITEM_NOT_FOUND": "Library file or folder not found.",
+    "LIBRARY_NAME_INVALID": "Enter a valid file or folder name (up to 255 characters, without path separators or control characters).",
+    "LIBRARY_NAME_TAKEN": "A file or folder with this name already exists here.",
+    "LIBRARY_PARENT_INVALID": "The destination folder is unavailable."
   },
   "nav": {
     "tokens": "Terminal access",
@@ -381,7 +385,8 @@
     "chatHistory": "Session list",
     "passkeys": "Passkeys",
     "assistant": "Media Assistant",
-    "more": "More"
+    "more": "More",
+    "library": "Library"
   },
   "skillPackages": {
     "title": "Skill Packages",
@@ -9855,5 +9860,48 @@
     "boundExpert": "Collaborating expert",
     "boundSkills": "Bound skills",
     "bindingHelp": "Select published shared resources. Sending a message installs missing personal copies, mentions the collaborating expert and enables bound skills without overwriting personal content. Manually re-enable disabled skills first."
+  },
+  "library": {
+    "title": "Library",
+    "subtitle": "Organize your files and add them to a chat when needed.",
+    "views": "Library views",
+    "myFiles": "My files",
+    "favorites": "Favorites",
+    "search": "Search all files",
+    "newFolder": "New folder",
+    "upload": "Upload files",
+    "uploading": "Uploading files…",
+    "location": "Current folder",
+    "searchResults": "Search results",
+    "fileList": "File list",
+    "name": "Name",
+    "size": "Size",
+    "modified": "Modified",
+    "actions": "Actions",
+    "folder": "Folder",
+    "favoriteItem": "Favorite {{name}}",
+    "unfavoriteItem": "Unfavorite {{name}}",
+    "itemActions": "Actions for {{name}}",
+    "addToChat": "Add to chat",
+    "download": "Download",
+    "rename": "Rename",
+    "delete": "Delete",
+    "loading": "Loading files…",
+    "noResults": "No files found",
+    "noResultsHint": "Try another search or return to My files to browse your library.",
+    "emptyTitle": "Keep your useful files here",
+    "emptyHint": "Upload documents, images, and other files. Organize them in folders and add them to a chat anytime.",
+    "deleteFolderConfirm": "Delete “{{name}}” and all files and folders inside it? This cannot be undone.",
+    "deleteFileConfirm": "Delete “{{name}}”? This cannot be undone.",
+    "chooseAgent": "Choose an assistant",
+    "chatHint": "Choose an assistant to attach “{{name}}” to a chat. Review the attachment and enter your question before sending.",
+    "noAgents": "No assistants are available. Start a local assistant that you own first.",
+    "save": "Save",
+    "cancel": "Cancel",
+    "retry": "Retry",
+    "loadFailed": "Could not load files. Please retry.",
+    "actionFailed": "The action failed. Please retry.",
+    "previewFailed": "Could not load the preview. Please retry.",
+    "downloadToPreview": "Preview is unavailable for this file type or size. Download the file to view it."
   }
 }

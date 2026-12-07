@@ -20,6 +20,7 @@ MENU_KEYS = (
     "experts",
     "tasks",
     "knowledge-bases",
+    "library",
     "personalization",
     "channels",
     "token-usage",

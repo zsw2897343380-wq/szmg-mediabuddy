@@ -7,6 +7,7 @@ import {
   SlidersHorizontal,
   Waypoints,
   BookOpen,
+  FolderOpen,
   Cpu,
   Users as UsersIcon,
   Activity,
@@ -80,6 +81,7 @@ export const SIDEBAR_NAV_KEYS = [
   "connectors",
   "skill-packages",
   "knowledge-bases",
+  "library",
   "bridge",
   "workbench",
   "remote-desktop",
@@ -207,6 +209,14 @@ export function buildNavSections(
       path: "/knowledge-bases",
       icon: <BookOpen size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "nav.knowledgeBases",
+    });
+  }
+  if (user) {
+    topItems.push({
+      key: "library",
+      path: "/library",
+      icon: <FolderOpen size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "nav.library",
     });
   }
   const sections: NavSection[] = [{ items: topItems }];

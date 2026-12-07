@@ -62,6 +62,7 @@ _WORKSPACES_DIR = "workspaces"
 _SKILL_PACKAGES_DIR = "skill-packages"
 _PLUGINS_DIR = "plugins"
 _KNOWLEDGE_DIR = "knowledge"
+_LIBRARY_DIR = "library"
 _MANIFEST_NAME = "manifest.json"
 _SQLITE_DB_ARC = f"{_DB_DIR}/octop.db"
 _PG_DUMP_ARC = f"{_DB_DIR}/octop.dump"
@@ -187,6 +188,7 @@ def _build_manifest(
         includes_skill_packages=include_skill_packages,
         includes_plugins=include_plugins,
         includes_knowledge=include_knowledge,
+        includes_library=True,
         includes_chats=include_chats,
     )
 
@@ -339,6 +341,7 @@ def create_system_backup(
                         _KNOWLEDGE_DIR,
                         skip_chats=False,
                     )
+                _add_dir(tf, paths.library_dir, _LIBRARY_DIR, skip_chats=False)
 
         partial.replace(dest)
     except Exception:
@@ -728,6 +731,14 @@ def restore_system_backup(
                 _KNOWLEDGE_DIR,
             )
 
+        restored_library_files = 0
+        if manifest.includes_library:
+            restored_library_files = _replace_tree_from_archive(
+                extracted,
+                paths.library_dir,
+                _LIBRARY_DIR,
+            )
+
         preserved_chat_rows, skipped_chat_rows = (
             restore_preserved_chats(pool, saved_chats) if saved_chats is not None else (0, 0)
         )
@@ -745,6 +756,7 @@ def restore_system_backup(
         "skill_package_files": restored_skill_package_files,
         "plugin_files": restored_plugin_files,
         "knowledge_files": restored_knowledge_files,
+        "library_files": restored_library_files,
         "restore_config": restore_config,
         "chats_restored": manifest.includes_chats,
         "preserved_chat_rows": preserved_chat_rows,

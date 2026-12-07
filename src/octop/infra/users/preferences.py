@@ -35,6 +35,7 @@ SIDEBAR_NAV_KEYS = frozenset(
         "connectors",
         "skill-packages",
         "knowledge-bases",
+        "library",
         "bridge",
         "workbench",
         "remote-desktop",

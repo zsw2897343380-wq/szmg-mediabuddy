@@ -1,5 +1,6 @@
 """Publication isolation, structural validation and authorization boundaries."""
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -54,6 +55,29 @@ def test_default_capability_children_share_one_parent() -> None:
         children = [item for item in surface.items if item.group == "c_capabilities"]
         assert {item.key for item in children} == {"experts", "skills", "connectors"}
         assert all(item.enabled for item in children)
+
+
+def test_legacy_menus_gain_library_without_resetting_customizations(repo: SettingsRepo) -> None:
+    config = defaults().model_dump()
+    for surface in config.values():
+        surface["items"] = [item for item in surface["items"] if item["key"] != "library"]
+        surface["root_order"].remove("library")
+        surface["items"][0].update(name="我的助手", name_en="My assistants")
+    raw = json.dumps({"revision": 7, "draft": config, "published": config})
+    repo.set(KEY, raw)
+    state = read_state(repo)
+    assert state.revision == 7
+    assert repo.get(KEY) == raw
+    for current in (state.draft, state.published):
+        for surface in (current.pc, current.h5):
+            assert surface.items[0].name == "我的助手"
+            assert surface.items[-1].key == "library"
+            assert surface.items[-1].enabled
+            assert surface.root_order[:-1] == config["pc"]["root_order"]
+    assert state.published.h5.menu_visible is False
+    saved = save(repo, state.draft, 7, publish=True)
+    assert saved.revision == 8
+    assert len([item for item in read_state(repo).published.pc.items if item.key == "library"]) == 1
 
 
 def test_root_order_survives_draft_and_publication(repo: SettingsRepo) -> None:

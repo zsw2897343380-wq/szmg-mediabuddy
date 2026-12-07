@@ -7,6 +7,7 @@ const CapabilityCenter = lazy(() => import("../pages/CapabilityCenter"));
 const AssistantsPage = lazy(() => import("../pages/Assistants"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
 const KnowledgeBasesPage = lazy(() => import("../pages/KnowledgeBases"));
+const LibraryPage = lazy(() => import("../pages/Library"));
 const BridgePage = lazy(() => import("../pages/Settings/Bridge"));
 const PersonalizationPage = lazy(
   () => import("../pages/Agent/Personalization"),
@@ -70,6 +71,7 @@ export const pathToKey: Record<string, string> = {
   "/connectors": "experts",
   "/skill-packages": "experts",
   "/knowledge-bases": "knowledge-bases",
+  "/library": "library",
   "/bridge": "bridge",
   "/personalization": "personalization",
   "/personalization/skills": "personalization",
@@ -189,6 +191,7 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/connectors", element: <CapabilityCenter /> },
   { path: "/skill-packages", element: <CapabilityCenter /> },
   { path: "/knowledge-bases", element: <KnowledgeBasesPage /> },
+  { path: "/library", element: <LibraryPage /> },
   { path: "/bridge", element: <BridgePage /> },
   {
     path: "/personalization/acp",

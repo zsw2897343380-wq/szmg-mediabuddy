@@ -204,20 +204,27 @@ export function consumePendingPrefillText(): string {
 }
 
 let _pendingPrefillAttachments: ChatAttachment[] = [];
+let _pendingPrefillAgentId: string | null = null;
 
 /** Enqueue attachments to restore in the composer on the next Chat mount / thread switch. */
 export function setPendingPrefillAttachments(
   attachments: ChatAttachment[],
+  agentId?: string,
 ): void {
+  _pendingPrefillAgentId = agentId ?? null;
   _pendingPrefillAttachments = attachments.map((attachment) => ({
     ...attachment,
   }));
 }
 
 /** Consume pending prefill attachments (clears after reading). */
-export function consumePendingPrefillAttachments(): ChatAttachment[] {
+export function consumePendingPrefillAttachments(
+  agentId?: string | null,
+): ChatAttachment[] {
+  if (_pendingPrefillAgentId && _pendingPrefillAgentId !== agentId) return [];
   const val = _pendingPrefillAttachments;
   _pendingPrefillAttachments = [];
+  _pendingPrefillAgentId = null;
   return val.map((attachment) => ({ ...attachment }));
 }
 
