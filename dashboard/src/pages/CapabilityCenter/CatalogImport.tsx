@@ -1,10 +1,11 @@
+import { uploadSkillArchive } from "../../api/modules/skillArchives";
 import { useEffect, useState } from "react";
 import { Checkbox } from "antd";
 import { useTranslation } from "react-i18next";
 import { message } from "@/utils/antdMessage";
 import { sharedSkillsApi } from "../../api/modules/sharedSkills";
 import type { SharedCategory } from "../../api/modules/sharedCategories";
-import { apiErrorMessage, parseApiError } from "../../utils/apiError";
+import { apiErrorMessage } from "../../utils/apiError";
 import SharedCategoryFields from "./SharedCategoryFields";
 import { SkillImportModal } from "../Agent/Skills/components/SkillImportModal";
 
@@ -81,41 +82,27 @@ export default function CatalogImport({
           setImporting(false);
         }
       }}
-      onImportZip={async (skills, options) => {
+      onImportZip={async (file, options) => {
         if (importing) return false;
         if (!primary.trim()) {
           message.error(t("sharedSkills.primaryRequired"));
           return false;
         }
         setImporting(true);
-        const summary = { imported: 0, skipped: 0, failed: 0 };
         try {
-          for (const skill of skills) {
-            try {
-              await sharedSkillsApi.createSkill({
-                slug: skill.slug,
-                category: category.trim(),
-                primary_category: primary.trim(),
-                published,
-                files: skill.files.map((file) => ({
-                  path: file.path,
-                  content_base64: file.contentBase64,
-                })),
-                overwrite: options.overwrite,
-              });
-              summary.imported += 1;
-            } catch (err) {
-              if (
-                !options.overwrite &&
-                parseApiError(err)?.code === "SKILL_ALREADY_EXISTS"
-              )
-                summary.skipped += 1;
-              else summary.failed += 1;
-            }
-          }
+          const summary = await uploadSkillArchive(
+            "/shared-skills/import-zip",
+            file,
+            {
+              category: category.trim(),
+              primary_category: primary.trim(),
+              published,
+              overwrite: options.overwrite,
+            },
+          );
           onImported();
           const notify = summary.failed ? message.warning : message.success;
-          notify(t("skills.zipImportSummary", summary));
+          notify(t("skills.zipImportSummary", { ...summary }));
           return summary;
         } finally {
           setImporting(false);

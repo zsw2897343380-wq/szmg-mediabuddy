@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from octop.api.routers.shared_skills import catalog
 from tests.support.auth import create_agent, create_user
 
 
@@ -47,8 +48,14 @@ def payload(category: str = "新闻写作") -> dict[str, Any]:
 async def test_edit_and_replace_unpublished_skill_preserves_identity(env: Any) -> None:
     client, server, admin = env
     reader = await create_user(client, admin, username="edit-reader", permissions=[])
-    await client.post("/api/shared-skills", headers=admin, json={**payload(), "published": False})
     repo = server.services.shared_skill_repo
+    # Seed a legacy tree to retain compatibility with pre-archive publications.
+    repo.publish(
+        "news",
+        "1",
+        [(f["path"], base64.b64decode(f["content_base64"])) for f in payload()["files"]],
+        published=False,
+    )
     original = repo.get("news")
     path = "/api/shared-skills/management/skills/news"
     assert (await client.get(path, headers=reader)).status_code == 403
@@ -73,7 +80,10 @@ async def test_edit_and_replace_unpublished_skill_preserves_identity(env: Any) -
     assert (
         await client.put(path, headers=admin, json={**body, "files": replacement})
     ).status_code == 200
-    assert dict(repo.files("news")) == {"SKILL.md": b"# New version"}
+    assert repo.files("news") == []
+    assert dict(catalog(server).installation_files("news", published_only=False)) == {
+        "SKILL.md": b"# New version"
+    }
     updated = repo.get("news")
     assert updated["skill_id"] == original["skill_id"]
     assert updated["created_by"] == original["created_by"]
@@ -87,12 +97,12 @@ async def test_published_skill_visible_to_all_without_package(env: Any) -> None:
     response = await client.post("/api/shared-skills", headers=admin, json=payload())
     assert response.status_code == 200, response.text
     originals = (await client.get("/api/file-storage/files", headers=admin)).json()
-    assert originals["total"] == 2
-    assert {item["name"] for item in originals["items"]} == {"SKILL.md", "data.bin"}
+    assert originals["total"] == 1
+    assert {item["name"] for item in originals["items"]} == {"news.zip"}
     # Rejected duplicate publication must not retain staged originals.
     rejected = await client.post("/api/shared-skills", headers=admin, json=payload())
     assert rejected.status_code >= 400
-    assert (await client.get("/api/file-storage/files", headers=admin)).json()["total"] == 2
+    assert (await client.get("/api/file-storage/files", headers=admin)).json()["total"] == 1
     rows = (await client.get("/api/shared-skills", headers=reader)).json()
     assert [(r["slug"], r["category"]) for r in rows] == [("news", "新闻写作")]
     assert rows[0]["primary_category"] == "媒体技能"
@@ -100,7 +110,8 @@ async def test_published_skill_visible_to_all_without_package(env: Any) -> None:
     assert detail.status_code == 200
     assert detail.json()["body"].strip() == "# Instructions"
     assert server.services.skill_package_repo.list_all() == []
-    assert dict(server.services.shared_skill_repo.files("news"))["scripts/data.bin"] == b"\x00\xff"
+    assert server.services.shared_skill_repo.files("news") == []
+    assert dict(catalog(server).installation_files("news"))["scripts/data.bin"] == b"\x00\xff"
     assert (await client.get("/api/shared-skills")).status_code == 401
 
 
@@ -261,7 +272,8 @@ async def test_builtins_publish_complete_assets_and_prevent_source_collision(env
     assert (
         await client.post(url, headers=headers, json={"category": "系统工具"})
     ).status_code == 200
-    assert dict(server.services.shared_skill_repo.files(slug)) == dict(
+    assert server.services.shared_skill_repo.files(slug) == []
+    assert dict(catalog(server).installation_files(slug)) == dict(
         packaged_builtin_skills("en")[slug]
     )
     assert server.services.shared_skill_repo.get(slug)["source"] == "builtin"

@@ -36,6 +36,8 @@ class SharedSkillRepo:
         primary_category: str = "媒体技能",
         published: bool = True,
         source: str = "upload",
+        archive_file_id: str | None = None,
+        archive_root: str = "",
     ) -> bool:
         """Insert atomically; conflict leaves existing contents untouched."""
         manifest = next(data.decode("utf-8") for path, data in files if path == "SKILL.md")
@@ -71,11 +73,20 @@ class SharedSkillRepo:
             skill_id = row["skill_id"]
             conn.execute(
                 "UPDATE shared_skills SET manifest = ?, updated_at = ?, category = ?,"
-                " primary_category = ?, published = ? WHERE skill_id = ?",
-                (manifest, now, category, primary_category, int(published), skill_id),
+                " primary_category = ?, published = ?, archive_file_id = ?, archive_root = ? WHERE skill_id = ?",
+                (
+                    manifest,
+                    now,
+                    category,
+                    primary_category,
+                    int(published),
+                    archive_file_id,
+                    archive_root,
+                    skill_id,
+                ),
             )
             conn.execute("DELETE FROM shared_skill_files WHERE skill_id = ?", (skill_id,))
-            for path, data in files:
+            for path, data in [] if archive_file_id else files:
                 conn.execute(
                     "INSERT INTO shared_skill_files (skill_id, path, content) VALUES (?, ?, ?)",
                     (skill_id, path, data),
@@ -91,8 +102,19 @@ class SharedSkillRepo:
         published: bool,
         raw: str | None = None,
         files: list[tuple[str, bytes]] | None = None,
+        archive_file_id: str | None = None,
+        archive_root: str = "",
     ) -> bool:
         with self._db.transaction() as conn:
+            if archive_file_id is not None:
+                conn.execute(
+                    "UPDATE shared_skills SET archive_file_id = ?, archive_root = ? WHERE slug = ?",
+                    (archive_file_id, archive_root, slug),
+                )
+                conn.execute(
+                    "DELETE FROM shared_skill_files WHERE skill_id = (SELECT skill_id FROM shared_skills WHERE slug = ?)",
+                    (slug,),
+                )
             if raw is not None:
                 conn.execute("UPDATE shared_skills SET manifest = ? WHERE slug = ?", (raw, slug))
                 conn.execute(
@@ -131,3 +153,12 @@ class SharedSkillRepo:
                 (slug, int(published_only)),
             ).fetchall()
         return [(str(row["path"]), bytes(row["content"])) for row in rows]
+
+    def archive_in_use(self, file_id: str) -> bool:
+        with self._db.connect() as conn:
+            return (
+                conn.execute(
+                    "SELECT 1 FROM shared_skills WHERE archive_file_id = ? LIMIT 1", (file_id,)
+                ).fetchone()
+                is not None
+            )

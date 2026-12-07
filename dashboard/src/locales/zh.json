@@ -9453,7 +9453,7 @@
     "chooseOwnExpert": "请先创建或选择一个自己的专家，再安装技能。",
     "manageExperts": "前往我的专家",
     "installTarget": "安装到：{{name}}",
-    "importToDatabase": "技能及附属文件直接存入数据库，发布后所有用户均可查看和安装。",
+    "importArchiveHint": "ZIP 原包统一保存到文件存储，发布时读取技能说明，用户安装时才解压资源文件。",
     "importTarget": "选择目标技能包",
     "manageOrCreatePackage": "管理或新建技能包",
     "nextStep": "下一步",
@@ -9472,7 +9472,7 @@
   "sharedSkills": {
     "content": "技能内容（SKILL.md）",
     "replaceZip": "上传新版本 ZIP（可选）",
-    "replaceZipHint": "上传只包含一个技能的 ZIP，保存后替换此技能的全部文件，保留原标识及分类。已安装的个人副本不受影响。",
+    "replaceZipHint": "上传一个包含单个技能的 ZIP 原包，保存后替换发布版本，已安装副本不受影响。",
     "singleZipRequired": "更新时请上传只包含一个技能的 ZIP。",
     "replacementReady": "新版本已就绪，点击保存后替换全部技能文件。",
     "title": "共享技能管理",
@@ -9496,7 +9496,8 @@
     "skill": "技能",
     "conflict": "已有同名上传技能，无法上架",
     "editListing": "编辑共享技能",
-    "lifecycleHint": "上架技能供所有用户浏览和安装。下架不删除已安装的个人副本，也不改变机器人内置能力。"
+    "lifecycleHint": "上架技能供所有用户浏览和安装。下架不删除已安装的个人副本，也不改变机器人内置能力。",
+    "archiveContentHint": "此内容来自 ZIP，仅供预览。更新技能请替换 ZIP 原包，用户安装时才会解压。"
   },
   "embedded": {
     "suggestions": {

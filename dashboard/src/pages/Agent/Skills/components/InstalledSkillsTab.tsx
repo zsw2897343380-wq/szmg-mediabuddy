@@ -37,10 +37,7 @@ interface InstalledSkillsTabProps {
     options?: { overwrite?: boolean },
   ) => Promise<boolean>;
   importFromZip: (
-    skills: Array<{
-      slug: string;
-      files: Array<{ path: string; contentBase64: string }>;
-    }>,
+    file: File,
     options?: { overwrite?: boolean },
   ) => Promise<
     | false

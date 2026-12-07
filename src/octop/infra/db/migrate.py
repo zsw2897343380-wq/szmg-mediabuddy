@@ -2571,6 +2571,17 @@ def _ensure_shared_skill_categories_schema(db: DatabasePool) -> None:
     _ensure_column(db, "shared_skills", "source", "TEXT NOT NULL DEFAULT 'upload'")
 
 
+def _ensure_shared_skill_archives_schema(db: DatabasePool) -> None:
+    _ensure_column(
+        db, "shared_skills", "archive_file_id", "TEXT REFERENCES stored_files(stored_file_id)"
+    )
+    _ensure_column(db, "shared_skills", "archive_root", "TEXT NOT NULL DEFAULT ''")
+    with db.connect() as conn:
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_shared_skills_archive ON shared_skills(archive_file_id)"
+        )
+
+
 def _ensure_shared_expert_listing_schema(db: DatabasePool) -> None:
     _ensure_published_experts_schema(db)
     needs_categories = "category" not in _table_columns(db, "published_experts")
@@ -2787,6 +2798,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         _ensure_instance_lease_schema(db)
         _ensure_thread_contributed_schema(db)
         _ensure_thread_shares_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 34:
+        _ensure_shared_skill_archives_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
@@ -3077,6 +3093,8 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_shared_skill_categories_schema(db)
     _ensure_shared_expert_listing_schema(db)
     _ensure_shared_catalog_category_tables(db)
+    if _current_version(db) >= 34:
+        _ensure_shared_skill_archives_schema(db)
     _ensure_thread_contributed_schema(db)
     _ensure_care_push_reply_schema(db)
     _ensure_invite_redemptions_schema(db)

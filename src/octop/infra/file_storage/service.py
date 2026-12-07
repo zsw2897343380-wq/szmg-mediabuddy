@@ -169,6 +169,8 @@ class FileStorageService:
         return self.repo.list_files(query, config_id, limit, offset)
 
     def delete(self, file_id: str) -> None:
+        if self.services.shared_skill_repo.archive_in_use(file_id):
+            raise OctopError.localized(ErrorCode.FILE_STORAGE_IN_USE)
         row = self.repo.get(file_id)
         if row is None:
             return

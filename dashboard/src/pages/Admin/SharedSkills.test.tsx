@@ -11,7 +11,7 @@ import SharedSkillsPage from "./SharedSkills";
 const mocks = vi.hoisted(() => ({
   management: vi.fn(),
   managementDetail: vi.fn(),
-  parseZip: vi.fn(),
+  uploadArchive: vi.fn(),
   uploadAvatar: vi.fn(),
   builtins: vi.fn(),
   updateListing: vi.fn(),
@@ -29,8 +29,8 @@ vi.mock("../../components/AvatarPicker", () => ({
     />
   ),
 }));
-vi.mock("../Agent/Skills/components/parseSkillZip", () => ({
-  parseSkillZip: mocks.parseZip,
+vi.mock("../../api/modules/skillArchives", () => ({
+  uploadSkillArchive: mocks.uploadArchive,
 }));
 vi.mock("../../api/modules/sharedCategories", () => ({
   sharedCategoriesApi: { list: mocks.categories },
@@ -65,6 +65,7 @@ const shared = {
   category: "写作",
   source: "upload",
   published: true,
+  archive_backed: false,
 };
 beforeEach(() => {
   vi.clearAllMocks();
@@ -84,6 +85,7 @@ beforeEach(() => {
     },
   ]);
   mocks.updateListing.mockResolvedValue({});
+  mocks.uploadArchive.mockResolvedValue({});
   mocks.uploadAvatar.mockResolvedValue({
     ...shared,
     icon_url: "/api/shared-skills/news/avatar?v=new",
@@ -201,42 +203,59 @@ it("saves edited skill content under the existing slug", async () => {
 });
 
 it("replaces files under the selected slug even when the ZIP folder has a new name", async () => {
-  mocks.parseZip.mockResolvedValue([
-    {
-      slug: "new-folder",
-      files: [{ path: "SKILL.md", contentBase64: "bmV3" }],
-    },
-  ]);
+  const file = new File(["zip"], "update.zip");
   render(<SharedSkillsPage />);
   fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
   fireEvent.change(await screen.findByLabelText("sharedSkills.replaceZip"), {
-    target: { files: [new File(["zip"], "update.zip")] },
+    target: { files: [file] },
   });
   await screen.findByText("sharedSkills.replacementReady");
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  await waitFor(() =>
+    expect(mocks.uploadArchive).toHaveBeenCalledWith(
+      "/shared-skills/management/skills/news/archive",
+      file,
+      {
+        primary_category: "推荐工具",
+        category: "写作",
+        published: true,
+      },
+    ),
+  );
+});
+
+it("keeps the ZIP replacement when the server rejects its contents", async () => {
+  mocks.uploadArchive.mockRejectedValueOnce(new Error("Single skill required"));
+  render(<SharedSkillsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+  fireEvent.change(await screen.findByLabelText("sharedSkills.replaceZip"), {
+    target: { files: [new File(["zip"], "many.zip")] },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  await screen.findByText("Single skill required");
+  expect(mocks.updateListing).not.toHaveBeenCalled();
+  expect(screen.getByText("many.zip")).toBeInTheDocument();
+});
+
+it("previews an archived manifest read-only and saves only listing metadata", async () => {
+  mocks.managementDetail.mockResolvedValue({
+    ...shared,
+    archive_backed: true,
+    raw: "# Original",
+  });
+  render(<SharedSkillsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+  expect(await screen.findByLabelText("sharedSkills.content")).toHaveAttribute(
+    "readonly",
+  );
   fireEvent.click(screen.getByRole("button", { name: "common.save" }));
   await waitFor(() =>
     expect(mocks.updateListing).toHaveBeenCalledWith("news", {
       primary_category: "推荐工具",
       category: "写作",
       published: true,
-      files: [{ path: "SKILL.md", content_base64: "bmV3" }],
     }),
   );
-});
-
-it("rejects multi-skill ZIPs before saving", async () => {
-  mocks.parseZip.mockResolvedValue([
-    { slug: "one", files: [] },
-    { slug: "two", files: [] },
-  ]);
-  render(<SharedSkillsPage />);
-  fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
-  fireEvent.change(await screen.findByLabelText("sharedSkills.replaceZip"), {
-    target: { files: [new File(["zip"], "many.zip")] },
-  });
-  await screen.findByText("sharedSkills.singleZipRequired");
-  expect(mocks.updateListing).not.toHaveBeenCalled();
-  expect(screen.queryByText("sharedSkills.replacementReady")).toBeNull();
 });
 
 it("uploads the selected skill icon only when saving", async () => {

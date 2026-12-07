@@ -37,13 +37,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, cast
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import require_agent_owner_row, require_agent_row
 from octop.api.common.content_disposition import content_disposition
-from octop.api.common.managed_upload import EncodedUpload, ManagedUploadRoute
+from octop.api.common.managed_upload import EncodedUpload, ManagedUploadRoute, original_upload_limit
+from octop.api.common.skill_zip import ZipImportSummary, encoded_skill_files, uploaded_skills
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.manager import (
     skill_package_ids_list,
@@ -56,6 +57,8 @@ from octop.infra.skills.presentation import apply_skill_presentation
 from octop.infra.skills.skill_archive import build_skill_zip, build_skills_zip
 from octop.infra.skills.skill_package_store import SkillPackageStore, normalize_copy_policy
 from octop.infra.skills.skill_packages import (
+    MAX_SKILL_BYTES,
+    ResolvedSkillPackage,
     SkillPackageError,
     SkillPackageTooLarge,
     resolve_skill_package,
@@ -69,6 +72,7 @@ from octop.infra.skills.skill_transfer import (
     copy_workspace_skill_to_workspace,
     read_workspace_skill_files,
 )
+from octop.infra.skills.zip_import import SkillImportResult, import_skill_archive
 from octop.infra.utils.frontmatter import parse_frontmatter
 from octop.infra.utils.locale import Locale, resolve_request_locale
 
@@ -1250,3 +1254,37 @@ async def hub_install_skill(
         "enabled": body.enable,
         "transport": transport,
     }
+
+
+@router.post(
+    "/agents/{agent_id}/skills/import-zip",
+    response_model=ZipImportSummary,
+    summary="Install skills from an original ZIP",
+    description="Requires access to the agent. Stores the original ZIP once and installs extracted working copies.",
+)
+@original_upload_limit(MAX_SKILL_BYTES)
+async def import_skill_zip(
+    agent_id: str,
+    file: UploadFile = File(...),
+    overwrite: bool = Form(False),
+    as_user: int | None = None,
+    user: Any = Depends(require_permission("skills")),
+    server: Any = Depends(get_server),
+) -> SkillImportResult:
+    await _ctx(agent_id, user=user, as_user=as_user, server=server)
+    packages = await uploaded_skills(file)
+
+    async def install(package: ResolvedSkillPackage) -> object:
+        return await create_skill(
+            agent_id,
+            CreateSkillBody(
+                name=package.slug,
+                files=[SkillFilePart(**part) for part in encoded_skill_files(package)],
+                overwrite=overwrite,
+            ),
+            as_user=as_user,
+            user=user,
+            server=server,
+        )
+
+    return await import_skill_archive(packages, install, overwrite=overwrite)

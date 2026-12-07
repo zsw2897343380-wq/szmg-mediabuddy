@@ -4,7 +4,7 @@ import { Upload as UploadIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import styles from "../index.module.less";
-import { parseSkillZip, type ParsedZipSkill } from "./parseSkillZip";
+import { apiErrorMessage } from "../../../../utils/apiError";
 
 const DEFAULT_SKILL_URL_PREFIXES = [
   "https://skills.sh/",
@@ -30,7 +30,7 @@ export interface SkillImportModalProps {
     options: { overwrite: boolean },
   ) => Promise<boolean>;
   onImportZip: (
-    skills: ParsedZipSkill[],
+    file: File,
     options: { overwrite: boolean },
   ) => Promise<ZipImportSummary | false>;
   urlPrefixes?: readonly string[];
@@ -88,6 +88,11 @@ export function SkillImportModal({
       setZipError(t("skills.zipOnly"));
       return;
     }
+    if (file.size > 64 * 1024 * 1024) {
+      setZipFile(null);
+      setZipError(t("skills.zipTooLarge"));
+      return;
+    }
     setZipError("");
     setZipFile(file);
   };
@@ -126,20 +131,10 @@ export function SkillImportModal({
     setParsing(true);
     setZipError("");
     try {
-      const skills = await parseSkillZip(zipFile);
-      const summary = await onImportZip(skills, { overwrite });
+      const summary = await onImportZip(zipFile, { overwrite });
       if (summary) onClose();
     } catch (error) {
-      const code = error instanceof Error ? error.message : "";
-      if (code === "ZIP_TOO_LARGE") {
-        setZipError(t("skills.zipTooLarge"));
-      } else if (code === "ZIP_EMPTY") {
-        setZipError(t("skills.zipEmpty"));
-      } else if (code === "ZIP_NO_SKILLS") {
-        setZipError(t("skills.zipNoSkills"));
-      } else {
-        setZipError(t("skills.zipParseFailed"));
-      }
+      setZipError(apiErrorMessage(error, t("skills.zipParseFailed"), t));
     } finally {
       setParsing(false);
     }
@@ -147,10 +142,7 @@ export function SkillImportModal({
 
   const busy = importing || parsing;
   const confirmDisabled =
-    busy ||
-    (mode === "url"
-      ? !importUrl.trim() || !!importUrlError
-      : !zipFile || !!zipError);
+    busy || (mode === "url" ? !importUrl.trim() || !!importUrlError : !zipFile);
 
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();
@@ -359,7 +351,9 @@ export function SkillImportModal({
           </div>
 
           {zipError ? (
-            <div className={styles.importUrlError}>{zipError}</div>
+            <div role="alert" className={styles.importUrlError}>
+              {zipError}
+            </div>
           ) : null}
         </>
       )}

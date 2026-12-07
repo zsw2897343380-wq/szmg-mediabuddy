@@ -7,12 +7,13 @@ import base64
 from dataclasses import asdict
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from octop.api.common.content_disposition import content_disposition
-from octop.api.common.managed_upload import EncodedUpload, ManagedUploadRoute
+from octop.api.common.managed_upload import EncodedUpload, ManagedUploadRoute, original_upload_limit
+from octop.api.common.skill_zip import ZipImportSummary, encoded_skill_files, uploaded_skills
 from octop.api.common.workspace import coerce_read_content
 from octop.api.deps import get_server, require_permission
 from octop.infra.agents.experts.skillhub_market import (
@@ -30,8 +31,13 @@ from octop.infra.skills.skill_package_store import (
     is_skill_package_name_conflict,
     raise_skill_package_name_taken,
 )
-from octop.infra.skills.skill_packages import SkillPackageError
+from octop.infra.skills.skill_packages import (
+    MAX_SKILL_BYTES,
+    ResolvedSkillPackage,
+    SkillPackageError,
+)
 from octop.infra.skills.skillhub_market import SkillHubMarketError as SkillHubDownloadError
+from octop.infra.skills.zip_import import SkillImportResult, import_skill_archive
 from octop.infra.users.groups import (
     RESOURCE_SKILL_PACKAGE,
     GroupAccess,
@@ -1149,3 +1155,39 @@ async def hub_install_package_skill(
         "transport": transport,
         "skill": _package_skill_or_404(store, package_id, skill_name, locale=locale),
     }
+
+
+@router.post(
+    "/{package_id}/skills/import-zip",
+    response_model=ZipImportSummary,
+    summary="Import an original ZIP into a skill package",
+    description="Requires write access to the package. Archives one ZIP while preserving per-skill import results.",
+)
+@original_upload_limit(MAX_SKILL_BYTES)
+async def import_package_zip(
+    package_id: str,
+    request: Request,
+    file: UploadFile = File(...),
+    overwrite: bool = Form(False),
+    server: OctopServer = Depends(get_server),
+    user: User = Depends(require_permission("skill_packages")),
+) -> SkillImportResult:
+    store = _store(server)
+    row = _package_or_404(store, package_id, locale=resolve_request_locale(request))
+    store.assert_can_mutate(row, user)
+    packages = await uploaded_skills(file)
+
+    async def install(package: ResolvedSkillPackage) -> object:
+        return await create_package_skill(
+            package_id,
+            CreatePackageSkillBody(
+                name=package.slug,
+                files=[SkillFilePart(**part) for part in encoded_skill_files(package)],
+                overwrite=overwrite,
+            ),
+            request=request,
+            server=server,
+            user=user,
+        )
+
+    return await import_skill_archive(packages, install, overwrite=overwrite)

@@ -1,3 +1,4 @@
+import { uploadSkillArchive } from "../../api/modules/skillArchives";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -31,7 +32,6 @@ import { apiErrorMessage } from "../../utils/apiError";
 import CatalogImport from "../CapabilityCenter/CatalogImport";
 import SharedCategoryFields from "../CapabilityCenter/SharedCategoryFields";
 import SharedCategoryManager from "./SharedCategoryManager";
-import { parseSkillZip } from "../Agent/Skills/components/parseSkillZip";
 
 export default function SharedSkillsPage() {
   const { t } = useTranslation();
@@ -56,9 +56,7 @@ export default function SharedSkillsPage() {
   const [saveError, setSaveError] = useState("");
   const [raw, setRaw] = useState("");
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
-  const [replacement, setReplacement] = useState<
-    { path: string; content_base64: string }[] | null
-  >(null);
+  const [replacement, setReplacement] = useState<File | null>(null);
   const reload = useCallback(() => setRefresh((v) => v + 1), []);
 
   useEffect(() => {
@@ -105,7 +103,7 @@ export default function SharedSkillsPage() {
       setSecondary(row.category);
       setPublished(builtin || row.published);
       setSaveError("");
-      setEditing({ row, builtin });
+      setEditing({ row: detail ?? row, builtin });
     } catch (err) {
       setError(apiErrorMessage(err, t("skills.loadFailed"), t));
     } finally {
@@ -128,10 +126,18 @@ export default function SharedSkillsPage() {
       };
       if (editing.builtin)
         await sharedSkillsApi.publishBuiltin(editing.row.slug, body);
+      else if (replacement)
+        await uploadSkillArchive(
+          `/shared-skills/management/skills/${encodeURIComponent(
+            editing.row.slug,
+          )}/archive`,
+          replacement,
+          body,
+        );
       else
         await sharedSkillsApi.updateListing(editing.row.slug, {
           ...body,
-          ...(replacement ? { files: replacement } : { raw }),
+          ...(editing.row.archive_backed ? {} : { raw }),
         });
       if (avatarFile)
         await sharedSkillsApi.uploadAvatar(editing.row.slug, avatarFile);
@@ -388,12 +394,18 @@ export default function SharedSkillsPage() {
                       <Form.Item
                         label={t("sharedSkills.content")}
                         htmlFor="shared-skill-content"
+                        help={
+                          editing?.row.archive_backed
+                            ? t("sharedSkills.archiveContentHint")
+                            : undefined
+                        }
                       >
                         <Input.TextArea
                           id="shared-skill-content"
                           value={raw}
                           rows={12}
                           disabled={saving || !!replacement}
+                          readOnly={editing?.row.archive_backed}
                           onChange={(event) => setRaw(event.target.value)}
                         />
                       </Form.Item>
@@ -407,38 +419,17 @@ export default function SharedSkillsPage() {
                           label={t("sharedSkills.replaceZip")}
                           accept=".zip,application/zip"
                           disabled={saving}
-                          onSelect={async ([file]) => {
-                            setSaving(true);
+                          maxSizeBytes={64 * 1024 * 1024}
+                          onSelect={([file]) => {
+                            setReplacement(file);
                             setSaveError("");
-                            try {
-                              const skills = await parseSkillZip(file);
-                              if (skills.length !== 1)
-                                throw new Error(
-                                  t("sharedSkills.singleZipRequired"),
-                                );
-                              setReplacement(
-                                skills[0].files.map((part) => ({
-                                  path: part.path,
-                                  content_base64: part.contentBase64,
-                                })),
-                              );
-                            } catch (err) {
-                              setSaveError(
-                                err instanceof Error &&
-                                  err.message ===
-                                    t("sharedSkills.singleZipRequired")
-                                  ? err.message
-                                  : t("skills.zipParseFailed"),
-                              );
-                            } finally {
-                              setSaving(false);
-                            }
                           }}
                         />
                         {replacement && (
                           <Alert
                             type="info"
                             message={t("sharedSkills.replacementReady")}
+                            description={replacement.name}
                             action={
                               <Button
                                 onClick={() => setReplacement(null)}

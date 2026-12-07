@@ -5,10 +5,13 @@ import CatalogImport from "./CatalogImport";
 
 const mocks = vi.hoisted(() => ({
   importSkill: vi.fn(),
-  createSkill: vi.fn(),
+  uploadArchive: vi.fn(),
   imported: vi.fn(),
 }));
 vi.mock("../../api/modules/sharedSkills", () => ({ sharedSkillsApi: mocks }));
+vi.mock("../../api/modules/skillArchives", () => ({
+  uploadSkillArchive: mocks.uploadArchive,
+}));
 vi.mock("react-i18next", () => {
   const t = (key: string) => key;
   return { useTranslation: () => ({ t }) };
@@ -27,10 +30,7 @@ vi.mock("../Agent/Skills/components/SkillImportModal", () => ({
       options: { overwrite: boolean },
     ) => Promise<unknown>;
     onImportZip: (
-      skills: {
-        slug: string;
-        files: { path: string; contentBase64: string }[];
-      }[],
+      file: File,
       options: { overwrite: boolean },
     ) => Promise<unknown>;
   }) =>
@@ -48,18 +48,9 @@ vi.mock("../Agent/Skills/components/SkillImportModal", () => ({
         </button>
         <button
           onClick={() =>
-            void onImportZip(
-              [
-                {
-                  slug: "demo",
-                  files: [
-                    { path: "SKILL.md", contentBase64: "IyBUZXN0" },
-                    { path: "image.bin", contentBase64: "AP8=" },
-                  ],
-                },
-              ],
-              { overwrite: false },
-            )
+            void onImportZip(new File(["original"], "demo.zip"), {
+              overwrite: false,
+            })
           }
         >
           Test ZIP import
@@ -70,7 +61,7 @@ vi.mock("../Agent/Skills/components/SkillImportModal", () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.importSkill.mockResolvedValue({});
-  mocks.createSkill.mockResolvedValue({});
+  mocks.uploadArchive.mockResolvedValue({ imported: 1, skipped: 0, failed: 0 });
 });
 async function selectTarget(selectPrimary = true) {
   render(
@@ -124,21 +115,20 @@ describe("database skill import", () => {
     );
     expect(mocks.imported).toHaveBeenCalled();
   });
-  it("preserves every ZIP file's base64 bytes when publishing a shared skill", async () => {
+  it("uploads a single original archive when publishing shared skills", async () => {
     await selectTarget();
     fireEvent.click(screen.getByRole("button", { name: "Test ZIP import" }));
     await waitFor(() =>
-      expect(mocks.createSkill).toHaveBeenCalledWith({
-        slug: "demo",
-        files: [
-          { path: "SKILL.md", content_base64: "IyBUZXN0" },
-          { path: "image.bin", content_base64: "AP8=" },
-        ],
-        overwrite: false,
-        category: "",
-        primary_category: "媒体技能",
-        published: true,
-      }),
+      expect(mocks.uploadArchive).toHaveBeenCalledWith(
+        "/shared-skills/import-zip",
+        expect.any(File),
+        {
+          overwrite: false,
+          category: "",
+          primary_category: "媒体技能",
+          published: true,
+        },
+      ),
     );
   });
   it("publishes into a new secondary category", async () => {
@@ -151,7 +141,9 @@ describe("database skill import", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Test ZIP import" }));
     await waitFor(() =>
-      expect(mocks.createSkill).toHaveBeenCalledWith(
+      expect(mocks.uploadArchive).toHaveBeenCalledWith(
+        "/shared-skills/import-zip",
+        expect.any(File),
         expect.objectContaining({ category: "新闻写作" }),
       ),
     );

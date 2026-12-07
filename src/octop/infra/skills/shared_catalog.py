@@ -21,16 +21,19 @@ from octop.infra.db.repos.profile_avatars import ProfileAvatarRepo
 from octop.infra.db.repos.shared_categories import SharedCategoryRepo
 from octop.infra.db.repos.shared_skills import SharedSkillRepo
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.file_storage.service import FileStorageService
 from octop.infra.skills.install import resolve_url_import
 from octop.infra.skills.presentation import apply_skill_presentation
 from octop.infra.skills.shared_builtins import packaged_builtin_skills
+from octop.infra.skills.skill_archive import build_skill_zip
 from octop.infra.skills.skill_packages import (
+    MAX_SKILL_BYTES,
     SkillPackageError,
-    normalize_skill_files,
     validate_skill_slug,
 )
 from octop.infra.skills.skill_transfer import install_skill_files
 from octop.infra.skills.skills_hub import is_supported_skill_url
+from octop.infra.skills.zip_import import SkillImportResult, extract_skill_zip, inspect_skill_zip
 from octop.infra.users.identity import User
 from octop.infra.users.permissions import user_has_permission
 from octop.infra.utils.frontmatter import parse_frontmatter
@@ -66,11 +69,16 @@ def _shared_icon_url(meta: dict[str, Any], name: str) -> str:
 
 class SharedSkillCatalog:
     def __init__(
-        self, repo: SharedSkillRepo, categories: SharedCategoryRepo, avatars: ProfileAvatarRepo
+        self,
+        repo: SharedSkillRepo,
+        categories: SharedCategoryRepo,
+        avatars: ProfileAvatarRepo,
+        storage: FileStorageService,
     ) -> None:
         self.repo = repo
         self.categories = categories
         self.avatars = avatars
+        self.storage = storage
 
     def _summary(self, row: dict[str, Any], locale: Locale) -> dict[str, Any]:
         meta, _ = parse_frontmatter(row["manifest"])
@@ -83,6 +91,7 @@ class SharedSkillCatalog:
                 "primary_category": row["primary_category"],
                 "published": bool(row["published"]),
                 "source": row["source"],
+                "archive_backed": bool(row.get("archive_file_id")),
                 "created_by": row["created_by"],
                 "updated_at": row["updated_at"],
             },
@@ -193,38 +202,36 @@ class SharedSkillCatalog:
         files: list[dict[str, str]] | None = None,
     ) -> None:
         self._require_manager(user)
-        normalized = None
-        if files is not None or raw is not None:
+        row = self.repo.get(slug)
+        if row is None:
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
+        if files is not None:
             try:
-                if files is not None:
-                    normalized = list(
-                        normalize_skill_files(
-                            [
-                                (
-                                    part["path"],
-                                    base64.b64decode(part["content_base64"], validate=True),
-                                )
-                                for part in files
-                            ]
-                        )
-                    )
-                    raw = next(
-                        data.decode("utf-8") for path, data in normalized if path == "SKILL.md"
-                    )
-                else:
-                    list(normalize_skill_files([("SKILL.md", (raw or "").encode("utf-8"))]))
+                decoded = [
+                    (part["path"], base64.b64decode(part["content_base64"], validate=True))
+                    for part in files
+                ]
+                data = build_skill_zip(slug, decoded)
             except (SkillPackageError, ValueError, binascii.Error) as exc:
-                raise OctopError(ErrorCode.SLASH_BAD_ARGS, str(exc)) from exc
+                raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS) from exc
+            self.publish_zip(
+                data,
+                f"{slug}.zip",
+                user,
+                primary_category=primary_category,
+                category=category,
+                published=published,
+                replace_slug=slug,
+            )
+            return
+        if raw is not None and row.get("archive_file_id"):
+            # Editing a cached manifest would make it disagree with the immutable ZIP.
+            raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS)
         primary_category, category = validate_assignment(
             self.categories, primary_category, category
         )
         if not self.repo.update_listing(
-            slug,
-            primary_category=primary_category,
-            category=category,
-            published=published,
-            raw=raw,
-            files=normalized,
+            slug, primary_category=primary_category, category=category, published=published, raw=raw
         ):
             raise OctopError.localized(ErrorCode.NOT_FOUND)
 
@@ -256,27 +263,114 @@ class SharedSkillCatalog:
         source: str = "upload",
     ) -> str:
         self._require_manager(user)
-        primary_category, category = validate_assignment(
-            self.categories, primary_category, category
-        )
         try:
             slug = validate_skill_slug(slug)
-            normalized = list(normalize_skill_files(files))
+            data = build_skill_zip(slug, files)
         except SkillPackageError as exc:
-            raise OctopError(ErrorCode.SLASH_BAD_ARGS, str(exc)) from exc
-        existing = self.repo.get(slug)
-        if not self.repo.publish(
-            slug,
-            str(user.id),
-            normalized,
-            overwrite=bool(existing and overwrite),
-            category=category.strip(),
+            raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS) from exc
+        result = self.publish_zip(
+            data,
+            f"{slug}.zip",
+            user,
+            overwrite=overwrite,
+            category=category,
             primary_category=primary_category,
             published=published,
             source=source,
-        ):
+        )
+        if result.imported == 0:
             raise OctopError.localized(ErrorCode.SKILL_ALREADY_EXISTS, name=slug)
         return slug
+
+    def publish_zip(
+        self,
+        data: bytes,
+        filename: str,
+        user: User,
+        *,
+        overwrite: bool = False,
+        category: str = "",
+        primary_category: str = "媒体技能",
+        published: bool = True,
+        source: str = "upload",
+        replace_slug: str | None = None,
+    ) -> SkillImportResult:
+        """Store one immutable archive plus manifest metadata, without expanding assets."""
+        self._require_manager(user)
+        primary_category, category = validate_assignment(
+            self.categories, primary_category, category
+        )
+        parts = inspect_skill_zip(data, filename)
+        if replace_slug is not None:
+            if len(parts) != 1:
+                raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS)
+            if self.repo.get(replace_slug) is None:
+                raise OctopError.localized(ErrorCode.NOT_FOUND)
+        result = SkillImportResult()
+        pending = []
+        for part in parts:
+            existing = self.repo.get(part.slug) if replace_slug is None else None
+            if existing and not overwrite:
+                result.skipped += 1
+            elif existing and existing["source"] != source:
+                result.failed += 1
+            else:
+                pending.append(part)
+        if not pending:
+            return result
+        stored = self.storage.put(
+            user.id, filename, data, "application/zip", "shared-skills", max_bytes=MAX_SKILL_BYTES
+        )
+        try:
+            for part in pending:
+                if replace_slug is not None:
+                    saved = self.repo.update_listing(
+                        replace_slug,
+                        primary_category=primary_category,
+                        category=category,
+                        published=published,
+                        raw=part.manifest,
+                        archive_file_id=stored.id,
+                        archive_root=part.root,
+                    )
+                    if not saved:
+                        raise OctopError.localized(ErrorCode.NOT_FOUND)
+                else:
+                    saved = self.repo.publish(
+                        part.slug,
+                        str(user.id),
+                        [("SKILL.md", part.manifest.encode("utf-8"))],
+                        overwrite=overwrite,
+                        category=category,
+                        primary_category=primary_category,
+                        published=published,
+                        source=source,
+                        archive_file_id=stored.id,
+                        archive_root=part.root,
+                    )
+                if saved:
+                    result.imported += 1
+                elif not overwrite:
+                    result.skipped += 1
+                else:
+                    result.failed += 1
+        finally:
+            # A concurrent conflict or rejected transaction must not leave an orphan.
+            if not self.repo.archive_in_use(stored.id):
+                self.storage.delete(stored.id)
+        return result
+
+    def installation_files(
+        self, slug: str, *, published_only: bool = True
+    ) -> list[tuple[str, bytes]]:
+        row = self.repo.get(slug)
+        if row is None or (published_only and not row["published"]):
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
+        if row.get("archive_file_id"):
+            stored, data = self.storage.read(row["archive_file_id"])
+            return extract_skill_zip(data, stored.name, row["archive_root"])
+        # Previously published trees remain installable until replaced with a ZIP.
+        return self.repo.files(slug, published_only=published_only)
 
     def publish_encoded(
         self,
@@ -332,7 +426,7 @@ class SharedSkillCatalog:
         )
 
     async def install(self, slug: str, workspace: Any, *, registry: Any, agent_id: str) -> None:
-        files = await asyncio.to_thread(self.repo.files, slug, published_only=True)
+        files = await asyncio.to_thread(self.installation_files, slug)
         if not files:
             raise OctopError(ErrorCode.NOT_FOUND, "shared skill not found")
         row = await asyncio.to_thread(self.repo.get, slug)

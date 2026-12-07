@@ -21,6 +21,7 @@ from octop.infra.agents.experts.published_creation import (
 from octop.infra.chat_starters.models import Capsule, StarterConfig, StrictModel
 from octop.infra.chat_starters.service import resolve_capsule
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.file_storage.service import FileStorageService
 from octop.infra.skills.shared_catalog import SharedSkillCatalog
 
 _locks: weakref.WeakValueDictionary[tuple[int, int], asyncio.Lock] = weakref.WeakValueDictionary()
@@ -42,6 +43,7 @@ def catalog(services: Any) -> SharedSkillCatalog:
         services.shared_skill_repo,
         services.shared_skill_category_repo,
         services.profile_avatar_repo,
+        FileStorageService(services),
     )
 
 

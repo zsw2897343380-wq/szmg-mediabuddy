@@ -66,11 +66,7 @@ import { useHorizontalResize } from "../../hooks/useHorizontalResize";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { useListPanelCollapsed } from "../../hooks/useListPanelCollapsed";
 import PageShell from "../../layouts/PageShell";
-import {
-  apiErrorMessage,
-  isNotFoundApiError,
-  parseApiError,
-} from "../../utils/apiError";
+import { apiErrorMessage, isNotFoundApiError } from "../../utils/apiError";
 import {
   SkillDrawer,
   type SkillFormValues,
@@ -81,7 +77,7 @@ import {
 } from "../Agent/Skills/components/SkillImportModal";
 import SkillHubTab from "../Agent/Skills/components/SkillHubTab";
 import skillStyles from "../Agent/Skills/index.module.less";
-import type { ParsedZipSkill } from "../Agent/Skills/components/parseSkillZip";
+import { uploadSkillArchive } from "../../api/modules/skillArchives";
 import { showConfirmModal } from "../../utils/confirmModal";
 import { saveBlobAsFile } from "../../utils/saveBlobAsFile";
 import { createDetailRequestGate } from "../../utils/detailRequestGate";
@@ -545,41 +541,21 @@ export default function SkillPackagesPage() {
   };
 
   const confirmImportZip = async (
-    skillsToImport: ParsedZipSkill[],
+    file: File,
     options?: { overwrite?: boolean },
   ): Promise<ZipImportSummary | false> => {
     if (!selected || importing) return false;
     const overwrite = Boolean(options?.overwrite);
-    let imported = 0;
-    let skipped = 0;
-    let failed = 0;
     setImporting(true);
     try {
-      for (const skill of skillsToImport) {
-        try {
-          await skillPackagesApi.createSkill(selected.id, {
-            name: skill.slug,
-            files: skill.files.map((file) => ({
-              path: file.path,
-              content_base64: file.contentBase64,
-            })),
-            overwrite,
-          });
-          imported += 1;
-        } catch (error) {
-          const code = parseApiError(error)?.code;
-          if (!overwrite && code === "SKILL_ALREADY_EXISTS") {
-            skipped += 1;
-            continue;
-          }
-          failed += 1;
-        }
-      }
-      await refreshSelected();
-      message.success(
-        t("skills.zipImportSummary", { imported, skipped, failed }),
+      const summary = await uploadSkillArchive(
+        `/skill-packages/${selected.id}/skills/import-zip`,
+        file,
+        { overwrite },
       );
-      return { imported, skipped, failed };
+      await refreshSelected();
+      message.success(t("skills.zipImportSummary", { ...summary }));
+      return summary;
     } finally {
       setImporting(false);
     }

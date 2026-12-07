@@ -8,6 +8,7 @@ export interface SharedSkill {
   primary_category: string;
   published: boolean;
   source: "upload" | "builtin";
+  archive_backed: boolean;
   icon_url?: string;
   created_by: string;
   updated_at: number;

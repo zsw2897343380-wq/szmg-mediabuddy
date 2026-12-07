@@ -9453,7 +9453,7 @@
     "chooseOwnExpert": "Create or select one of your own experts before installing a skill.",
     "manageExperts": "Go to my experts",
     "installTarget": "Install into: {{name}}",
-    "importToDatabase": "The skill and supporting files are stored in the database and published for all users to browse and install.",
+    "importArchiveHint": "The original ZIP is saved in file storage. Publication reads skill descriptions; resource files are extracted when users install the skill.",
     "importTarget": "Choose a target package",
     "manageOrCreatePackage": "Manage or create a package",
     "nextStep": "Next",
@@ -9472,7 +9472,7 @@
   "sharedSkills": {
     "content": "Skill content (SKILL.md)",
     "replaceZip": "Upload a new ZIP version (optional)",
-    "replaceZipHint": "Upload a ZIP containing one skill. Saving replaces all files and preserves the identifier and categories. Existing personal copies are unchanged.",
+    "replaceZipHint": "Upload an original ZIP containing one skill. Saving replaces the published version and preserves existing installations.",
     "singleZipRequired": "Upload a ZIP containing exactly one skill to update this entry.",
     "replacementReady": "The new version is ready. Save to replace all skill files.",
     "title": "Shared skill management",
@@ -9496,7 +9496,8 @@
     "skill": "Skill",
     "conflict": "An uploaded skill already uses this slug",
     "editListing": "Edit shared skill",
-    "lifecycleHint": "Published skills are available to all users. Unpublishing preserves installed personal copies and built-in agent capabilities."
+    "lifecycleHint": "Published skills are available to all users. Unpublishing preserves installed personal copies and built-in agent capabilities.",
+    "archiveContentHint": "Read-only preview from the ZIP. Replace the original ZIP to update this skill; files are extracted when a user installs it."
   },
   "embedded": {
     "suggestions": {

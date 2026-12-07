@@ -3,18 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import JSZip from "jszip";
 
-vi.mock("./parseSkillZip", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./parseSkillZip")>();
-  return {
-    ...actual,
-    parseSkillZip: vi.fn(actual.parseSkillZip),
-  };
-});
-
-import { parseSkillZip } from "./parseSkillZip";
 import { SkillImportModal } from "./SkillImportModal";
-
-const mockedParse = vi.mocked(parseSkillZip);
 
 async function makeZipFile(
   tree: Record<string, string>,
@@ -44,13 +33,6 @@ async function switchToZipMode(user: ReturnType<typeof userEvent.setup>) {
 describe("<SkillImportModal /> local zip import", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockedParse.mockReset();
-    mockedParse.mockImplementation(async (...args) => {
-      const actual = await vi.importActual<typeof import("./parseSkillZip")>(
-        "./parseSkillZip",
-      );
-      return actual.parseSkillZip(...args);
-    });
   });
 
   it("imports a selected zip with overwrite flag", async () => {
@@ -93,11 +75,7 @@ describe("<SkillImportModal /> local zip import", () => {
     });
     const [skills, options] = onImportZip.mock.calls[0];
     expect(options).toEqual({ overwrite: true });
-    expect(skills).toHaveLength(1);
-    expect(skills[0].slug).toBe("demo");
-    expect(
-      skills[0].files.some((f: { path: string }) => f.path === "SKILL.md"),
-    ).toBe(true);
+    expect(skills).toBe(zipFile);
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -129,10 +107,11 @@ describe("<SkillImportModal /> local zip import", () => {
     expect(onImportZip).not.toHaveBeenCalled();
   });
 
-  it("shows parse errors from the zip parser", async () => {
+  it("shows server validation errors and retains the selected archive", async () => {
     const user = userEvent.setup();
-    mockedParse.mockRejectedValueOnce(new Error("ZIP_NO_SKILLS"));
-    const onImportZip = vi.fn();
+    const onImportZip = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("Invalid skill archive"));
     const zipFile = await makeZipFile({ "docs/readme.md": "x" });
 
     render(
@@ -155,9 +134,10 @@ describe("<SkillImportModal /> local zip import", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("skills.zipNoSkills")).toBeInTheDocument();
+      expect(screen.getByText("Invalid skill archive")).toBeInTheDocument();
     });
-    expect(onImportZip).not.toHaveBeenCalled();
+    expect(onImportZip).toHaveBeenCalledWith(zipFile, { overwrite: false });
+    expect(screen.getByText("skills.zip")).toBeInTheDocument();
   });
 
   it("requires a zip before confirming", async () => {

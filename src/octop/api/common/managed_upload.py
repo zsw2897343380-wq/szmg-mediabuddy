@@ -23,6 +23,7 @@ from starlette.datastructures import UploadFile
 from octop.api.common.upload_limit import read_upload_capped
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.file_storage.service import FileStorageService
+from octop.infra.skills.zip_import import SkillImportResult
 
 logger = logging.getLogger(__name__)
 Endpoint = TypeVar("Endpoint", bound=Callable[..., Any])
@@ -45,6 +46,12 @@ class EncodedUpload(BaseModel):
     content_base64: str
 
 
+def domain_managed_upload[T: Callable[..., Any]](endpoint: T) -> T:
+    """The domain persists the original and its resource reference together."""
+    endpoint._domain_managed_upload = True  # type: ignore[attr-defined]
+    return endpoint
+
+
 class ManagedUploadRoute(APIRoute):
     def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
         if not getattr(endpoint, "_managed_upload", False):
@@ -59,6 +66,8 @@ class ManagedUploadRoute(APIRoute):
 
             @wraps(original)
             async def managed(**values: Any) -> Any:
+                if getattr(original, "_domain_managed_upload", False):
+                    return await invoke(values)
                 uploads: list[UploadFile | EncodedUpload] = [
                     item
                     for value in values.values()
@@ -113,7 +122,9 @@ class ManagedUploadRoute(APIRoute):
                         )
                         staged.append(row.id)
                     result = await invoke(values)
-                    if getattr(result, "status_code", 200) >= 400:
+                    if getattr(result, "status_code", 200) >= 400 or (
+                        isinstance(result, SkillImportResult) and result.imported == 0
+                    ):
                         for file_id in staged:
                             await loop.run_in_executor(None, service.delete, file_id)
                     return result

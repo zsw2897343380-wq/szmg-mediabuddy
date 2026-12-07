@@ -4,16 +4,24 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
-from octop.api.common.managed_upload import EncodedUpload, ManagedUploadRoute, original_upload_limit
+from octop.api.common.managed_upload import (
+    ManagedUploadRoute,
+    domain_managed_upload,
+    original_upload_limit,
+)
+from octop.api.common.skill_zip import ZipImportSummary
 from octop.api.common.upload_limit import read_upload_capped
 from octop.api.common.workspace import require_running_workspace
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.experts.avatar import MAX_AVATAR_BYTES
+from octop.infra.file_storage.service import FileStorageService
 from octop.infra.server import OctopServer
 from octop.infra.skills.shared_catalog import SharedSkillCatalog
+from octop.infra.skills.skill_packages import MAX_SKILL_BYTES
+from octop.infra.skills.zip_import import SkillImportResult
 from octop.infra.users.identity import User
 from octop.infra.utils.locale import resolve_request_locale
 
@@ -28,6 +36,7 @@ class SharedSkillSummary(BaseModel):
     primary_category: str
     published: bool
     source: str
+    archive_backed: bool = False
     icon_url: str = ""
     created_by: str
     updated_at: int
@@ -38,7 +47,8 @@ class SharedSkillDetail(SharedSkillSummary):
     body: str
 
 
-class SkillFile(EncodedUpload):
+class SkillFile(BaseModel):
+    content_base64: str
     path: str = Field(description="Path relative to the skill directory, including SKILL.md")
 
 
@@ -87,7 +97,7 @@ class ListingBody(CategoryBody):
     raw: str | None = Field(
         default=None,
         max_length=2_000_000,
-        description="Updated SKILL.md; other files are preserved",
+        description="Legacy tree only: update SKILL.md. ZIP-backed skills require archive replacement",
     )
     files: list[SkillFile] | None = Field(
         default=None,
@@ -111,6 +121,7 @@ def catalog(server: OctopServer = Depends(get_server)) -> SharedSkillCatalog:
         server.services.shared_skill_repo,
         server.services.shared_skill_category_repo,
         server.services.profile_avatar_repo,
+        FileStorageService(server.services),
     )
 
 
@@ -166,7 +177,7 @@ async def list_skills(
     "",
     response_model=SkillResult,
     summary="Publish a skill for all users",
-    description="Requires shared_skills_manage permission. Stores the complete skill in the database under a primary and secondary category.",
+    description="Requires shared_skills_manage permission. Stores the complete skill as a ZIP in managed file storage and indexes its manifest under a primary and secondary category.",
 )
 async def publish_skill(
     body: PublishSkillBody,
@@ -328,5 +339,66 @@ async def install_skill(
     assert server.app_runtime is not None
     await store.install(
         slug, workspace, registry=server.app_runtime.agent_registry, agent_id=agent_id
+    )
+    return SkillResult(slug=slug)
+
+
+@router.post(
+    "/import-zip",
+    response_model=ZipImportSummary,
+    summary="Publish shared skills from a ZIP",
+    description="Requires shared_skills_manage. Stores one original ZIP and indexes manifests only; resource files are expanded when installed.",
+)
+@domain_managed_upload
+async def publish_zip(
+    file: UploadFile = File(...),
+    overwrite: bool = Form(False),
+    published: bool = Form(True),
+    primary_category: str = Form("媒体技能", min_length=1, max_length=80),
+    category: str = Form("", max_length=80),
+    store: SharedSkillCatalog = Depends(catalog),
+    user: User = Depends(require_permission("shared_skills_manage")),
+    server: OctopServer = Depends(get_server),
+) -> SkillImportResult:
+    data = await read_upload_capped(file, max_bytes=MAX_SKILL_BYTES)
+    return await asyncio.to_thread(
+        store.publish_zip,
+        data,
+        file.filename or "skill.zip",
+        user,
+        overwrite=overwrite,
+        published=published,
+        primary_category=primary_category,
+        category=category,
+    )
+
+
+@router.post(
+    "/management/skills/{slug}/archive",
+    response_model=SkillResult,
+    summary="Replace a shared skill ZIP",
+    description="Requires shared_skills_manage. Accepts exactly one skill and preserves its listing identity. Existing installations are unchanged.",
+)
+@domain_managed_upload
+async def replace_skill_archive(
+    slug: str,
+    file: UploadFile = File(...),
+    published: bool = Form(True),
+    primary_category: str = Form("媒体技能", min_length=1, max_length=80),
+    category: str = Form("", max_length=80),
+    store: SharedSkillCatalog = Depends(catalog),
+    user: User = Depends(require_permission("shared_skills_manage")),
+    server: OctopServer = Depends(get_server),
+) -> SkillResult:
+    data = await read_upload_capped(file, max_bytes=MAX_SKILL_BYTES)
+    await asyncio.to_thread(
+        store.publish_zip,
+        data,
+        file.filename or "skill.zip",
+        user,
+        replace_slug=slug,
+        published=published,
+        primary_category=primary_category,
+        category=category,
     )
     return SkillResult(slug=slug)

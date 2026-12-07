@@ -112,7 +112,7 @@ async def test_shared_icon_upload_uses_active_cos_and_preserves_snapshot(env, ki
         assert second.status_code == 200
         assert second.json()["icon_url"] != url
     if kind == "skill":
-        assert dict(server.services.shared_skill_repo.files("icon-test"))["SKILL.md"] == b"# Test"
+        assert server.services.shared_skill_repo.get("icon-test")["manifest"] == "# Test"
         await client.put(
             "/api/shared-skills/management/skills/icon-test",
             headers=admin,

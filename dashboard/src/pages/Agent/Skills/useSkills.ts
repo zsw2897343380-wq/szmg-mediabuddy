@@ -4,7 +4,7 @@ import { App } from "antd";
 import { useTranslation } from "react-i18next";
 import { request, requestBlob } from "../../../api/request";
 import { useAsyncResource } from "../../../hooks/useAsyncResource";
-import { parseApiError } from "../../../utils/apiError";
+import { uploadSkillArchive } from "../../../api/modules/skillArchives";
 import { saveBlobAsFile } from "../../../utils/saveBlobAsFile";
 import { showApiError } from "../../../utils/showApiToast";
 
@@ -364,48 +364,19 @@ export function useSkills(
   );
 
   const importFromZip = useCallback(
-    async (
-      skillsToImport: Array<{
-        slug: string;
-        files: Array<{ path: string; contentBase64: string }>;
-      }>,
-      options?: { overwrite?: boolean },
-    ) => {
+    async (file: File, options?: { overwrite?: boolean }) => {
       if (!agentId) return false as const;
       const overwrite = Boolean(options?.overwrite);
-      let imported = 0;
-      let skipped = 0;
-      let failed = 0;
       setImporting(true);
       try {
-        for (const skill of skillsToImport) {
-          try {
-            await request(`/agents/${agentId}/skills`, {
-              method: "POST",
-              body: JSON.stringify({
-                name: skill.slug,
-                files: skill.files.map((file) => ({
-                  path: file.path,
-                  content_base64: file.contentBase64,
-                })),
-                overwrite,
-              }),
-            });
-            imported += 1;
-          } catch (error) {
-            const code = parseApiError(error)?.code;
-            if (!overwrite && code === "SKILL_ALREADY_EXISTS") {
-              skipped += 1;
-              continue;
-            }
-            failed += 1;
-          }
-        }
-        await fetchSkills();
-        message.success(
-          t("skills.zipImportSummary", { imported, skipped, failed }),
+        const summary = await uploadSkillArchive(
+          `/agents/${agentId}/skills/import-zip`,
+          file,
+          { overwrite },
         );
-        return { imported, skipped, failed };
+        await fetchSkills();
+        message.success(t("skills.zipImportSummary", { ...summary }));
+        return summary;
       } finally {
         setImporting(false);
       }
