@@ -1,10 +1,15 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { octopThreadsApi } from "../../../api/modules/octopThreads";
 import * as store from "./chatStore";
 import { useChat } from "./useChat";
 
 const thread = "long-task-recovery";
+
+// Resolve the lazy history graph before fake timers and async act scopes start.
+beforeAll(async () => {
+  await import("./useSessions");
+});
 
 class Socket {
   static instances: Socket[] = [];

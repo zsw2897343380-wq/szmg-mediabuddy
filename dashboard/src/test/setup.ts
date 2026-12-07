@@ -13,7 +13,11 @@
 
 import "@testing-library/jest-dom/vitest";
 import { afterEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
+
+// Multi-step Ant Design dialogs can render after the default one-second poll
+// deadline on shared Windows/CI workers. Keep assertion polling bounded.
+configure({ asyncUtilTimeout: 3000 });
 
 // pdfjs-dist (via react-pdf) runs ``new DOMMatrix()`` when its module loads,
 // and jsdom has no DOMMatrix. Tests never render a PDF page (jsdom has no

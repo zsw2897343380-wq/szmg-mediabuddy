@@ -25,6 +25,10 @@ export default defineConfig({
     css: false,
     include: ["src/**/*.test.ts", "src/**/*.test.tsx"],
     pool: "threads",
+    // Ant Design/jsdom suites are CPU-heavy; unbounded workers cause timeouts
+    // and leave async act scopes open, cascading into unrelated hook failures.
+    maxWorkers: 2,
+    testTimeout: 15000,
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],

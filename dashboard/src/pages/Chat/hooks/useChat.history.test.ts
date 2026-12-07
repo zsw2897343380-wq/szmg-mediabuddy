@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   octopThreadsApi,
   type OctopThreadHistory,
@@ -13,6 +13,11 @@ import {
 } from "../utils/inflightTranscriptCache";
 
 const thread = "versioned-history-test";
+
+// Load the history loader's lazy dependencies before timing hook interactions.
+beforeAll(async () => {
+  await import("./useSessions");
+});
 
 afterEach(() => {
   vi.restoreAllMocks();
