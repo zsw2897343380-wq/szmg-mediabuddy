@@ -9903,5 +9903,13 @@
     "actionFailed": "The action failed. Please retry.",
     "previewFailed": "Could not load the preview. Please retry.",
     "downloadToPreview": "Preview is unavailable for this file type or size. Download the file to view it."
+  },
+  "uploadControl": {
+    "icon": "Icon",
+    "saveHint": "Choose an image, then save to apply it.",
+    "tooMany": "Select up to {{count}} files.",
+    "badType": "{{name}} is not supported. Allowed formats: {{formats}}",
+    "tooLarge": "{{name}} exceeds the {{size}} MiB limit.",
+    "failed": "File upload failed. Please try again."
   }
 }

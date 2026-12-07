@@ -9903,5 +9903,13 @@
     "actionFailed": "操作失败，请重试。",
     "previewFailed": "预览加载失败，请重试。",
     "downloadToPreview": "此文件暂不支持在线预览，或文件较大，请下载后查看。"
+  },
+  "uploadControl": {
+    "icon": "图标",
+    "saveHint": "选择图片后点击保存生效。",
+    "tooMany": "最多选择 {{count}} 个文件。",
+    "badType": "{{name}} 格式不支持，请选择：{{formats}}",
+    "tooLarge": "{{name}} 超过 {{size}} MiB 大小限制。",
+    "failed": "文件上传失败，请重试。"
   }
 }

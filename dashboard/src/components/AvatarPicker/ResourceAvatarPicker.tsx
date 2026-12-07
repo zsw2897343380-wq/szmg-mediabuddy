@@ -3,12 +3,12 @@ import { Button } from "antd";
 import { ImagePlus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import cx from "classnames";
-import { message } from "@/utils/antdMessage";
+import FileUploadButton from "../FileUploadButton";
 
 import styles from "./AvatarPicker.module.less";
 import { ResourceAvatar } from "./ResourceAvatar";
 import type { AvatarPreset, AvatarPresetCatalog } from "./types";
-import { pickImageFile, validateAvatarFile } from "./validate";
+import { AVATAR_ACCEPT, AVATAR_MAX_BYTES } from "./validate";
 
 export function ResourceAvatarPicker({
   imageUrl,
@@ -103,35 +103,31 @@ export function ResourceAvatarPicker({
               </Button>
             )}
             {allowUpload && onPick && (
-              <Button
+              <FileUploadButton
                 size="small"
                 icon={<ImagePlus size={14} />}
                 disabled={disabled}
-                onClick={() => {
-                  void pickImageFile().then(async (file) => {
-                    if (!file) return;
-                    const err = validateAvatarFile(file, t);
-                    if (err) {
-                      message.error(err);
-                      return;
+                accept={AVATAR_ACCEPT}
+                maxSizeBytes={AVATAR_MAX_BYTES}
+                label={
+                  hasPhoto
+                    ? t("experts.avatarChange")
+                    : t("experts.avatarUpload")
+                }
+                onSelect={async ([file]) => {
+                  replaceLocalPreview(URL.createObjectURL(file));
+                  try {
+                    await onPick(file);
+                  } catch (err) {
+                    replaceLocalPreview(null);
+                    if (compact) {
+                      setPresetsOpen(false);
+                      presetButton.current?.focus();
                     }
-                    replaceLocalPreview(URL.createObjectURL(file));
-                    try {
-                      await onPick(file);
-                    } catch {
-                      replaceLocalPreview(null);
-                      if (compact) {
-                        setPresetsOpen(false);
-                        presetButton.current?.focus();
-                      }
-                    }
-                  });
+                    throw err;
+                  }
                 }}
-              >
-                {hasPhoto
-                  ? t("experts.avatarChange")
-                  : t("experts.avatarUpload")}
-              </Button>
+              />
             )}
             {hasPhoto && onRemove ? (
               <Button
