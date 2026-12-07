@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   management: vi.fn(),
   managementDetail: vi.fn(),
   parseZip: vi.fn(),
+  uploadAvatar: vi.fn(),
   builtins: vi.fn(),
   updateListing: vi.fn(),
   publishBuiltin: vi.fn(),
@@ -19,6 +20,15 @@ const mocks = vi.hoisted(() => ({
   permissions: ["shared_skills_manage"],
 }));
 vi.mock("../../api/modules/sharedSkills", () => ({ sharedSkillsApi: mocks }));
+vi.mock("../../components/AvatarPicker", () => ({
+  ResourceAvatarPicker: ({ onPick }: { onPick: (file: File) => void }) => (
+    <input
+      type="file"
+      aria-label="Icon file"
+      onChange={(event) => onPick(event.target.files![0])}
+    />
+  ),
+}));
 vi.mock("../Agent/Skills/components/parseSkillZip", () => ({
   parseSkillZip: mocks.parseZip,
 }));
@@ -74,6 +84,10 @@ beforeEach(() => {
     },
   ]);
   mocks.updateListing.mockResolvedValue({});
+  mocks.uploadAvatar.mockResolvedValue({
+    ...shared,
+    icon_url: "/api/shared-skills/news/avatar?v=new",
+  });
   mocks.publishBuiltin.mockResolvedValue({});
   mocks.categories.mockResolvedValue([
     {
@@ -223,4 +237,21 @@ it("rejects multi-skill ZIPs before saving", async () => {
   await screen.findByText("sharedSkills.singleZipRequired");
   expect(mocks.updateListing).not.toHaveBeenCalled();
   expect(screen.queryByText("sharedSkills.replacementReady")).toBeNull();
+});
+
+it("uploads the selected skill icon only when saving", async () => {
+  render(<SharedSkillsPage />);
+  fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+  const file = new File(["image"], "icon.png", { type: "image/png" });
+  fireEvent.change(await screen.findByLabelText("Icon file"), {
+    target: { files: [file] },
+  });
+  expect(mocks.uploadAvatar).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  await waitFor(() =>
+    expect(mocks.uploadAvatar).toHaveBeenCalledWith("news", file),
+  );
+  await waitFor(() =>
+    expect(screen.getByLabelText("Icon file")).not.toBeVisible(),
+  );
 });

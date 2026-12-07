@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from octop.infra.agents.experts.avatar import (
+    AVATAR_RELPATHS,
+    LEGACY_AVATAR_RELPATHS,
+    avatar_relpath_for_media,
+    sniff_avatar_media_type,
+)
 from octop.infra.agents.experts.catalog import ExpertCatalog
 from octop.infra.agents.experts.publish import resolve_published_expert_slug
 from octop.infra.agents.experts.snapshot_store import delete_snapshot, persist_snapshot_dir
@@ -26,6 +32,27 @@ def require_manager(user: User) -> None:
 def management_list(repo: PublishedExpertRepo, user: User) -> list[PublishedExpertRow]:
     require_manager(user)
     return repo.list_all()
+
+
+def upload_avatar(
+    repo: PublishedExpertRepo,
+    files: ControlFileRepo,
+    user: User,
+    expert_id: str,
+    data: bytes,
+) -> PublishedExpertRow:
+    require_manager(user)
+    row = repo.get(expert_id)
+    if row is None:
+        raise OctopError.localized(ErrorCode.NOT_FOUND)
+    media_type = sniff_avatar_media_type(data)
+    files.replace_paths(
+        ControlFileRepo.PUBLISHED_EXPERT,
+        expert_id,
+        AVATAR_RELPATHS + LEGACY_AVATAR_RELPATHS,
+        [(avatar_relpath_for_media(media_type), data)],
+    )
+    return row
 
 
 def public_list(repo: PublishedExpertRepo) -> list[PublishedExpertRow]:

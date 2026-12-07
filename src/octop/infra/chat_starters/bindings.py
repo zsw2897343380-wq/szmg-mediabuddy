@@ -38,7 +38,11 @@ class BindingOptions(StrictModel):
 
 
 def catalog(services: Any) -> SharedSkillCatalog:
-    return SharedSkillCatalog(services.shared_skill_repo, services.shared_skill_category_repo)
+    return SharedSkillCatalog(
+        services.shared_skill_repo,
+        services.shared_skill_category_repo,
+        services.profile_avatar_repo,
+    )
 
 
 def options(services: Any) -> BindingOptions:

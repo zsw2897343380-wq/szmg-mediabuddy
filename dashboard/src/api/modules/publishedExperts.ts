@@ -1,4 +1,4 @@
-import { request } from "../request";
+import { request, requestUpload } from "../request";
 import type { AgentRuntimeApiFields } from "../../utils/agentRuntimeConfig";
 
 export interface PublishedExpert {
@@ -107,6 +107,14 @@ const publishedPath = (expertId: string) =>
   `/experts/published/${encodeURIComponent(expertId)}`;
 
 export const publishedExpertsApi = {
+  uploadAvatar: (id: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return requestUpload<ManagedExpert>(
+      `/experts/management/listings/${encodeURIComponent(id)}/avatar`,
+      body,
+    );
+  },
   management: () => request<ManagedExpert[]>("/experts/management/listings"),
   builtins: () =>
     request<BuiltinExpertCandidate[]>("/experts/management/builtins"),

@@ -12,6 +12,7 @@ import SharedExpertsPage from "./SharedExperts";
 const mocks = vi.hoisted(() => ({
   management: vi.fn(),
   editableFiles: vi.fn(),
+  uploadAvatar: vi.fn(),
   builtins: vi.fn(),
   updateListing: vi.fn(),
   publishBuiltin: vi.fn(),
@@ -22,6 +23,15 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("../../api/modules/publishedExperts", () => ({
   publishedExpertsApi: mocks,
+}));
+vi.mock("../../components/AvatarPicker", () => ({
+  ResourceAvatarPicker: ({ onPick }: { onPick: (file: File) => void }) => (
+    <input
+      type="file"
+      aria-label="Icon file"
+      onChange={(event) => onPick(event.target.files![0])}
+    />
+  ),
 }));
 vi.mock("../../api/modules/sharedCategories", () => ({
   sharedCategoriesApi: { list: mocks.categories },
@@ -222,5 +232,36 @@ it("offers only owned personal sources and supports saving an unpublished draft"
       category: "",
       published: false,
     }),
+  );
+});
+
+it("keeps the expert editor open after an icon upload failure and supports retry", async () => {
+  mocks.updateListing.mockResolvedValue(listed);
+  mocks.uploadAvatar
+    .mockRejectedValueOnce(new Error("Upload failed"))
+    .mockResolvedValue(listed);
+  render(
+    <MemoryRouter>
+      <SharedExpertsPage />
+    </MemoryRouter>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
+  const file = new File(["image"], "icon.png", { type: "image/png" });
+  fireEvent.change(await screen.findByLabelText("Icon file"), {
+    target: { files: [file] },
+  });
+  expect(mocks.uploadAvatar).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  await waitFor(() =>
+    expect(mocks.uploadAvatar).toHaveBeenCalledWith("shared", file),
+  );
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "common.save" })).toBeEnabled(),
+  );
+  expect(screen.getByLabelText("Icon file")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  await waitFor(() => expect(mocks.uploadAvatar).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(screen.getByLabelText("Icon file")).not.toBeVisible(),
   );
 });

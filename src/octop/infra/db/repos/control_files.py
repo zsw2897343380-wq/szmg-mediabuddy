@@ -123,6 +123,26 @@ class ControlFileRepo:
                     row,
                 )
 
+    def replace_paths(
+        self,
+        namespace: str,
+        owner_id: str,
+        paths: tuple[str, ...],
+        files: list[tuple[str, bytes]],
+    ) -> None:
+        """Replace selected paths atomically, preserving the rest of the tree."""
+        with self._db.transaction() as conn:
+            for path in paths:
+                conn.execute(
+                    "DELETE FROM control_files WHERE namespace = ? AND owner_id = ? AND path = ?",
+                    (namespace, owner_id, path),
+                )
+            for path, content in files:
+                conn.execute(
+                    "INSERT INTO control_files(namespace, owner_id, path, content) VALUES (?, ?, ?, ?)",
+                    (namespace, owner_id, path, content),
+                )
+
     def delete_owner(self, namespace: str, owner_id: str) -> None:
         with self._db.transaction() as conn:
             conn.execute(

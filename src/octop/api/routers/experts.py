@@ -18,15 +18,18 @@ import tempfile
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import apply_agent_audience, require_agent_owner_row, user_owns_agent
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
+from octop.api.common.managed_upload import ManagedUploadRoute, original_upload_limit
+from octop.api.common.upload_limit import read_upload_capped
 from octop.api.common.validators import assert_user_backend_root_dirs
 from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.agents.experts import shared_management
 from octop.infra.agents.experts.avatar import (
+    MAX_AVATAR_BYTES,
     avatar_etag,
     display_published_expert_icon_url,
     public_portrait_icon_url,
@@ -94,7 +97,7 @@ from octop.infra.utils.locale import resolve_request_locale, resolve_user_locale
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(route_class=ManagedUploadRoute)
 
 
 def _validated_session_defaults(
@@ -607,7 +610,17 @@ def _manifest_icon_url(manifest: dict[str, Any]) -> str | None:
 
 def _published_summary_dict(row: Any, server: Any) -> dict[str, Any]:
     manifest = read_snapshot_manifest(server.services.control_file_repo, row.id)
-    has_avatar = read_published_avatar(server.services.control_file_repo, row.id) is not None
+    avatar = read_published_avatar(server.services.control_file_repo, row.id)
+    icon_url = display_published_expert_icon_url(
+        expert_id=row.id,
+        snapshot_dir=Path("."),
+        updated_at=row.updated_at,
+        fallback_icon_url=_manifest_icon_url(manifest),
+        has_avatar=avatar is not None,
+    )
+    if avatar:
+        version = avatar_etag(avatar[0]).strip('"')
+        icon_url = f"{icon_url}?v={version}"
     return {
         "id": row.id,
         "slug": row.slug,
@@ -621,13 +634,7 @@ def _published_summary_dict(row: Any, server: Any) -> dict[str, Any]:
         "published": row.published,
         "builtin_template_id": row.builtin_template_id,
         "icon_name": row.icon_name or None,
-        "icon_url": display_published_expert_icon_url(
-            expert_id=row.id,
-            snapshot_dir=Path("."),
-            updated_at=row.updated_at,
-            fallback_icon_url=_manifest_icon_url(manifest),
-            has_avatar=has_avatar,
-        ),
+        "icon_url": icon_url,
         "color": row.color or None,
         "skill_count": published_skill_count(server.services.control_file_repo, row.id),
         "created_at": row.created_at,
@@ -674,6 +681,31 @@ async def update_shared_expert(
         expert_id,
         files_repo=server.services.control_file_repo,
         **body.model_dump(),
+    )
+    return await asyncio.to_thread(_published_summary_dict, row, server)
+
+
+@router.post(
+    "/experts/management/listings/{expert_id}/avatar",
+    response_model=SharedExpertSummary,
+    summary="Upload a shared expert icon",
+    description="Requires shared_experts_manage. Archives the original in active file storage and updates the snapshot for future installations.",
+)
+@original_upload_limit(MAX_AVATAR_BYTES)
+async def upload_shared_expert_avatar(
+    expert_id: str,
+    file: UploadFile = File(...),  # noqa: B008
+    user: Any = Depends(require_permission("shared_experts_manage")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    data = await read_upload_capped(file, max_bytes=MAX_AVATAR_BYTES)
+    row = await asyncio.to_thread(
+        shared_management.upload_avatar,
+        server.services.published_expert_repo,
+        server.services.control_file_repo,
+        user,
+        expert_id,
+        data,
     )
     return await asyncio.to_thread(_published_summary_dict, row, server)
 
@@ -764,12 +796,21 @@ async def list_published_experts(
 async def get_published_expert_avatar(
     expert_id: str,
     request: Request,
-    _: Any = Depends(current_user),
+    user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> Response:
     """Return the avatar bytes baked into the published snapshot, if any."""
-    row = _require_published_expert(server, expert_id)
-    found = read_published_avatar(server.services.control_file_repo, row.id)
+    from octop.infra.users.permissions import user_has_permission  # noqa: PLC0415
+
+    row = await asyncio.to_thread(
+        require_published_expert,
+        server.services,
+        expert_id,
+        include_unpublished=user_has_permission(user, "shared_experts_manage"),
+    )
+    found = await asyncio.to_thread(
+        read_published_avatar, server.services.control_file_repo, row.id
+    )
     if found is None:
         raise OctopError(ErrorCode.NOT_FOUND, "avatar not uploaded")
     data, media_type = found

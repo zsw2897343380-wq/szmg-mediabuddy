@@ -29,6 +29,8 @@ import { apiErrorMessage } from "../../utils/apiError";
 import PageShell from "../../layouts/PageShell";
 import SharedCategoryFields from "../CapabilityCenter/SharedCategoryFields";
 import SharedCategoryManager from "./SharedCategoryManager";
+import { ResourceAvatarPicker } from "../../components/AvatarPicker";
+import { ExpertIcon } from "../Experts/components/iconForName";
 
 type Row = {
   key: string;
@@ -40,6 +42,7 @@ type Row = {
   listing?: ManagedExpert;
   agentId?: string;
   templateId?: string;
+  icon_url?: string | null;
 };
 
 export default function SharedExpertsPage() {
@@ -66,6 +69,7 @@ export default function SharedExpertsPage() {
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [files, setFiles] = useState<{ name: string; content: string }[]>([]);
   const [selectedFile, setSelectedFile] = useState("");
   const reload = useCallback(() => setRevision((value) => value + 1), []);
@@ -122,6 +126,7 @@ export default function SharedExpertsPage() {
             return {
               key: agent.agent_id,
               agentId: agent.agent_id,
+              icon_url: listing?.icon_url ?? agent.icon_url,
               name: listing?.name ?? agent.name,
               description: listing?.description ?? agent.description ?? "",
               listing,
@@ -146,6 +151,7 @@ export default function SharedExpertsPage() {
       setFiles(contents);
       setSelectedFile(contents[0]?.name ?? "");
       setEditing(row);
+      setAvatarFile(null);
       setPrimary(row.primary_category);
       setCategory(row.category);
       setPublished(row.listing ? row.published : true);
@@ -176,21 +182,32 @@ export default function SharedExpertsPage() {
       published,
     };
     try {
+      let saved: ManagedExpert | undefined;
       if (editing.listing)
-        await publishedExpertsApi.updateListing(editing.listing.id, {
+        saved = await publishedExpertsApi.updateListing(editing.listing.id, {
           ...body,
           name: name.trim(),
           description,
           file_contents: files,
         });
       else if (editing.templateId)
-        await publishedExpertsApi.publishBuiltin(editing.templateId, body);
+        saved = await publishedExpertsApi.publishBuiltin(
+          editing.templateId,
+          body,
+        );
       else if (editing.agentId)
-        await publishedExpertsApi.publish(editing.agentId, {
+        saved = {
           ...body,
-          name: name.trim(),
-          description,
-        });
+          ...(await publishedExpertsApi.publish(editing.agentId, {
+            ...body,
+            name: name.trim(),
+            description,
+          })),
+        } as ManagedExpert;
+      if (avatarFile && saved) {
+        setEditing({ ...editing, listing: saved });
+        await publishedExpertsApi.uploadAvatar(saved.id, avatarFile);
+      }
       setEditing(null);
       reload();
     } catch (err) {
@@ -282,10 +299,16 @@ export default function SharedExpertsPage() {
                     title: t("sharedExperts.expert"),
                     dataIndex: "name",
                     render: (_, row) => (
-                      <>
-                        <strong>{row.name}</strong>
-                        <div>{row.description}</div>
-                      </>
+                      <Space>
+                        <ExpertIcon
+                          iconUrl={row.listing?.icon_url ?? row.icon_url}
+                          size={32}
+                        />
+                        <div>
+                          <strong>{row.name}</strong>
+                          <div>{row.description}</div>
+                        </div>
+                      </Space>
                     ),
                   },
                   {
@@ -390,6 +413,20 @@ export default function SharedExpertsPage() {
                   onFinish={() => void save()}
                   aria-label={t("sharedExperts.editListing")}
                 >
+                  {editing && (
+                    <Form.Item
+                      label={t("uploadControl.icon")}
+                      help={t("uploadControl.saveHint")}
+                    >
+                      <ResourceAvatarPicker
+                        key={editing.key}
+                        imageUrl={editing.listing?.icon_url ?? editing.icon_url}
+                        presets={[]}
+                        disabled={saving}
+                        onPick={(file) => setAvatarFile(file)}
+                      />
+                    </Form.Item>
+                  )}
                   {(editing?.agentId || editing?.listing) && (
                     <>
                       <Form.Item

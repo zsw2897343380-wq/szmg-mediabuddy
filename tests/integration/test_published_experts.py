@@ -351,7 +351,9 @@ async def test_published_list_exposes_snapshot_avatar(
     icon_url = published.json().get("icon_url")
     assert isinstance(icon_url, str)
     assert icon_url.startswith(f"/api/experts/published/{expert_id}/avatar")
-    assert "?" not in icon_url
+    from hashlib import sha256
+
+    assert icon_url == f"/api/experts/published/{expert_id}/avatar?v={sha256(PNG).hexdigest()}"
 
     listed = await client.get("/api/experts/published", headers=peer_auth)
     assert listed.status_code == 200, listed.text

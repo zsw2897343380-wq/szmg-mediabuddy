@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import hashlib
 import json
 from functools import lru_cache
 from importlib import resources
@@ -13,8 +14,10 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 
 from octop.infra.agents.builtin_skills import render_builtin_skill_files
+from octop.infra.agents.experts.avatar import sniff_avatar_media_type
 from octop.infra.agents.manager import skills_disabled_set
 from octop.infra.catalog_categories import validate_assignment
+from octop.infra.db.repos.profile_avatars import ProfileAvatarRepo
 from octop.infra.db.repos.shared_categories import SharedCategoryRepo
 from octop.infra.db.repos.shared_skills import SharedSkillRepo
 from octop.infra.errors import ErrorCode, OctopError
@@ -62,9 +65,12 @@ def _shared_icon_url(meta: dict[str, Any], name: str) -> str:
 
 
 class SharedSkillCatalog:
-    def __init__(self, repo: SharedSkillRepo, categories: SharedCategoryRepo) -> None:
+    def __init__(
+        self, repo: SharedSkillRepo, categories: SharedCategoryRepo, avatars: ProfileAvatarRepo
+    ) -> None:
         self.repo = repo
         self.categories = categories
+        self.avatars = avatars
 
     def _summary(self, row: dict[str, Any], locale: Locale) -> dict[str, Any]:
         meta, _ = parse_frontmatter(row["manifest"])
@@ -83,9 +89,34 @@ class SharedSkillCatalog:
             meta,
             locale=locale,
         )
-        if not summary.get("icon_url"):
+        avatar = self.avatars.get("shared_skill", row["skill_id"]) if row.get("skill_id") else None
+        if avatar:
+            version = hashlib.sha256(avatar.content).hexdigest()
+            summary["icon_url"] = (
+                f"/api/shared-skills/{quote(row['slug'], safe='')}/avatar?v={version}"
+            )
+        elif not summary.get("icon_url"):
             summary["icon_url"] = _shared_icon_url(meta, str(summary["name"]))
         return summary
+
+    def write_avatar(self, slug: str, user: User, data: bytes) -> None:
+        self._require_manager(user)
+        row = self.repo.get(slug)
+        if row is None:
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
+        media_type = sniff_avatar_media_type(data)
+        self.avatars.put("shared_skill", row["skill_id"], data, media_type)
+
+    def read_avatar(self, slug: str, user: User) -> tuple[bytes, str]:
+        row = self.repo.get(slug)
+        if row is None or (
+            not row["published"] and not user_has_permission(user, "shared_skills_manage")
+        ):
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
+        avatar = self.avatars.get("shared_skill", row["skill_id"])
+        if avatar is None:
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
+        return avatar.content, avatar.media_type
 
     def list_all(self, locale: Locale) -> list[dict[str, Any]]:
         return [self._summary(row, locale) for row in self.repo.list_all() if row["published"]]

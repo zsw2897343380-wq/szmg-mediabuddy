@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import asyncio
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
-from octop.api.common.managed_upload import EncodedUpload, ManagedUploadRoute
+from octop.api.common.managed_upload import EncodedUpload, ManagedUploadRoute, original_upload_limit
+from octop.api.common.upload_limit import read_upload_capped
 from octop.api.common.workspace import require_running_workspace
 from octop.api.deps import current_user, get_server, require_permission
+from octop.infra.agents.experts.avatar import MAX_AVATAR_BYTES
 from octop.infra.server import OctopServer
 from octop.infra.skills.shared_catalog import SharedSkillCatalog
 from octop.infra.users.identity import User
@@ -106,7 +108,47 @@ class SkillResult(BaseModel):
 def catalog(server: OctopServer = Depends(get_server)) -> SharedSkillCatalog:
     assert server.services is not None
     return SharedSkillCatalog(
-        server.services.shared_skill_repo, server.services.shared_skill_category_repo
+        server.services.shared_skill_repo,
+        server.services.shared_skill_category_repo,
+        server.services.profile_avatar_repo,
+    )
+
+
+@router.post(
+    "/management/skills/{slug}/avatar",
+    response_model=SharedSkillSummary,
+    summary="Upload a shared skill icon",
+    description="Requires shared_skills_manage. Archives the original using the active file storage configuration.",
+)
+@original_upload_limit(MAX_AVATAR_BYTES)
+async def upload_skill_avatar(
+    slug: str,
+    request: Request,
+    file: UploadFile = File(...),  # noqa: B008
+    store: SharedSkillCatalog = Depends(catalog),
+    user: User = Depends(require_permission("shared_skills_manage")),
+    server: OctopServer = Depends(get_server),
+) -> SharedSkillSummary:
+    data = await read_upload_capped(file, max_bytes=MAX_AVATAR_BYTES)
+    await asyncio.to_thread(store.write_avatar, slug, user, data)
+    return SharedSkillSummary.model_validate(
+        await asyncio.to_thread(
+            store.management_detail, slug, user, resolve_request_locale(request)
+        )
+    )
+
+
+@router.get("/{slug}/avatar", summary="Read a shared skill icon")
+async def get_skill_avatar(
+    slug: str,
+    store: SharedSkillCatalog = Depends(catalog),
+    user: User = Depends(current_user),
+) -> Response:
+    data, media_type = await asyncio.to_thread(store.read_avatar, slug, user)
+    return Response(
+        data,
+        media_type=media_type,
+        headers={"Cache-Control": "private, no-cache", "X-Content-Type-Options": "nosniff"},
     )
 
 

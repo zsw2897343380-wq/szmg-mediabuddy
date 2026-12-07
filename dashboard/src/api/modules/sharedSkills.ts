@@ -1,4 +1,4 @@
-import { request } from "../request";
+import { request, requestUpload } from "../request";
 
 export interface SharedSkill {
   slug: string;
@@ -27,6 +27,14 @@ export interface BuiltinSharedSkill extends SharedSkill {
   conflict: boolean;
 }
 export const sharedSkillsApi = {
+  uploadAvatar: (slug: string, file: File) => {
+    const body = new FormData();
+    body.append("file", file);
+    return requestUpload<SharedSkill>(
+      `/shared-skills/management/skills/${encodeURIComponent(slug)}/avatar`,
+      body,
+    );
+  },
   managementDetail: (slug: string) =>
     request<SharedSkillDetail>(
       `/shared-skills/management/skills/${encodeURIComponent(slug)}`,

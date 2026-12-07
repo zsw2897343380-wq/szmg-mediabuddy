@@ -13,6 +13,8 @@ import {
 } from "antd";
 import { useTranslation } from "react-i18next";
 import SharedSkillIcon from "../../components/SharedSkillIcon";
+import FileUploadButton from "../../components/FileUploadButton";
+import { ResourceAvatarPicker } from "../../components/AvatarPicker";
 import {
   sharedSkillsApi,
   type SharedSkill,
@@ -53,6 +55,7 @@ export default function SharedSkillsPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [raw, setRaw] = useState("");
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [replacement, setReplacement] = useState<
     { path: string; content_base64: string }[] | null
   >(null);
@@ -96,6 +99,7 @@ export default function SharedSkillsPage() {
         ? null
         : await sharedSkillsApi.managementDetail(row.slug);
       setRaw(detail?.raw ?? "");
+      setAvatarFile(null);
       setReplacement(null);
       setPrimary(row.primary_category);
       setSecondary(row.category);
@@ -129,6 +133,8 @@ export default function SharedSkillsPage() {
           ...body,
           ...(replacement ? { files: replacement } : { raw }),
         });
+      if (avatarFile)
+        await sharedSkillsApi.uploadAvatar(editing.row.slug, avatarFile);
       setEditing(null);
       reload();
     } catch (err) {
@@ -363,6 +369,20 @@ export default function SharedSkillsPage() {
                   onFinish={() => void save()}
                   aria-label={t("sharedSkills.editListing")}
                 >
+                  {editing && (
+                    <Form.Item
+                      label={t("uploadControl.icon")}
+                      help={t("uploadControl.saveHint")}
+                    >
+                      <ResourceAvatarPicker
+                        key={`${editing.builtin}:${editing.row.slug}`}
+                        imageUrl={editing.row.icon_url}
+                        presets={[]}
+                        disabled={saving}
+                        onPick={(file) => setAvatarFile(file)}
+                      />
+                    </Form.Item>
+                  )}
                   {!editing?.builtin && (
                     <>
                       <Form.Item
@@ -382,15 +402,12 @@ export default function SharedSkillsPage() {
                         htmlFor="shared-skill-zip"
                         help={t("sharedSkills.replaceZipHint")}
                       >
-                        <input
-                          id="shared-skill-zip"
-                          type="file"
+                        <FileUploadButton
+                          inputId="shared-skill-zip"
+                          label={t("sharedSkills.replaceZip")}
                           accept=".zip,application/zip"
                           disabled={saving}
-                          onChange={async (event) => {
-                            const file = event.target.files?.[0];
-                            event.target.value = "";
-                            if (!file) return;
+                          onSelect={async ([file]) => {
                             setSaving(true);
                             setSaveError("");
                             try {
