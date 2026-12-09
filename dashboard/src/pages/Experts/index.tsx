@@ -236,7 +236,10 @@ export default function ExpertsPage({
   const ownedAgents = useMemo(() => ownedExperts(agents), [agents]);
   const [localAgents, setLocalAgents] = useState<OctopAgent[]>(agents);
   const expertAgents = useMemo(
-    () => localAgents.filter((item) => item.kind !== "team"),
+    () =>
+      localAgents.filter(
+        (item) => item.kind !== "team" && item.kind !== "project",
+      ),
     [localAgents],
   );
   const teamAgents = useMemo(
@@ -281,7 +284,9 @@ export default function ExpertsPage({
     () =>
       agents.filter(
         (item) =>
-          item.kind !== "team" && (isOwnedExpert(item) || item.is_shared),
+          item.kind !== "team" &&
+          item.kind !== "project" &&
+          (isOwnedExpert(item) || item.is_shared),
       ),
     [agents],
   );

@@ -8,6 +8,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Query, Request, UploadFile
 from fastapi.responses import Response
+from pydantic import Field
 
 from octop.api.common.agent import (
     apply_agent_audience,
@@ -55,6 +56,10 @@ router = APIRouter(
 
 class AgentCreateBody(AgentRuntimeFields):
     name: str
+    kind: Literal["expert", "project"] = Field(
+        default="expert",
+        description="Create an expert or a project with its own instructions and workspace.",
+    )
     description: str | None = None
     persona_mbti: str | None = None
     default_model: str | None = None
@@ -406,6 +411,7 @@ async def create_agent(
     )
     spec = AgentCreateSpec(
         name=body.name,
+        kind=body.kind,
         user_id=user.id,
         description=body.description,
         persona_mbti=body.persona_mbti,

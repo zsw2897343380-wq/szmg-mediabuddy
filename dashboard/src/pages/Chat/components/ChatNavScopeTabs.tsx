@@ -15,6 +15,14 @@ const NAV_SCOPE_LABELS: Record<
     hintFallback: string;
   }
 > = {
+  projects: {
+    key: "projects.title",
+    fallback: "项目",
+    emptyKey: "projects.empty",
+    emptyFallback: "还没有项目",
+    hintKey: "projects.subtitle",
+    hintFallback: "在项目中组织任务、指令和资源。",
+  },
   experts: {
     key: "chat.navScopeExperts",
     fallback: "专家",
@@ -46,6 +54,7 @@ const NAV_SCOPE_CREATE: Record<
   { key: string; fallback: string }
 > = {
   experts: { key: "chat.createExpert", fallback: "去创建专家" },
+  projects: { key: "projects.create", fallback: "创建项目" },
   teams: {
     key: "chat.navScopeCreateTeam",
     fallback: "创建第一个团队",
@@ -61,6 +70,7 @@ const NAV_CREATE_BUTTON: Record<
   { key: string; fallback: string }
 > = {
   experts: { key: "chat.navCreateExpert", fallback: "创建专家" },
+  projects: { key: "projects.create", fallback: "创建项目" },
   teams: { key: "chat.navCreateTeam", fallback: "创建团队" },
   cloud: { key: "chat.navCreateCloud", fallback: "添加云端" },
 };

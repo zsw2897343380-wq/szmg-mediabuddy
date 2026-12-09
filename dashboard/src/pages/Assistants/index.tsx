@@ -49,6 +49,7 @@ export function personalAssistants(
     (agent) =>
       !agent.bridge &&
       agent.kind !== "team" &&
+      agent.kind !== "project" &&
       (agent.is_owner === true || (userId != null && agent.user_id === userId)),
   );
 }

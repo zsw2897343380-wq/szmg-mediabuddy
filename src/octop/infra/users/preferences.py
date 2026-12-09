@@ -27,6 +27,7 @@ SIDEBAR_NAV_KEYS = frozenset(
         "skills",
         "admin-client-config",
         "experts",
+        "projects",
         "capability-center",
         "tasks",
         "token-usage",

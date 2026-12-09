@@ -7,7 +7,7 @@ import TeamDrawer from "../../Experts/components/TeamDrawer";
 
 /** Local experts and teams the current user can edit. Remote agents stay read-only. */
 export function canEditExpertFromChat(agent: OctopAgent): boolean {
-  return isOwnedExpert(agent) && !agent.bridge;
+  return isOwnedExpert(agent) && !agent.bridge && agent.kind !== "project";
 }
 
 export default function ChatEditExpertDrawer({
@@ -24,7 +24,9 @@ export default function ChatEditExpertDrawer({
     () =>
       agents.filter(
         (item) =>
-          item.kind !== "team" && (isOwnedExpert(item) || item.is_shared),
+          item.kind !== "team" &&
+          item.kind !== "project" &&
+          (isOwnedExpert(item) || item.is_shared),
       ),
     [agents],
   );

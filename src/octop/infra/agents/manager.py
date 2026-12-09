@@ -1008,7 +1008,7 @@ class AgentManager:
                 raise_if_workspace_dir_outside_user_root,
             )
 
-            kind = spec.kind if spec.kind in {"expert", "team", "managed"} else "expert"
+            kind = spec.kind if spec.kind in {"expert", "team", "managed", "project"} else "expert"
             if kind == "managed":
                 from octop.infra.agents.managed import (  # noqa: PLC0415
                     apply_managed_backend,

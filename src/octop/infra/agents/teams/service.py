@@ -206,7 +206,7 @@ class TeamService:
         out: list[str] = []
         for member_id in self.member_ids(team_agent_id):
             row = self._repos.agent_repo.get(member_id)
-            if row is None or is_team_agent(row):
+            if row is None or is_team_agent(row) or row.kind == "project":
                 continue
             out.append(member_id)
         return out
@@ -226,7 +226,12 @@ class TeamService:
                 continue
             seen.add(member_id)
             row = self._repos.agent_repo.get(member_id)
-            if row is None or is_team_agent(row) or not _user_may_use_member(row, user):
+            if (
+                row is None
+                or is_team_agent(row)
+                or row.kind == "project"
+                or not _user_may_use_member(row, user)
+            ):
                 invalid.append(member_id)
                 continue
             out.append(member_id)
@@ -376,7 +381,7 @@ class TeamService:
         """
         target = str(getattr(member, "agent_id", "") or "")
         caller_id = str(from_agent_id or "").strip()
-        if not target or is_team_agent(member):
+        if not target or is_team_agent(member) or getattr(member, "kind", None) == "project":
             return False
         user_id = getattr(viewer, "id", None)
         if not isinstance(user_id, int):

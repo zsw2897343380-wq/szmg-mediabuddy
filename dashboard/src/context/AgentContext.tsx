@@ -69,6 +69,7 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   knowledge_base_ids?: string[];
   /** Connectors opened by default in new chats with this expert. */
   mcp_servers?: string[];
+  skill_package_ids?: string[];
   /** Aggregated unread count across all sessions for this agent (current user). */
   unread_count?: number;
   /**
@@ -78,7 +79,7 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   last_active?: number | null;
   /** True while BOOTSTRAP.md onboarding has not written ``.bootstrapped`` yet. */
   bootstrap_pending?: boolean;
-  /** ``expert`` (default) or ``team`` host. */
+  /** Expert, team host, managed expert, or project workspace. */
   kind?: "expert" | "team" | string;
   /** Member agent ids when ``kind === "team"``. */
   member_ids?: string[];

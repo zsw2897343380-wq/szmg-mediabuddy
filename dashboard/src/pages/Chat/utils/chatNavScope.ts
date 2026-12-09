@@ -2,11 +2,12 @@ import { isRemoteShadowAgent } from "../../../utils/remoteExpert";
 import { isTeamAgent } from "../../../utils/teamAgent";
 
 /** Classic chat-nav filter under the search box. */
-export type ChatNavScope = "experts" | "teams" | "cloud";
+export type ChatNavScope = "experts" | "teams" | "projects" | "cloud";
 
 export const CHAT_NAV_SCOPES: readonly ChatNavScope[] = [
   "experts",
   "teams",
+  "projects",
   "cloud",
 ];
 
@@ -20,6 +21,7 @@ type NavAgent = {
 export function initialChatNavScope(
   agent: { kind?: string | null } | null | undefined,
 ): ChatNavScope {
+  if (agent?.kind === "project") return "projects";
   return agent && isTeamAgent(agent) ? "teams" : "experts";
 }
 
@@ -33,5 +35,6 @@ export function matchesChatNavScope(
 ): boolean {
   if (scope === "cloud") return isRemoteShadowAgent(agent);
   if (scope === "teams") return isTeamAgent(agent);
-  return !isTeamAgent(agent);
+  if (scope === "projects") return agent.kind === "project";
+  return !isTeamAgent(agent) && agent.kind !== "project";
 }

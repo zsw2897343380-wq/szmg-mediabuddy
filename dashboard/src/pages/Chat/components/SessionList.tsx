@@ -655,6 +655,11 @@ export default function SessionList({
   const { pinnedIds, isPinned, togglePin } = usePinnedExperts();
   const { mode: sortMode, setMode: setSortMode } = useExpertSort();
   const navCreate = useChatNavDrawers();
+  const activeKind = agents.find((agent) => agent.agent_id === activeAgentId)
+    ?.kind;
+  useEffect(() => {
+    setNavScope(initialChatNavScope({ kind: activeKind }));
+  }, [activeAgentId, activeKind]);
 
   const hiddenAgents = useMemo(
     () =>

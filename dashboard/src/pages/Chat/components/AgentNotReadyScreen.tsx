@@ -135,8 +135,19 @@ export default function AgentNotReadyScreen({
               )}
             </Button>
           ) : (
-            <Button type="primary" onClick={() => navigate("/experts")}>
-              {t("chat.goToExperts")}
+            <Button
+              type="primary"
+              onClick={() =>
+                navigate(
+                  agent.kind === "project"
+                    ? `/projects/${agent.agent_id}`
+                    : "/experts",
+                )
+              }
+            >
+              {t(
+                agent.kind === "project" ? "projects.open" : "chat.goToExperts",
+              )}
             </Button>
           )
         }

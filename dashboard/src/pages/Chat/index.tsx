@@ -260,10 +260,18 @@ function ChatPageInner() {
       description: null,
     };
   }, [profileAgentId, agents, activeAgent]);
-  const profileOpenLabel = isTeamChat
-    ? t("chat.agentProfile.openTeam")
-    : t("chat.agentProfile.open");
-  const ProfileIcon = isTeamChat ? Users : GraduationCap;
+  const profileOpenLabel =
+    activeAgent?.kind === "project"
+      ? t("projects.open")
+      : isTeamChat
+      ? t("chat.agentProfile.openTeam")
+      : t("chat.agentProfile.open");
+  const ProfileIcon =
+    activeAgent?.kind === "project"
+      ? FolderOpen
+      : isTeamChat
+      ? Users
+      : GraduationCap;
   const noAgents = !agentsLoading && agents.length === 0;
 
   // Sidebar only lists "enabled" experts (harness running). Stopped / failed
@@ -1591,7 +1599,11 @@ function ChatPageInner() {
                   <div className={styles.mobileToolbarRight}>
                     <button
                       className={styles.menuBtn}
-                      onClick={() => setAgentProfileOpen(true)}
+                      onClick={() =>
+                        activeAgent?.kind === "project"
+                          ? navigate(`/projects/${resolvedAgentId}`)
+                          : setAgentProfileOpen(true)
+                      }
                       title={profileOpenLabel}
                       aria-label={profileOpenLabel}
                     >
@@ -1794,7 +1806,11 @@ function ChatPageInner() {
                         <button
                           type="button"
                           className={styles.agentProfileBtn}
-                          onClick={() => setAgentProfileOpen(true)}
+                          onClick={() =>
+                            activeAgent?.kind === "project"
+                              ? navigate(`/projects/${resolvedAgentId}`)
+                              : setAgentProfileOpen(true)
+                          }
                           aria-label={profileOpenLabel}
                         >
                           <ProfileIcon size={20} strokeWidth={2.1} />

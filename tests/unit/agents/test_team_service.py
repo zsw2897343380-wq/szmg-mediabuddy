@@ -96,6 +96,18 @@ def test_validate_members_rejects_unusable(team_env: dict[str, object]) -> None:
     assert teams.validate_member_ids(user, ["a", "b"]) == ["a", "b"]
 
 
+def test_project_is_not_a_team_member(team_env: dict[str, object]) -> None:
+    agents = team_env["agents"]
+    teams = team_env["teams"]
+    assert isinstance(agents, AgentRepo)
+    assert isinstance(teams, TeamService)
+    agents.create(agent_id="project", user_id=1, name="Project", kind="project")
+    with pytest.raises(OctopError) as exc:
+        teams.validate_member_ids(team_env["user"], ["a", "project"])
+    assert exc.value.code is ErrorCode.TEAM_MEMBER_INVALID
+    assert exc.value.details == {"member_agent_ids": ["project"]}
+
+
 def test_roster_lock_blocks_remove_and_delete(team_env: dict[str, object]) -> None:
     teams = team_env["teams"]
     jobs = team_env["jobs"]

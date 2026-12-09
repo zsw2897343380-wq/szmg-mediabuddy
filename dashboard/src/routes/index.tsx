@@ -5,6 +5,7 @@ import { Navigate, useLocation } from "react-router-dom";
 // Lazy-loaded pages — Common
 const CapabilityCenter = lazy(() => import("../pages/CapabilityCenter"));
 const AssistantsPage = lazy(() => import("../pages/Assistants"));
+const ProjectsPage = lazy(() => import("../pages/Projects"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
 const KnowledgeBasesPage = lazy(() => import("../pages/KnowledgeBases"));
 const LibraryPage = lazy(() => import("../pages/Library"));
@@ -68,6 +69,7 @@ export const pathToKey: Record<string, string> = {
   "/assistants": "chat",
   // Common
   "/experts": "experts",
+  "/projects": "projects",
   "/tasks": "tasks",
   "/connectors": "experts",
   "/skill-packages": "experts",
@@ -174,6 +176,7 @@ export function resolveSelectedKey(pathname: string): string {
     return pathname.split("/")[2] ?? "";
   if (pathToKey[pathname]) return pathToKey[pathname];
   if (pathname.startsWith("/chat/")) return "chat";
+  if (pathname.startsWith("/projects/")) return "projects";
   if (pathname.startsWith("/workbench/")) return "workbench";
   if (pathname.startsWith("/remote-desktop/")) return "remote-desktop";
   if (pathname.startsWith("/personalization/")) return "personalization";
@@ -190,6 +193,8 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/client-pages/:menuId", element: <ClientWebPage /> },
   { path: "/assistants", element: <AssistantsPage /> },
   { path: "/experts", element: <CapabilityCenter /> },
+  { path: "/projects", element: <ProjectsPage /> },
+  { path: "/projects/:projectId", element: <ProjectsPage /> },
   { path: "/tasks", element: <CronJobsPage /> },
   { path: "/connectors", element: <CapabilityCenter /> },
   { path: "/skill-packages", element: <CapabilityCenter /> },

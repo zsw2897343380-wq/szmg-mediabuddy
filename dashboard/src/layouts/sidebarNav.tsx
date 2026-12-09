@@ -73,6 +73,7 @@ export const SIDEBAR_NAV_KEYS = [
   "chat",
   "skills",
   "experts",
+  "projects",
   "capability-center",
   "tasks",
   "token-usage",
@@ -195,6 +196,14 @@ export function buildNavSections(
       path: centerPath,
       icon: <GraduationCap size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "capabilityCenter.title",
+    });
+  }
+  if (user) {
+    topItems.push({
+      key: "projects",
+      path: "/projects",
+      icon: <FolderOpen size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "projects.title",
     });
   }
   if (navAllowed(user, "tasks")) {

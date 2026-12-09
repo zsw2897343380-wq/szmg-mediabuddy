@@ -80,7 +80,9 @@ export function ownedExperts<T extends SharedExpertAccess>(agents: T[]): T[] {
 export function ownedSoloExperts<
   T extends SharedExpertAccess & { kind?: string },
 >(agents: T[]): T[] {
-  return ownedExperts(agents).filter((item) => !isTeamAgent(item));
+  return ownedExperts(agents).filter(
+    (item) => !isTeamAgent(item) && item.kind !== "project",
+  );
 }
 
 /** Owned team hosts — memory / channels pickers. */

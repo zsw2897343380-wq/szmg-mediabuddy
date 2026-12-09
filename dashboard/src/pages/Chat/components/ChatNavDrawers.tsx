@@ -12,6 +12,7 @@ import TeamDrawer from "../../Experts/components/TeamDrawer";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { isOwnedExpert } from "../../../utils/sharedExpert";
 import type { ChatNavScope } from "../utils/chatNavScope";
+import ProjectForm from "../../Projects/ProjectForm";
 
 /** Right-hand create drawers for the chat nav. No route change. */
 export function useChatNavDrawers() {
@@ -35,6 +36,7 @@ function ChatNavDrawers({
       agents.filter(
         (item) =>
           item.kind !== "team" &&
+          item.kind !== "project" &&
           !item.bridge &&
           (isOwnedExpert(item) || item.is_shared),
       ),
@@ -64,6 +66,15 @@ function ChatNavDrawers({
       ) : null}
       {scope === "cloud" ? (
         <BridgeSettingsPanel createOnly onDismiss={onClose} />
+      ) : null}
+      {scope === "projects" ? (
+        <ProjectForm
+          onClose={onClose}
+          onSaved={() => {
+            onClose();
+            void refresh({ silent: true, force: true });
+          }}
+        />
       ) : null}
     </>
   );

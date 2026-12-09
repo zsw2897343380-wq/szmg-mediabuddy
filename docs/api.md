@@ -148,7 +148,7 @@ does not set these headers itself.
 | Method | Path | Auth | Notes |
 |--------|------|------|-------|
 | `GET`    | `/agents` | user | `[{id, agent_id, name, persona_mbti, state, unread_count, last_active, ...}]` — `last_active` is this user's latest thread touch (unix seconds), or `null` |
-| `POST`   | `/agents` | user | body `{name, persona_mbti?, default_model?, system_prompt?, description?, icon?, template_name?, config?}` → `201` |
+| `POST`   | `/agents` | user | body `{name, kind?, persona_mbti?, default_model?, system_prompt?, description?, icon?, template_name?, config?}` → `201` |
 | `GET`    | `/agents/{id}` | owner | full agent row |
 | `PATCH`  | `/agents/{id}` | owner | body subset of create body |
 | `DELETE` | `/agents/{id}` | owner | `204` |
@@ -161,6 +161,19 @@ does not set these headers itself.
 | `GET`    | `/agents/{id}/tool-settings` | owner | built-in + installed plugin tools with enable / disableable / available flags |
 | `PUT`    | `/agents/{id}/tool-settings` | owner | body `{disabled_builtin: string[], plugins?}` — persists denylist + plugin flags (hot-sync, no reload) |
 | `PATCH`  | `/agents/{id}/tool-settings/{tool_name}` | owner | body `{enabled, source, plugin_id?}` — toggle one tool (hot-sync) |
+
+Create accepts `kind: "expert" | "project"` (default `"expert"`); kind cannot
+be changed through PATCH. Projects use the existing agent runtime, workspace,
+resource configuration, lifecycle, and thread endpoints. The dashboard lists
+projects separately at `/projects`.
+
+Project tasks are threads: they are private to their author until that author
+sets `contributed: true`. Sharing requires a project whose `visibility` allows
+other users (`all` or `groups`). Users with project access can read and continue
+shared tasks; only the author can change their sharing state. Project access
+does not expose private task histories, and private histories do not isolate
+files in the project's shared workspace. Knowledge bases and connectors still
+use the current participant's resource permissions and authorizations.
 
 Create and patch accept the same per-expert runtime fields the dashboard shows
 under advanced options (`max_iters`, sampling, `compaction`, tool-call limit,
