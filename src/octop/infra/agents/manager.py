@@ -4607,6 +4607,21 @@ class AgentManager:
         from octop.infra.agents.teams import is_team_agent  # noqa: PLC0415
 
         team_host = is_team_agent(row)
+        if row.kind == "project":
+            from octop.infra.agents.project_templates import (
+                project_template,
+                seed_project_template,
+            )
+
+            project_config = self._agent_config_dict(row)
+            template_id = project_config.get("project_template_id")
+            if isinstance(template_id, str):
+                await seed_project_template(
+                    agent.workspace,
+                    project_template(
+                        template_id, str(project_config.get("project_template_locale", "en"))
+                    ),
+                )
         uid = self._connector_uid_for(row)
         if uid is not None and not team_host:
             inject_missing_gateway_tools(

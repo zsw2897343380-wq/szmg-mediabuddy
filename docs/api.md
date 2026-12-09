@@ -167,6 +167,16 @@ be changed through PATCH. Projects use the existing agent runtime, workspace,
 resource configuration, lifecycle, and thread endpoints. The dashboard lists
 projects separately at `/projects`.
 
+`GET /api/agents/project-templates` returns six localized starter kits (getting
+started, product requirements, research, knowledge, delivery, and testing),
+including instructions, a suggested first task, and previewable Markdown/CSV
+files. It requires authentication and follows `Accept-Language`.
+Pass `project_template_id` with `kind: "project"` to `POST /api/agents` to copy
+the kit into `project/` in the workspace. Explicit description/instructions
+override the defaults. Files are initialized once; restarts preserve edits and
+deletions. Initial file-write failure rolls back creation. Read/write/download
+uses the existing workspace API and its access controls.
+
 Project tasks are threads: they are private to their author until that author
 sets `contributed: true`. Sharing requires a project whose `visibility` allows
 other users (`all` or `groups`). Users with project access can read and continue

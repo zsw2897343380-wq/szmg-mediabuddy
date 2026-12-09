@@ -29,6 +29,11 @@ from octop.infra.agents.experts.avatar import (
     write_workspace_avatar,
 )
 from octop.infra.agents.experts.default_agent import ensure_default_agent
+from octop.infra.agents.project_templates import (
+    ProjectTemplate,
+    list_project_templates,
+    prepare_project_template,
+)
 from octop.infra.agents.settings.compaction import COMPACTION_CONFIG_KEY, compaction_for_api
 from octop.infra.agents.settings.profile import (
     id_list_from_row,
@@ -61,6 +66,10 @@ class AgentCreateBody(AgentRuntimeFields):
         description="Create an expert or a project with its own instructions and workspace.",
     )
     description: str | None = None
+    project_template_id: str | None = Field(
+        default=None,
+        description="Project starter kit from GET /api/agents/project-templates. Seeds guide and example files once.",
+    )
     persona_mbti: str | None = None
     default_model: str | None = None
     system_prompt: str | None = None
@@ -388,9 +397,23 @@ async def default_agent(
     )
 
 
+@router.get(
+    "/project-templates",
+    response_model=list[ProjectTemplate],
+    summary="List project starter kits",
+    description="Localized instructions and previewable sample files. Requires authentication; does not create a project.",
+)
+async def project_templates(
+    request: Request,
+    user: Any = Depends(current_user),
+) -> list[ProjectTemplate]:
+    return list_project_templates(resolve_request_locale(request))
+
+
 @router.post("", status_code=201, summary="Create agent")
 async def create_agent(
     body: AgentCreateBody,
+    request: Request,
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
@@ -439,7 +462,12 @@ async def create_agent(
     )
     if body.visibility is not None:
         GroupAccess(server.services.repos).validate_visibility(body.visibility, body.group_ids)
-    row = await server.app_runtime.agent_registry.create(spec)
+    initializer = (
+        prepare_project_template(spec, body.project_template_id, resolve_request_locale(request))
+        if body.project_template_id is not None
+        else None
+    )
+    row = await server.app_runtime.agent_registry.create(spec, workspace_initializer=initializer)
     if body.visibility is not None:
         row = await apply_agent_audience(
             server,

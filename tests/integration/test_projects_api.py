@@ -150,3 +150,150 @@ async def test_private_project_cannot_share_tasks_but_can_revoke_existing_shares
     assert (
         await client.patch(task_path, headers=auth, json={"contributed": False})
     ).status_code == 200
+
+
+@pytest.mark.parametrize("locale", ["zh", "en"])
+async def test_project_starter_catalog_and_workspace_files(env, locale):
+    client, server, auth = env
+    headers = {**auth, "Accept-Language": locale}
+    response = await client.get("/api/agents/project-templates", headers=headers)
+    assert response.status_code == 200, response.text
+    templates = response.json()
+    assert {row["id"] for row in templates} == {
+        "getting-started",
+        "product",
+        "research",
+        "knowledge",
+        "delivery",
+        "testing",
+    }
+    for template in templates:
+        assert template["locale"] == locale
+        assert len(template["files"]) == 5
+        created = await client.post(
+            "/api/agents",
+            headers=headers,
+            json={
+                "kind": "project",
+                "name": template["name"],
+                "project_template_id": template["id"],
+            },
+        )
+        assert created.status_code == 201, created.text
+        project = created.json()
+        assert project["visibility"] == "owner"
+        assert project["system_prompt"] == template["instructions"]
+        assert project["config"]["project_template_id"] == template["id"]
+        workspace = server.app_runtime.agent_registry._backend_workspace_for_row(
+            server.services.agent_repo.get(project["agent_id"])
+        )
+        for file in template["files"]:
+            assert await workspace.aread_text(file["path"]) == file["content"]
+
+
+async def test_project_template_restart_preserves_edits_and_deletions(env):
+    client, server, auth = env
+    created = await client.post(
+        "/api/agents",
+        headers=auth,
+        json={
+            "kind": "project",
+            "name": "Starter",
+            "project_template_id": "testing",
+            "system_prompt": "Custom instructions",
+        },
+    )
+    assert created.status_code == 201, created.text
+    assert created.json()["system_prompt"] == "Custom instructions"
+    agent_id = created.json()["agent_id"]
+    registry = server.app_runtime.agent_registry
+    workspace = registry._backend_workspace_for_row(server.services.agent_repo.get(agent_id))
+    await workspace.awrite_text("project/brief.md", "My updated brief")
+    deleted = await client.delete(
+        f"/api/agents/{agent_id}/workspace/file",
+        params={"path": "project/examples/sample.md"},
+        headers=auth,
+    )
+    assert deleted.status_code == 204, deleted.text
+    for action in ("stop", "start"):
+        assert (
+            await client.post(f"/api/agents/{agent_id}/{action}", headers=auth)
+        ).status_code == 204
+    assert await workspace.aread_text("project/brief.md") == "My updated brief"
+    assert await workspace.aread_text("project/examples/sample.md") is None
+
+
+@pytest.mark.parametrize(
+    "body,status",
+    [
+        ({"kind": "project", "project_template_id": "../../outside"}, 404),
+        ({"kind": "expert", "project_template_id": "product"}, 409),
+    ],
+)
+async def test_project_template_rejects_invalid_creation_without_new_agent(env, body, status):
+    client, _, auth = env
+    before = (await client.get("/api/agents", headers=auth)).json()
+    result = await client.post("/api/agents", headers=auth, json={"name": "Invalid kit", **body})
+    assert result.status_code == status, result.text
+    after = (await client.get("/api/agents", headers=auth)).json()
+    assert {row["agent_id"] for row in after} == {row["agent_id"] for row in before}
+
+
+async def test_project_template_seed_failure_rolls_back_creation(env, monkeypatch):
+    from octop.infra.agents import project_templates
+
+    client, _, auth = env
+    before = (await client.get("/api/agents", headers=auth)).json()
+
+    async def fail_seed(*args):
+        raise OSError("sample storage unavailable")
+
+    monkeypatch.setattr(project_templates, "seed_project_template", fail_seed)
+    with pytest.raises(OSError, match="sample storage unavailable"):
+        await client.post(
+            "/api/agents",
+            headers=auth,
+            json={
+                "name": "Failed kit",
+                "kind": "project",
+                "project_template_id": "product",
+            },
+        )
+    after = (await client.get("/api/agents", headers=auth)).json()
+    assert {row["agent_id"] for row in after} == {row["agent_id"] for row in before}
+
+
+async def test_project_sample_files_respect_workspace_access(env):
+    client, _, admin = env
+    owner = await create_user(client, admin, username="kit_owner")
+    peer = await create_user(client, admin, username="kit_peer")
+    created = await client.post(
+        "/api/agents",
+        headers=owner,
+        json={
+            "name": "Shared starter",
+            "kind": "project",
+            "project_template_id": "product",
+        },
+    )
+    assert created.status_code == 201, created.text
+    base = f"/api/agents/{created.json()['agent_id']}"
+    params = {"path": "project/brief.md", "from_workspace": "true"}
+    assert (
+        await client.get(f"{base}/workspace/file", params=params, headers=peer)
+    ).status_code == 403
+    assert (await client.patch(base, headers=owner, json={"visibility": "all"})).status_code == 200
+    assert (
+        await client.get(f"{base}/workspace/file", params=params, headers=peer)
+    ).status_code == 200
+    assert (
+        await client.put(
+            f"{base}/workspace/file", params=params, headers=peer, json={"content": "Overwrite"}
+        )
+    ).status_code == 403
+    saved = await client.put(
+        f"{base}/workspace/file", params=params, headers=owner, json={"content": "Owner changes"}
+    )
+    assert saved.status_code == 200, saved.text
+    current = await client.get(f"{base}/workspace/file", params=params, headers=owner)
+    assert current.json()["content"] == "Owner changes"
