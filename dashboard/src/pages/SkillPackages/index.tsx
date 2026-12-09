@@ -1357,6 +1357,7 @@ export default function SkillPackagesPage() {
         open={hubOpen}
         onClose={() => setHubOpen(false)}
         width={860}
+        styles={{ wrapper: { maxWidth: "100vw" } }}
         destroyOnHidden
       >
         {selected ? (

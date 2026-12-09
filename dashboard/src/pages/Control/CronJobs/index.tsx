@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
   Button,
   Card,
@@ -22,6 +22,7 @@ import {
   ExecuteNowModal,
   JobDrawer,
   JobDetailDrawer,
+  RunHistoryDrawer,
   useCronJobs,
 } from "./components";
 import type { CronJobFormValues } from "./useCronJobs";
@@ -38,6 +39,7 @@ import workbuddy from "./workbuddy.module.less";
 import { filterCronJobs, type CronStatusFilter } from "./taskFilters";
 
 type CronJob = CronJobSpecOutput;
+type TaskTypeFilter = "all" | "agent" | "text" | "script";
 
 interface CronJobsEmptyStateProps {
   onCreate: () => void;
@@ -124,10 +126,12 @@ function CronJobsPage() {
   // Detail drawer state
   const [detailDrawerOpen, setDetailDrawerOpen] = useState(false);
   const [detailJob, setDetailJob] = useState<CronJob | null>(null);
+  const [runsJob, setRunsJob] = useState<CronJob | null>(null);
 
   // Execute-now confirmation
   const [executingJob, setExecutingJob] = useState<CronJob | null>(null);
   const [executing, setExecuting] = useState(false);
+  const [taskTypeFilter, setTaskTypeFilter] = useState<TaskTypeFilter>("all");
 
   // Close transient UI when switching experts — avoid dangling drawers
   // tied to the previous agent's jobs.
@@ -136,10 +140,24 @@ function CronJobsPage() {
     setEditingJob(null);
     setDetailDrawerOpen(false);
     setDetailJob(null);
+    setRunsJob(null);
     setExecutingJob(null);
     setKeyword("");
     setStatusFilter("all");
+    setTaskTypeFilter("all");
   }, [activeAgentId]);
+
+  const filteredJobs = useMemo(() => {
+    const matching = filterCronJobs(jobs, statusFilter, keyword);
+    if (taskTypeFilter === "all") return matching;
+    return matching.filter((job) => {
+      const normalized =
+        job.task_type === "text" || job.task_type === "script"
+          ? job.task_type
+          : "agent";
+      return normalized === taskTypeFilter;
+    });
+  }, [jobs, taskTypeFilter, statusFilter, keyword]);
 
   const handleDetail = (job: CronJob) => {
     setDetailJob(job);
@@ -245,6 +263,7 @@ function CronJobsPage() {
     onDetail: handleDetail,
     onToggleEnabled: handleToggleEnabled,
     onExecuteNow: handleExecuteNow,
+    onOpenRuns: setRunsJob,
     onEdit: handleEdit,
     onDelete: handleDelete,
     t,
@@ -260,6 +279,7 @@ function CronJobsPage() {
         title={t("pageShell.tasks.title")}
         subtitle={t("pageShell.tasks.subtitle")}
         agentScoped
+        showTeams
       >
         <Card>
           <Empty description={t("cronJobs.noAgentSelected")} />
@@ -275,13 +295,13 @@ function CronJobsPage() {
   const showEmpty = !loading && !listStale && jobs.length === 0;
   const showBodySpinner = loading || (contentBusy && !showList && !showEmpty);
   const showToolbar = showList;
-  const filteredJobs = filterCronJobs(jobs, statusFilter, keyword);
 
   return (
     <PageShell
       title={t("pageShell.tasks.title")}
       subtitle={t("pageShell.tasks.subtitle")}
       agentScoped
+      showTeams
     >
       {activeAgent?.bridge ? (
         <Alert
@@ -294,15 +314,30 @@ function CronJobsPage() {
       ) : null}
       {showToolbar ? (
         <div className={styles.gridToolbar}>
-          <span className={styles.gridCount}>
-            {t("cronJobs.totalItems", { count: jobs.length })}
-            {contentBusy ? (
-              <span className={styles.refreshHint}>
-                {" · "}
-                {listStale ? t("cronJobs.loadingJobs") : t("cronJobs.syncing")}
-              </span>
-            ) : null}
-          </span>
+          <div className={styles.gridToolbarLeft}>
+            <span className={styles.gridCount}>
+              {t("cronJobs.totalItems", { count: filteredJobs.length })}
+              {contentBusy ? (
+                <span className={styles.refreshHint}>
+                  {" · "}
+                  {listStale
+                    ? t("cronJobs.loadingJobs")
+                    : t("cronJobs.syncing")}
+                </span>
+              ) : null}
+            </span>
+            <Segmented
+              size="small"
+              value={taskTypeFilter}
+              onChange={(v) => setTaskTypeFilter(v as TaskTypeFilter)}
+              options={[
+                { value: "all", label: t("cronJobs.filterAll") },
+                { value: "agent", label: t("cronJobs.filterAgent") },
+                { value: "text", label: t("cronJobs.filterText") },
+                { value: "script", label: t("cronJobs.filterScript") },
+              ]}
+            />
+          </div>
           <div className={styles.gridToolbarRight}>
             <Input
               className={workbuddy.searchInput}
@@ -416,6 +451,7 @@ function CronJobsPage() {
                   onDetail={handleDetail}
                   onToggleEnabled={handleToggleEnabled}
                   onExecuteNow={handleExecuteNow}
+                  onOpenRuns={setRunsJob}
                   onEdit={handleEdit}
                   onDelete={handleDelete}
                 />
@@ -462,6 +498,15 @@ function CronJobsPage() {
         job={detailJob}
         timeZone={cronTimezone}
         onClose={handleDetailClose}
+        onOpenRuns={setRunsJob}
+      />
+
+      <RunHistoryDrawer
+        open={runsJob !== null}
+        job={runsJob}
+        agentId={activeAgentId}
+        timeZone={cronTimezone}
+        onClose={() => setRunsJob(null)}
       />
 
       <ExecuteNowModal

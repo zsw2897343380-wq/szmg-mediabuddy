@@ -150,7 +150,7 @@ def test_schema_31_upgrade_preserves_existing_items(library) -> None:
     run_migrations(services.db)
     assert service.download(alice, file.id)[1] == b"saved"
     with services.db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 34
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 35
 
 
 def test_schema_31_creates_personal_library(library) -> None:

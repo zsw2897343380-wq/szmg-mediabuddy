@@ -24,6 +24,8 @@ import { useHitlEnabled } from "../../hooks/useHitlEnabled";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { navAllowed, userCan } from "../../utils/permissions";
 import { useChat } from "./hooks/useChat";
+import { useThreadExecution } from "./hooks/useThreadExecution";
+import ScheduledRunBanner from "./components/ScheduledRunBanner";
 import { useSessions, fetchAndSyncSessionArtifacts } from "./hooks/useSessions";
 import * as chatStore from "./hooks/chatStore";
 import { formatRunUsage, assistantTurnsFromEnd } from "./utils/chatMessages";
@@ -41,10 +43,7 @@ import { useChatSessionActions } from "./hooks/useChatSessionActions";
 
 import { useChatComposerResources } from "./hooks/useChatComposerResources";
 import type { HitlSessionPolicy } from "./utils/hitlSessionPolicy";
-import {
-  mergeAllowTools,
-  parseHitlSessionPolicy,
-} from "./utils/hitlSessionPolicy";
+import { mergeAllowTools } from "./utils/hitlSessionPolicy";
 import { useChatContextWindow } from "./hooks/useChatContextWindow";
 import {
   disableProviderStreamUsage,
@@ -120,6 +119,8 @@ import { useHistoryMigration } from "./hooks/useHistoryMigration";
 import HistoryMigrationBanner from "./components/HistoryMigrationBanner";
 import { apiErrorMessage } from "../../utils/apiError";
 import PwaInstallPrompt from "../../components/PwaInstallPrompt";
+import { TodoListView } from "../../components/TodoProgressPanel";
+import { latestTodoPlan } from "../../utils/parseWriteTodos";
 import { promptNeedsUserInput } from "../../utils/quickInputPrefill";
 import { OPEN_NAV_RECORDS_EVENT } from "../../layouts/chatHistoryRail";
 import {
@@ -344,6 +345,10 @@ function ChatPageInner() {
     void fetchAllSessions(activeThreadId ?? undefined);
   }, [fetchAllSessions, activeThreadId]);
 
+  const handleRefreshSessions = useCallback(() => {
+    return fetchSessions(activeThreadId ?? undefined);
+  }, [fetchSessions, activeThreadId]);
+
   useEffect(() => {
     if (routeAgentId && routeAgentId !== activeAgentId) {
       setActiveAgent(routeAgentId);
@@ -418,13 +423,43 @@ function ChatPageInner() {
     clearMessages,
     resumeHitl,
   } = useChat(activeThreadId, resolvedAgentId, isTeamChat);
+  const scheduledRun = useThreadExecution(resolvedAgentId, activeThreadId);
+  const scheduledLocksInput =
+    scheduledRun.phase === "running" || scheduledRun.phase === "queued";
+
+  // A scheduled run can start while the user is already viewing this
+  // conversation: re-subscribe so its tokens stream in instead of waiting
+  // for the next history refresh.
+  useEffect(() => {
+    if (!resolvedAgentId || !activeThreadId) return;
+    if (scheduledRun.phase === "idle" || isStreaming) return;
+    void chatStore.attachThread(
+      activeThreadId,
+      resolvedAgentId,
+      activeThreadId,
+    );
+  }, [scheduledRun.phase, activeThreadId, resolvedAgentId, isStreaming]);
+
+  const sawScheduledRun = useRef(false);
+  useEffect(() => {
+    if (!activeThreadId) return;
+    if (scheduledRun.phase !== "idle") {
+      sawScheduledRun.current = true;
+      return;
+    }
+    if (!sawScheduledRun.current) return;
+    sawScheduledRun.current = false;
+    chatStore.settleIdleCronTurn(activeThreadId);
+  }, [scheduledRun.phase, activeThreadId]);
 
   const hasPendingHitlPause = useMemo(
     () => hasPendingHitl(messages),
     [messages],
   );
   const pendingAsk = useMemo(() => findPendingAsk(messages), [messages]);
-  const autoResumedApprovalRef = useRef<string | null>(null);
+  const todoPlan = useMemo(() => latestTodoPlan(messages), [messages]);
+  const todoPlanLive =
+    Boolean(todoPlan?.inLatestTurn) && (isStreaming || liveSpeakers.length > 0);
 
   const refreshBrowserRef = useRef<() => void>(() => {});
 
@@ -637,6 +672,7 @@ function ChatPageInner() {
     selectedModel,
     setSelectedModel,
     selectedConnectors,
+    connectorsReady,
     selectedKnowledgeBaseIds,
     chatConnectors,
     chatKnowledgeBases,
@@ -805,6 +841,7 @@ function ChatPageInner() {
     activeThreadId,
     selectedModel,
     selectedConnectors,
+    connectorsReady,
     selectedKnowledgeBaseIds,
     reasoningMode,
     reasoningEffort,
@@ -1116,9 +1153,6 @@ function ChatPageInner() {
             ? mergeAllowTools(hitlPolicy, policy.tools ?? [])
             : policy;
         const pending = findAutoResumableApproval(next, messages);
-        if (pending && activeThreadId) {
-          autoResumedApprovalRef.current = `${activeThreadId}:${pending.messageId}`;
-        }
         handleHitlPolicyChange(next, { persist: false });
         resumeHitl(
           decisions,
@@ -1145,9 +1179,6 @@ function ChatPageInner() {
       const pending = findAutoResumableApproval(policy, messages);
       handleHitlPolicyChange(policy, { persist: !pending });
       if (!pending) return;
-      if (activeThreadId) {
-        autoResumedApprovalRef.current = `${activeThreadId}:${pending.messageId}`;
-      }
       resumeHitl(
         pending.actions.map(() => ({ type: "approve" })),
         activeThreadId ?? undefined,
@@ -1158,41 +1189,6 @@ function ChatPageInner() {
     },
     [handleHitlPolicyChange, messages, resumeHitl, activeThreadId],
   );
-
-  useEffect(() => {
-    if (isStreaming || !activeThreadId) return;
-    const sessionPolicy = parseHitlSessionPolicy(composerSession?.hitlPolicy);
-    const threadId = activeThreadId;
-    // A pause can be projected twice. Wait until the latest card is the one
-    // we resume, instead of approving an id the next frame already expired.
-    const timer = window.setTimeout(() => {
-      const pending = findAutoResumableApproval(
-        sessionPolicy,
-        chatStore.getSnapshot(threadId).messages,
-      );
-      if (!pending?.pendingId) {
-        autoResumedApprovalRef.current = null;
-        return;
-      }
-      const resumeKey = `${threadId}:${pending.messageId}`;
-      if (autoResumedApprovalRef.current === resumeKey) return;
-      autoResumedApprovalRef.current = resumeKey;
-      resumeHitl(
-        pending.actions.map(() => ({ type: "approve" })),
-        threadId,
-        undefined,
-        sessionPolicy,
-        pending.pendingId,
-      );
-    }, 50);
-    return () => window.clearTimeout(timer);
-  }, [
-    composerSession?.hitlPolicy,
-    messages,
-    activeThreadId,
-    resumeHitl,
-    isStreaming,
-  ]);
 
   /** Close an ask pause without answering: ``respond`` is the only decision
    *  the agent allows for ``ask_user_question``, so tell it to wrap up. */
@@ -1469,6 +1465,7 @@ function ChatPageInner() {
       sessionsLoadingMore={sessionsLoadingMore}
       onLoadMoreSessions={handleLoadMoreSessions}
       onFetchAllSessions={handleFetchAllSessions}
+      onRefreshSessions={handleRefreshSessions}
       onSelectSession={(sessionId, agentId) => {
         setActiveAgent(agentId);
         if (agentId && agentId !== resolvedAgentId) {
@@ -2055,6 +2052,14 @@ function ChatPageInner() {
             {showWelcome && agentChatReady && !noAgents && (
               <WelcomeComposerHeader starters={starters} />
             )}
+            <ScheduledRunBanner
+              phase={scheduledRun.phase}
+              partialText={isStreaming ? "" : scheduledRun.partial_text}
+              actions={scheduledRun.action_requests ?? []}
+              pendingId={scheduledRun.pending_id}
+              showCard={!hasPendingHitlPause}
+              onDecision={handleHitlDecision}
+            />
             <ChatInput
               ref={chatInputRef}
               leading={
@@ -2062,6 +2067,15 @@ function ChatPageInner() {
                   <LocalExecutionBar
                     agentId={resolvedAgentId}
                     threadId={activeThreadId}
+                  />
+                ) : null
+              }
+              taskDock={
+                todoPlan ? (
+                  <TodoListView
+                    key={activeThreadId ?? ""}
+                    items={todoPlan.items}
+                    isStreaming={todoPlanLive}
                   />
                 ) : null
               }
@@ -2080,6 +2094,7 @@ function ChatPageInner() {
                 !agentChatReady ||
                 noAgents ||
                 memoryMaintBlocking ||
+                scheduledLocksInput ||
                 (!isManagedChat &&
                   (!modelsReady || availableModels.length === 0))
               }

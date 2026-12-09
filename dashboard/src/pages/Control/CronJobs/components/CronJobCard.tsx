@@ -5,6 +5,7 @@ import {
   Trash2,
   MoreHorizontal,
   Clock,
+  History,
   AlertCircle,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -24,6 +25,7 @@ interface CronJobCardProps {
   onDetail: (job: CronJob) => void;
   onToggleEnabled: (job: CronJob) => void;
   onExecuteNow: (job: CronJob) => void;
+  onOpenRuns: (job: CronJob) => void;
   onEdit: (job: CronJob) => void;
   onDelete: (jobId: string) => void;
 }
@@ -33,6 +35,7 @@ export function CronJobCard({
   onDetail,
   onToggleEnabled,
   onExecuteNow,
+  onOpenRuns,
   onEdit,
   onDelete,
 }: CronJobCardProps) {
@@ -71,6 +74,16 @@ export function CronJobCard({
         ) : null}
         <div className={styles.cronCardActions}>
           <div className={styles.cronCardHoverActions}>
+            <Tooltip title={t("cronJobs.runs.open")}>
+              <button
+                type="button"
+                aria-label={t("cronJobs.runs.open")}
+                className={styles.cardIconButton}
+                onClick={() => onOpenRuns(job)}
+              >
+                <History size={15} />
+              </button>
+            </Tooltip>
             <Tooltip title={t("cronJobs.executeNow")}>
               <button
                 type="button"

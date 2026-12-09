@@ -19,6 +19,7 @@ const job: CronJobSpecOutput = {
 it("keeps main's enabled-job edit restriction and opens details", () => {
   const onDetail = vi.fn();
   const onToggleEnabled = vi.fn();
+  const onOpenRuns = vi.fn();
   render(
     <CronJobCard
       job={job}
@@ -28,6 +29,7 @@ it("keeps main's enabled-job edit restriction and opens details", () => {
       onExecuteNow={vi.fn()}
       onEdit={vi.fn()}
       onDelete={vi.fn()}
+      onOpenRuns={onOpenRuns}
     />,
   );
   expect(
@@ -38,6 +40,8 @@ it("keeps main's enabled-job edit restriction and opens details", () => {
   expect(onDetail).toHaveBeenCalledWith(job);
   fireEvent.click(screen.getByRole("switch", { name: "common.disable" }));
   expect(onToggleEnabled).toHaveBeenCalledWith(job);
+  fireEvent.click(screen.getByRole("button", { name: "cronJobs.runs.open" }));
+  expect(onOpenRuns).toHaveBeenCalledWith(job);
 });
 
 it("edits a paused task through the existing callback", () => {
@@ -52,6 +56,7 @@ it("edits a paused task through the existing callback", () => {
       onExecuteNow={vi.fn()}
       onEdit={onEdit}
       onDelete={vi.fn()}
+      onOpenRuns={vi.fn()}
     />,
   );
   fireEvent.click(screen.getByRole("button", { name: "common.edit" }));
