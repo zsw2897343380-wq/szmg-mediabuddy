@@ -96,6 +96,54 @@
 .taskAction {
   flex-shrink: 0;
 }
+.templateSection {
+  margin-top: 36px;
+}
+.templatePreview {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--fn-border-color);
+  scroll-margin-top: 24px;
+}
+.templatePreview:focus {
+  outline: none;
+}
+.fileSelect {
+  width: min(100%, 420px);
+}
+.filePreview {
+  max-height: 480px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px;
+  border: 1px solid var(--fn-border-color);
+  border-radius: 12px;
+  background: var(--fn-bg-container);
+}
+.filePreview pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  font-size: 13px;
+}
+.fileEditor {
+  font-family: monospace;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.fileActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.starter {
+  max-width: 75ch;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  color: var(--fn-text-secondary);
+}
 .projectName:focus-visible,
 .taskTitle:focus-visible {
   outline-offset: 3px;

@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Drawer, Form, Input, Select, Space } from "antd";
 import { useTranslation } from "react-i18next";
-import { projectsApi, type ProjectSettings } from "../../api/modules/projects";
+import {
+  projectsApi,
+  type ProjectSettings,
+  type ProjectTemplate,
+} from "../../api/modules/projects";
 import { skillPackagesApi } from "../../api/modules/skillPackages";
 import type { OctopAgent } from "../../context/AgentContext";
 import { useAgentFormResources } from "../../hooks/useAgentFormResources";
@@ -20,10 +24,12 @@ import styles from "./index.module.less";
 
 export default function ProjectForm({
   project,
+  template,
   onClose,
   onSaved,
 }: {
   project?: OctopAgent | null;
+  template?: ProjectTemplate | null;
   onClose: () => void;
   onSaved: (project: OctopAgent) => void;
 }) {
@@ -65,6 +71,7 @@ export default function ProjectForm({
     try {
       const body: ProjectSettings = {
         ...values,
+        ...(!project && template ? { project_template_id: template.id } : {}),
         name: values.name.trim(),
         default_model: values.default_model || null,
         visibility: audience.visibility,
@@ -114,15 +121,24 @@ export default function ProjectForm({
         scrollToFirstError={{ focus: true }}
         disabled={saving}
         initialValues={{
-          name: project?.name ?? "",
-          description: project?.description ?? "",
-          system_prompt: project?.system_prompt ?? "",
+          name: project?.name ?? template?.name ?? "",
+          description: project?.description ?? template?.description ?? "",
+          system_prompt: project?.system_prompt ?? template?.instructions ?? "",
           default_model: defaultModelToForm(project?.default_model),
           knowledge_base_ids: project?.knowledge_base_ids ?? [],
           mcp_servers: project?.mcp_servers ?? [],
           skill_package_ids: project?.skill_package_ids ?? [],
         }}
       >
+        {!project && template && (
+          <Alert
+            type="info"
+            showIcon
+            message={template.name}
+            description={t("projects.templateIncluded")}
+            className={styles.notice}
+          />
+        )}
         {error && (
           <Alert
             type="error"

@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "../../api/request";
 import type { OctopAgent } from "../../context/AgentContext";
+import type { ProjectTemplate } from "../../api/modules/projects";
 import ProjectForm from "./ProjectForm";
 
 vi.mock("../../api/request", () => ({ request: vi.fn() }));
@@ -41,6 +42,44 @@ describe("ProjectForm", () => {
     );
   });
   afterEach(() => vi.mocked(window.getComputedStyle).mockRestore());
+  it("creates a template project with editable defaults and a server-side starter kit", async () => {
+    const user = userEvent.setup();
+    const template: ProjectTemplate = {
+      id: "testing",
+      locale: "en",
+      name: "Bug tracking",
+      description: "Test a release",
+      instructions: "Keep unexecuted tests unexecuted",
+      starter: "Read the sample",
+      files: [],
+    };
+    vi.mocked(request).mockResolvedValue({ agent_id: "p1", kind: "project" });
+    const saved = vi.fn();
+    render(
+      <ProjectForm
+        template={template}
+        onClose={() => undefined}
+        onSaved={saved}
+      />,
+    );
+    expect(screen.getByLabelText("projects.name")).toHaveValue("Bug tracking");
+    expect(screen.getByLabelText("projects.instructions")).toHaveValue(
+      template.instructions,
+    );
+    await user.clear(screen.getByLabelText("projects.name"));
+    await user.type(screen.getByLabelText("projects.name"), "Release QA");
+    await user.click(screen.getByRole("button", { name: "common.save" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(
+      JSON.parse(vi.mocked(request).mock.calls[0][1]!.body as string),
+    ).toMatchObject({
+      name: "Release QA",
+      project_template_id: "testing",
+      kind: "project",
+      visibility: "owner",
+      system_prompt: template.instructions,
+    });
+  });
   it("validates before posting and creates a private project with its instructions", async () => {
     const user = userEvent.setup();
     const saved = vi.fn();

@@ -21,7 +21,7 @@ import {
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAgent, type OctopAgent } from "../../context/AgentContext";
-import { projectsApi } from "../../api/modules/projects";
+import { projectsApi, type ProjectTemplate } from "../../api/modules/projects";
 import { octopAgentsApi } from "../../api/modules/octopAgents";
 import {
   octopThreadsApi,
@@ -49,6 +49,8 @@ import {
   OctopCardFooterRight,
 } from "../../components/OctopCard";
 import ProjectForm from "./ProjectForm";
+import ProjectTemplates from "./ProjectTemplates";
+import ProjectGuide from "./ProjectGuide";
 import { projectTaskState } from "./taskState";
 import styles from "./index.module.less";
 
@@ -75,6 +77,7 @@ function ProjectList() {
   const user = useCurrentUser();
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const [template, setTemplate] = useState<ProjectTemplate | null>(null);
   const [query, setQuery] = useState("");
   const projects = agents.filter(
     (agent) => agent.kind === "project" && !agent.bridge,
@@ -93,13 +96,17 @@ function ProjectList() {
           <Button
             type="primary"
             icon={<Plus size={16} />}
-            onClick={() => setCreating(true)}
+            onClick={() => {
+              setTemplate(null);
+              setCreating(true);
+            }}
           >
             {t("projects.create")}
           </Button>
         )
       }
     >
+      <h2 className={styles.sectionTitle}>{t("projects.myProjects")}</h2>
       <div className={styles.toolbar}>
         <Input
           className={styles.search}
@@ -175,8 +182,19 @@ function ProjectList() {
           ))}
         </OctopCardGrid>
       )}
+      <ProjectTemplates
+        onCreate={
+          userCan(user, "experts")
+            ? (selected) => {
+                setTemplate(selected);
+                setCreating(true);
+              }
+            : undefined
+        }
+      />
       {creating && (
         <ProjectForm
+          template={template}
           onClose={() => setCreating(false)}
           onSaved={(project) => {
             setCreating(false);
@@ -251,12 +269,12 @@ function ProjectDetail({ id }: { id: string }) {
       .includes(query.trim().toLocaleLowerCase()),
   );
 
-  async function newTask() {
+  async function newTask(prefillInput?: string) {
     setBusy("create");
     try {
       const thread = await octopThreadsApi.create(id, { rebind: false });
       setActiveAgent(id);
-      navigate(`/chat/${id}/${thread.thread_id}`);
+      navigate(`/chat/${id}/${thread.thread_id}`, { state: { prefillInput } });
     } catch (err) {
       message.error(apiErrorMessage(err, t("projects.taskFailed"), t));
     } finally {
@@ -416,6 +434,15 @@ function ProjectDetail({ id }: { id: string }) {
                 },
               ]}
             />
+            {typeof project.config?.project_template_id === "string" && (
+              <ProjectGuide
+                projectId={id}
+                templateId={project.config.project_template_id}
+                canEdit={Boolean(canManage) && project.state === "running"}
+                onStart={(prompt) => void newTask(prompt)}
+                busy={Boolean(busy) || project.state !== "running"}
+              />
+            )}
             <div className={styles.toolbar}>
               <h2 className={styles.sectionTitle}>{t("projects.tasks")}</h2>
               <Input
