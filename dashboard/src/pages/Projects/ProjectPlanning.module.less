@@ -2,6 +2,36 @@
   margin: 24px 0;
   min-width: 0;
 }
+.embedded {
+  min-inline-size: 0;
+  .hint {
+    margin: 0 0 20px;
+    font-size: 12px;
+  }
+}
+.activityItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding-block: 20px;
+  border-block-end: 1px solid var(--fn-border-color);
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  inline-size: 32px;
+  block-size: 32px;
+  border-radius: 50%;
+  background: var(--fn-bg-tertiary);
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.eventText {
+  font-size: 14px;
+  line-height: 1.7;
+}
 .section h2 {
   font-size: 15px;
   margin: 0 0 8px;

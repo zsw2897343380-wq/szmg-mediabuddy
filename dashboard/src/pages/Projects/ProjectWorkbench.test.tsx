@@ -1,0 +1,141 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { OctopAgent } from "../../context/AgentContext";
+import ProjectWorkbench from "./ProjectWorkbench";
+
+vi.mock("../../hooks/useIsMobile", () => ({ useIsMobile: () => false }));
+vi.mock("./ProjectPlanning", () => ({
+  default: ({ view }: { view: string }) => <div>{view} content</div>,
+}));
+vi.mock("./ProjectGuide", () => ({
+  default: ({ projectId }: { projectId: string }) => (
+    <div>guide:{projectId}</div>
+  ),
+}));
+vi.mock("../Agent/Workspace/components/WorkspaceDrawer", () => ({
+  default: ({ agentId }: { agentId: string }) => <div>workspace:{agentId}</div>,
+}));
+
+const project = {
+  agent_id: "project-one",
+  name: "Editorial project",
+  state: "running",
+  config: { project_template_id: "getting-started" },
+  system_prompt: "Keep source notes",
+  mcp_servers: [],
+  knowledge_base_ids: [],
+  skill_package_ids: [],
+} as unknown as OctopAgent;
+const configure = vi.fn();
+const create = vi.fn();
+function mount(
+  overrides: Partial<React.ComponentProps<typeof ProjectWorkbench>> = {},
+) {
+  return render(
+    <MemoryRouter>
+      <ProjectWorkbench
+        project={project}
+        canManage
+        busy={false}
+        tasks={<div>task list</div>}
+        runtime={<div>runtime</div>}
+        management={null}
+        onConfigure={configure}
+        onNewTask={create}
+        {...overrides}
+      />
+    </MemoryRouter>,
+  );
+}
+beforeEach(() => {
+  vi.clearAllMocks();
+  create.mockResolvedValue(true);
+});
+
+describe("ProjectWorkbench", () => {
+  it("keeps a task draft while switching the four workspace tabs", async () => {
+    const user = userEvent.setup();
+    mount();
+    expect(
+      screen.getByRole("tab", { name: "projectWorkbench.activity" }),
+    ).toHaveAttribute("aria-selected", "true");
+    await user.type(
+      screen.getByLabelText("projectWorkbench.taskPrompt"),
+      "Summarize the sources",
+    );
+    await user.click(
+      screen.getByRole("tab", { name: "projectWorkbench.plans" }),
+    );
+    expect(screen.getByText("plans content")).toBeVisible();
+    await user.click(
+      screen.getByRole("tab", { name: "projectWorkbench.tasks" }),
+    );
+    expect(screen.getByText("task list")).toBeVisible();
+    await user.click(
+      screen.getByRole("tab", { name: "projectWorkbench.assets" }),
+    );
+    expect(screen.getByText("guide:project-one")).toBeVisible();
+    expect(screen.getByLabelText("projectWorkbench.taskPrompt")).toHaveValue(
+      "Summarize the sources",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "projectWorkbench.manageFiles" }),
+    );
+    expect(await screen.findByText("workspace:project-one")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "projects.newTask" }));
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith("Summarize the sources"),
+    );
+  });
+  it("preserves text when task creation fails", async () => {
+    create.mockResolvedValue(false);
+    const user = userEvent.setup();
+    mount();
+    await user.type(
+      screen.getByLabelText("projectWorkbench.taskPrompt"),
+      "Do not lose this draft",
+    );
+    await user.click(screen.getByRole("button", { name: "projects.newTask" }));
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    expect(screen.getByLabelText("projectWorkbench.taskPrompt")).toHaveValue(
+      "Do not lose this draft",
+    );
+  });
+  it("keeps planning accessible while a project is stopped and hides owner controls", async () => {
+    const user = userEvent.setup();
+    mount({ project: { ...project, state: "stopped" }, canManage: false });
+    expect(
+      screen.getByRole("button", { name: "projects.newTask" }),
+    ).toBeDisabled();
+    expect(
+      screen.queryByRole("button", { name: "projects.access" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "projectWorkbench.allSettings" }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("tab", { name: "projectWorkbench.plans" }),
+    );
+    expect(screen.getByText("plans content")).toBeVisible();
+  });
+  it("routes access settings and allows restoring the collapsed configuration panel", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(screen.getByRole("button", { name: "projects.access" }));
+    expect(configure).toHaveBeenCalledWith("access");
+    await user.click(
+      screen.getByRole("button", { name: "projectWorkbench.collapseConfig" }),
+    );
+    expect(
+      screen.queryByRole("complementary", { name: "projects.configure" }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      screen.getByRole("button", { name: "projectWorkbench.expandConfig" }),
+    );
+    expect(
+      screen.getByRole("complementary", { name: "projects.configure" }),
+    ).toBeVisible();
+  });
+});

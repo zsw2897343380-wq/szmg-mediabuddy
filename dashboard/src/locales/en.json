@@ -10408,5 +10408,28 @@
       "updated": "{{name}} updated “{{title}}”",
       "deleted": "{{name}} deleted “{{title}}”"
     }
+  },
+  "projectWorkbench": {
+    "breadcrumb": "Project location",
+    "content": "Project workspace",
+    "activity": "Activity",
+    "plans": "Plans",
+    "tasks": "Tasks",
+    "assets": "Assets",
+    "connectorsHint": "Connect external services to extend the project.",
+    "skillsHint": "Add skill packages with reusable workflows.",
+    "knowledgeHint": "Select knowledge bases for project reference material.",
+    "configureNamed": "Configure {{name}}",
+    "fullInstructions": "Read full instructions",
+    "allSettings": "All project settings",
+    "expandConfig": "Expand project settings",
+    "collapseConfig": "Collapse project settings",
+    "projectAssets": "Project assets",
+    "assetsHint": "Project guides, briefs and examples, backed by actual workspace files.",
+    "manageFiles": "Manage workspace files",
+    "noTemplate": "This project has no starter files. Manage its files in the workspace.",
+    "taskPrompt": "New task description",
+    "taskPlaceholder": "What would you like to work on? Start a task with your project context.",
+    "composerHint": "Create a private task, then confirm sending in the conversation."
   }
 }

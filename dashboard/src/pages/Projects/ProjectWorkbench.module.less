@@ -1,0 +1,264 @@
+.workbench {
+  container: project-workbench / inline-size;
+  display: flex;
+  flex-direction: column;
+  block-size: 100%;
+  min-block-size: 0;
+  color: var(--fn-text-primary);
+  background: var(--fn-bg-page);
+}
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  border-block-end: 1px solid var(--fn-border-color);
+}
+.breadcrumb,
+.headerActions,
+.cardHeading,
+.sidebarHeading,
+.composerFooter,
+.assetHeading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.breadcrumb {
+  min-inline-size: 0;
+  color: var(--fn-text-secondary);
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    color: inherit;
+    flex-shrink: 0;
+  }
+  h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--fn-text-primary);
+    overflow-wrap: anywhere;
+  }
+}
+.headerActions {
+  flex-shrink: 0;
+}
+.compactConfigButton {
+  display: none;
+}
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-areas: "main config";
+  flex: 1;
+  min-block-size: 0;
+}
+.collapsed {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "main";
+}
+.main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding-inline: 24px;
+}
+.tabs {
+  flex: 1;
+  min-block-size: 0;
+  min-inline-size: 0;
+  :global(.octop-tabs-nav),
+  :global(.ant-tabs-nav) {
+    flex-shrink: 0;
+    margin-block-end: 20px;
+  }
+  :global(.octop-tabs-tab),
+  :global(.ant-tabs-tab) {
+    padding-block: 18px 14px;
+    font-size: 15px;
+  }
+  :global(.octop-tabs-content-holder),
+  :global(.ant-tabs-content-holder) {
+    min-block-size: 0;
+    overflow: auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior: contain;
+  }
+  :global(.octop-tabs-tabpane),
+  :global(.ant-tabs-tabpane) {
+    padding-block-end: 20px;
+  }
+}
+.sidebar {
+  grid-area: config;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-inline-start: 1px solid var(--fn-border-color);
+  padding: 22px 20px;
+}
+.sidebarHeading,
+.cardHeading {
+  justify-content: space-between;
+}
+.sidebarHeading {
+  margin-block-end: 18px;
+  h2 {
+    margin: 0;
+    font-size: 16px;
+  }
+}
+.configContent {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.runtime {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.configCard {
+  padding: 16px;
+  border: 1px solid var(--fn-border-color);
+  border-radius: 14px;
+  h3 {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    span {
+      margin-inline-start: 8px;
+      color: var(--fn-text-secondary);
+      font-size: 12px;
+    }
+  }
+  p {
+    color: var(--fn-text-secondary);
+    font-size: 13px;
+    line-height: 1.7;
+    margin: 12px 0 0;
+    overflow-wrap: anywhere;
+  }
+}
+.instructionExcerpt {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  line-clamp: 3;
+  overflow: clip;
+  white-space: pre-wrap;
+}
+.instructions {
+  margin-block-start: 10px;
+  font-size: 12px;
+  summary {
+    cursor: pointer;
+  }
+  p {
+    white-space: pre-wrap;
+    max-block-size: 360px;
+    overflow: auto;
+  }
+}
+.composer {
+  flex-shrink: 0;
+  margin-block: 16px max(16px, env(safe-area-inset-bottom));
+  padding: 16px 18px 12px;
+  border: 1px solid var(--fn-border-strong);
+  border-radius: 20px;
+  background: var(--fn-bg-container);
+  &:focus-within {
+    border-color: var(--fn-border-focus);
+  }
+  textarea {
+    padding: 0;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    font-size: 14px;
+    resize: none;
+  }
+}
+.composerFooter {
+  justify-content: space-between;
+  margin-block-start: 12px;
+  > span {
+    color: var(--fn-text-secondary);
+    font-size: 12px;
+    line-height: 1.6;
+  }
+  button {
+    flex-shrink: 0;
+  }
+}
+.assetHeading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-block-end: 24px;
+  h2 {
+    font-size: 16px;
+    margin: 0;
+  }
+  p {
+    color: var(--fn-text-secondary);
+    font-size: 13px;
+    margin: 8px 0 0;
+    line-height: 1.6;
+  }
+}
+.emptyAssets {
+  color: var(--fn-text-secondary);
+  padding-block: 32px;
+}
+@container project-workbench (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "main";
+  }
+  .sidebar,
+  .restoreConfigButton {
+    display: none;
+  }
+  .compactConfigButton {
+    display: inline-flex;
+  }
+}
+@container project-workbench (max-width: 520px) {
+  .header {
+    padding: 12px;
+    gap: 8px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .headerActions {
+    margin-inline-start: auto;
+    gap: 8px;
+  }
+  .main {
+    padding-inline: 12px;
+  }
+  .tabs {
+    :global(.octop-tabs-tab),
+    :global(.ant-tabs-tab) {
+      padding-block: 12px;
+    }
+  }
+  .composer {
+    padding: 12px;
+    margin-block: 8px max(12px, env(safe-area-inset-bottom));
+    border-radius: 16px;
+  }
+  .composer textarea {
+    font-size: 16px;
+  }
+  .composerFooter {
+    align-items: flex-end;
+    gap: 8px;
+  }
+}

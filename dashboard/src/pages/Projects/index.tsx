@@ -1,23 +1,6 @@
 import { useEffect, useState } from "react";
-import {
-  Alert,
-  App,
-  Button,
-  Collapse,
-  Empty,
-  Input,
-  Popconfirm,
-  Spin,
-  Tag,
-} from "antd";
-import {
-  ArrowLeft,
-  FolderOpen,
-  LockKeyhole,
-  Plus,
-  RefreshCw,
-  Settings,
-} from "lucide-react";
+import { Alert, App, Button, Empty, Input, Popconfirm, Spin, Tag } from "antd";
+import { FolderOpen, LockKeyhole, Plus, RefreshCw } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAgent, type OctopAgent } from "../../context/AgentContext";
@@ -50,8 +33,7 @@ import {
 } from "../../components/OctopCard";
 import ProjectForm from "./ProjectForm";
 import ProjectTemplates from "./ProjectTemplates";
-import ProjectGuide from "./ProjectGuide";
-import ProjectPlanning from "./ProjectPlanning";
+import ProjectWorkbench, { type ProjectConfigField } from "./ProjectWorkbench";
 import { projectTaskState } from "./taskState";
 import styles from "./index.module.less";
 
@@ -221,6 +203,7 @@ function ProjectDetail({ id }: { id: string }) {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState(false);
+  const [initialField, setInitialField] = useState<ProjectConfigField>();
   const [busy, setBusy] = useState("");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(50);
@@ -276,8 +259,10 @@ function ProjectDetail({ id }: { id: string }) {
       const thread = await octopThreadsApi.create(id, { rebind: false });
       setActiveAgent(id);
       navigate(`/chat/${id}/${thread.thread_id}`, { state: { prefillInput } });
+      return true;
     } catch (err) {
       message.error(apiErrorMessage(err, t("projects.taskFailed"), t));
+      return false;
     } finally {
       setBusy("");
     }
@@ -329,89 +314,83 @@ function ProjectDetail({ id }: { id: string }) {
     }
   }
 
-  return (
-    <PageShell
-      title={project?.name ?? t("projects.title")}
-      subtitle={project?.description ?? undefined}
-      actions={
-        <div className={styles.actions}>
-          <Button
-            icon={<ArrowLeft size={14} />}
-            onClick={() => navigate("/projects")}
-          >
-            {t("projects.back")}
-          </Button>
-          {canManage && !error && (
-            <Button
-              icon={<Settings size={14} />}
-              onClick={() => setEditing(true)}
-              disabled={loading || Boolean(busy)}
-            >
-              {t("projects.configure")}
-            </Button>
-          )}
-        </div>
-      }
-    >
-      {error ? (
-        <Alert
-          type="error"
-          showIcon
-          message={error}
-          action={
-            <Button onClick={() => setRevision((value) => value + 1)}>
-              {t("common.retry")}
-            </Button>
-          }
-        />
-      ) : loading ? (
-        <Spin />
-      ) : (
-        project && (
-          <>
-            <div className={styles.toolbar}>
-              <div className={styles.actions}>
-                <RuntimeState project={project} />
-                {canManage && (
-                  <Button
-                    onClick={() => void setRunning(project.state !== "running")}
-                    loading={busy === "runtime"}
-                    disabled={
-                      Boolean(busy) ||
-                      ["starting", "stopping"].includes(project.state)
-                    }
-                  >
-                    {t(
-                      project.state === "running"
-                        ? "projects.stop"
-                        : "projects.start",
-                    )}
-                  </Button>
-                )}
-              </div>
-              <Button
-                type="primary"
-                icon={<Plus size={16} />}
-                onClick={() => void newTask()}
-                loading={busy === "create"}
-                disabled={Boolean(busy) || project.state !== "running"}
-              >
-                {t("projects.newTask")}
+  if (error || !project)
+    return (
+      <PageShell title={t("projects.title")}>
+        {error ? (
+          <Alert
+            type="error"
+            showIcon
+            message={error}
+            action={
+              <Button onClick={() => setRevision((value) => value + 1)}>
+                {t("common.retry")}
               </Button>
-            </div>
-            {project.state !== "running" && (
-              <Alert
-                type={project.state === "failed" ? "error" : "info"}
-                showIcon
-                message={t("projects.stoppedHint")}
-                description={
-                  canManage && project.last_error
-                    ? project.last_error
-                    : undefined
+            }
+          />
+        ) : (
+          <Spin />
+        )}
+      </PageShell>
+    );
+  return (
+    <>
+      <ProjectWorkbench
+        project={project}
+        canManage={Boolean(canManage)}
+        busy={Boolean(busy) || loading}
+        onConfigure={(field) => {
+          setInitialField(field);
+          setEditing(true);
+        }}
+        onNewTask={newTask}
+        runtime={
+          <>
+            <RuntimeState project={project} />
+            {canManage && (
+              <Button
+                size="small"
+                onClick={() => void setRunning(project.state !== "running")}
+                loading={busy === "runtime"}
+                disabled={
+                  Boolean(busy) ||
+                  ["starting", "stopping"].includes(project.state)
                 }
-                className={styles.notice}
-              />
+              >
+                {t(
+                  project.state === "running"
+                    ? "projects.stop"
+                    : "projects.start",
+                )}
+              </Button>
             )}
+            {canManage && project.state === "failed" && project.last_error && (
+              <Alert type="error" message={project.last_error} />
+            )}
+          </>
+        }
+        management={
+          canManage && (
+            <Popconfirm
+              title={t("projects.deleteConfirm")}
+              onConfirm={remove}
+              okButtonProps={{ danger: true }}
+              okText={t("common.delete")}
+              cancelText={t("common.cancel")}
+            >
+              <Button
+                danger
+                type="text"
+                loading={busy === "delete"}
+                disabled={Boolean(busy)}
+              >
+                {t("projects.delete")}
+              </Button>
+            </Popconfirm>
+          )
+        }
+        tasks={
+          <>
             <p className={styles.privacy}>
               <LockKeyhole size={14} />
               {t("projects.privacyHint")}
@@ -420,29 +399,6 @@ function ProjectDetail({ id }: { id: string }) {
               <p className={styles.privacy}>
                 {t("projects.shareRequiresAccess")}
               </p>
-            )}
-            <Collapse
-              className={styles.notice}
-              items={[
-                {
-                  key: "instructions",
-                  label: t("projects.instructions"),
-                  children: (
-                    <div className={styles.instructions}>
-                      {project.system_prompt || t("projects.noInstructions")}
-                    </div>
-                  ),
-                },
-              ]}
-            />
-            {typeof project.config?.project_template_id === "string" && (
-              <ProjectGuide
-                projectId={id}
-                templateId={project.config.project_template_id}
-                canEdit={Boolean(canManage) && project.state === "running"}
-                onStart={(prompt) => void newTask(prompt)}
-                busy={Boolean(busy) || project.state !== "running"}
-              />
             )}
             <div className={styles.toolbar}>
               <h2 className={styles.sectionTitle}>{t("projects.tasks")}</h2>
@@ -531,32 +487,13 @@ function ProjectDetail({ id }: { id: string }) {
                 {t("projects.loadMore")}
               </Button>
             )}
-            <ProjectPlanning key={id} projectId={id} />
-            {canManage && (
-              <div className={styles.sectionTitle}>
-                <Popconfirm
-                  title={t("projects.deleteConfirm")}
-                  onConfirm={remove}
-                  okButtonProps={{ danger: true }}
-                  okText={t("common.delete")}
-                  cancelText={t("common.cancel")}
-                >
-                  <Button
-                    danger
-                    loading={busy === "delete"}
-                    disabled={Boolean(busy)}
-                  >
-                    {t("projects.delete")}
-                  </Button>
-                </Popconfirm>
-              </div>
-            )}
           </>
-        )
-      )}
+        }
+      />
       {editing && project && (
         <ProjectForm
           project={project}
+          initialField={initialField}
           onClose={() => setEditing(false)}
           onSaved={(updated) => {
             setEditing(false);
@@ -566,7 +503,7 @@ function ProjectDetail({ id }: { id: string }) {
           }}
         />
       )}
-    </PageShell>
+    </>
   );
 }
 

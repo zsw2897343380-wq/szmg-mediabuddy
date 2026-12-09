@@ -172,4 +172,21 @@ describe("ProjectPlanning", () => {
       expect(screen.queryByText(plan.title)).not.toBeInTheDocument(),
     );
   });
+
+  it("refreshes an embedded activity pane when it becomes active again", async () => {
+    const { rerender } = render(
+      <ProjectPlanning projectId="project1" view="activity" active={false} />,
+    );
+    expect(projectPlansApi.activities).not.toHaveBeenCalled();
+    rerender(<ProjectPlanning projectId="project1" view="activity" active />);
+    await screen.findByText("projectPlanning.noActivity");
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    rerender(
+      <ProjectPlanning projectId="project1" view="activity" active={false} />,
+    );
+    rerender(<ProjectPlanning projectId="project1" view="activity" active />);
+    await waitFor(() =>
+      expect(projectPlansApi.activities).toHaveBeenCalledTimes(2),
+    );
+  });
 });

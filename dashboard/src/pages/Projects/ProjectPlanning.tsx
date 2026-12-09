@@ -35,10 +35,19 @@ const statusColors = {
   done: "success",
 };
 
-export default function ProjectPlanning({ projectId }: { projectId: string }) {
+export default function ProjectPlanning({
+  projectId,
+  view,
+  active = true,
+}: {
+  projectId: string;
+  view?: "plans" | "activity";
+  active?: boolean;
+}) {
   const { t } = useTranslation();
   const timeZone = useServerTimezone();
-  const [tab, setTab] = useState("plans");
+  const [localTab, setTab] = useState("plans");
+  const tab = view ?? localTab;
   const [status, setStatus] = useState<PlanStatus | "">("");
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
@@ -64,6 +73,7 @@ export default function ProjectPlanning({ projectId }: { projectId: string }) {
   }));
 
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
     setLoading(true);
     setError("");
@@ -88,7 +98,7 @@ export default function ProjectPlanning({ projectId }: { projectId: string }) {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [projectId, tab, status, page, revision, t]);
+  }, [projectId, tab, status, page, revision, t, active]);
 
   function edit(plan: ProjectPlan | "new") {
     setSaveError("");
@@ -144,20 +154,29 @@ export default function ProjectPlanning({ projectId }: { projectId: string }) {
 
   const total = tab === "plans" ? plans.total : activities.total;
   return (
-    <section className={styles.section} aria-label={t("projectPlanning.title")}>
-      <h2>{t("projectPlanning.title")}</h2>
+    <section
+      className={view ? styles.embedded : styles.section}
+      aria-label={t(
+        tab === "activity"
+          ? "projectPlanning.activity"
+          : "projectPlanning.title",
+      )}
+    >
+      {!view && <h2>{t("projectPlanning.title")}</h2>}
       <p className={styles.hint}>{t("projectPlanning.sharedHint")}</p>
-      <Tabs
-        activeKey={tab}
-        onChange={(key) => {
-          setTab(key);
-          setPage(1);
-        }}
-        items={[
-          { key: "plans", label: t("projectPlanning.plans") },
-          { key: "activity", label: t("projectPlanning.activity") },
-        ]}
-      />
+      {!view && (
+        <Tabs
+          activeKey={tab}
+          onChange={(key) => {
+            setTab(key);
+            setPage(1);
+          }}
+          items={[
+            { key: "plans", label: t("projectPlanning.plans") },
+            { key: "activity", label: t("projectPlanning.activity") },
+          ]}
+        />
+      )}
       <div className={styles.toolbar}>
         {tab === "plans" && (
           <Select<PlanStatus | "">
@@ -263,9 +282,12 @@ export default function ProjectPlanning({ projectId }: { projectId: string }) {
         ) : activities.items.length ? (
           <ul className={styles.items}>
             {activities.items.map((item) => (
-              <li key={item.id} className={styles.item}>
+              <li key={item.id} className={styles.activityItem}>
+                <span className={styles.avatar} aria-hidden>
+                  {item.actor_name.slice(0, 1).toUpperCase()}
+                </span>
                 <div className={styles.body}>
-                  <p>
+                  <p className={styles.eventText}>
                     {t(`projectPlanning.events.${item.action}`, {
                       name: item.actor_name,
                       title: item.title,

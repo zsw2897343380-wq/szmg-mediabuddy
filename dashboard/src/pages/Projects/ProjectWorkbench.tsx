@@ -1,0 +1,363 @@
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { Button, Drawer, Input, Spin, Tabs } from "antd";
+import {
+  ArrowUp,
+  FolderOpen,
+  PanelRightClose,
+  PanelRightOpen,
+  Plus,
+  Settings,
+  Users,
+} from "lucide-react";
+import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import type { OctopAgent } from "../../context/AgentContext";
+import { useIsMobile } from "../../hooks/useIsMobile";
+import { isImeComposing } from "../../utils/ime";
+import ProjectPlanning from "./ProjectPlanning";
+import ProjectGuide from "./ProjectGuide";
+import styles from "./ProjectWorkbench.module.less";
+
+const WorkspaceDrawer = lazy(
+  () => import("../Agent/Workspace/components/WorkspaceDrawer"),
+);
+export type ProjectConfigField =
+  | "name"
+  | "system_prompt"
+  | "default_model"
+  | "mcp_servers"
+  | "knowledge_base_ids"
+  | "skill_package_ids"
+  | "access";
+
+export default function ProjectWorkbench({
+  project,
+  canManage,
+  busy,
+  tasks,
+  runtime,
+  management,
+  onConfigure,
+  onNewTask,
+}: {
+  project: OctopAgent;
+  canManage: boolean;
+  busy: boolean;
+  tasks: ReactNode;
+  runtime: ReactNode;
+  management: ReactNode;
+  onConfigure: (field?: ProjectConfigField) => void;
+  onNewTask: (prompt?: string) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const isMobile = useIsMobile();
+  const [tab, setTab] = useState("activity");
+  const [collapsed, setCollapsed] = useState(false);
+  const [configOpen, setConfigOpen] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [creating, setCreating] = useState(false);
+  const submitting = useRef(false);
+  const ready = project.state === "running";
+  const templateId = project.config?.project_template_id;
+  const configure = (field?: ProjectConfigField) => {
+    setConfigOpen(false);
+    onConfigure(field);
+  };
+  async function createTask() {
+    if (submitting.current || busy || !ready) return;
+    submitting.current = true;
+    setCreating(true);
+    try {
+      if (await onNewTask(draft.trim() || undefined)) setDraft("");
+    } finally {
+      submitting.current = false;
+      setCreating(false);
+    }
+  }
+  const resources: {
+    field: ProjectConfigField;
+    title: string;
+    description: string;
+    count?: number;
+  }[] = [
+    {
+      field: "system_prompt",
+      title: t("projects.instructions"),
+      description: project.system_prompt || t("projects.noInstructions"),
+    },
+    {
+      field: "mcp_servers",
+      title: t("experts.connectorsLabel"),
+      description: t("projectWorkbench.connectorsHint"),
+      count: project.mcp_servers?.length ?? 0,
+    },
+    {
+      field: "default_model",
+      title: t("experts.defaultModelLabel"),
+      description: project.default_model || t("experts.defaultModelAuto"),
+    },
+    {
+      field: "skill_package_ids",
+      title: t("experts.skillPackagesLabel"),
+      description: t("projectWorkbench.skillsHint"),
+      count: project.skill_package_ids?.length ?? 0,
+    },
+    {
+      field: "knowledge_base_ids",
+      title: t("experts.knowledgeBasesLabel"),
+      description: t("projectWorkbench.knowledgeHint"),
+      count: project.knowledge_base_ids?.length ?? 0,
+    },
+  ];
+  const configuration = (
+    <div className={styles.configContent}>
+      <div className={styles.runtime}>{runtime}</div>
+      {resources.map(({ field, title, description, count }) => (
+        <section key={field} className={styles.configCard}>
+          <div className={styles.cardHeading}>
+            <h3>
+              {title}
+              {count !== undefined && <span>{count}</span>}
+            </h3>
+            {canManage && (
+              <Button
+                type="text"
+                size="small"
+                icon={<Plus size={16} />}
+                aria-label={t("projectWorkbench.configureNamed", {
+                  name: title,
+                })}
+                onClick={() => configure(field)}
+                disabled={busy}
+              />
+            )}
+          </div>
+          <p
+            className={
+              field === "system_prompt" ? styles.instructionExcerpt : undefined
+            }
+          >
+            {description}
+          </p>
+          {field === "system_prompt" && project.system_prompt && (
+            <details className={styles.instructions}>
+              <summary>{t("projectWorkbench.fullInstructions")}</summary>
+              <p>{project.system_prompt}</p>
+            </details>
+          )}
+        </section>
+      ))}
+      {canManage && (
+        <Button
+          block
+          icon={<Settings size={14} />}
+          onClick={() => configure()}
+          disabled={busy}
+        >
+          {t("projectWorkbench.allSettings")}
+        </Button>
+      )}
+      {management}
+    </div>
+  );
+  return (
+    <div className={styles.workbench}>
+      <header className={styles.header}>
+        <nav
+          className={styles.breadcrumb}
+          aria-label={t("projectWorkbench.breadcrumb")}
+        >
+          <Link to="/projects">
+            <FolderOpen size={18} />
+            <span>{t("projects.title")}</span>
+          </Link>
+          <span aria-hidden>/</span>
+          <h1>{project.name}</h1>
+        </nav>
+        <div className={styles.headerActions}>
+          {canManage && (
+            <Button
+              icon={<Users size={15} />}
+              onClick={() => configure("access")}
+              disabled={busy}
+            >
+              {t("projects.access")}
+            </Button>
+          )}
+          <Button
+            className={styles.compactConfigButton}
+            icon={<PanelRightOpen size={16} />}
+            aria-label={t("projects.configure")}
+            onClick={() => setConfigOpen(true)}
+          />
+          {collapsed && (
+            <Button
+              className={styles.restoreConfigButton}
+              icon={<PanelRightOpen size={16} />}
+              aria-label={t("projectWorkbench.expandConfig")}
+              onClick={() => setCollapsed(false)}
+            />
+          )}
+        </div>
+      </header>
+      <div className={`${styles.layout} ${collapsed ? styles.collapsed : ""}`}>
+        <section
+          className={styles.main}
+          aria-label={t("projectWorkbench.content")}
+        >
+          <Tabs
+            className={styles.tabs}
+            activeKey={tab}
+            onChange={setTab}
+            items={[
+              {
+                key: "activity",
+                label: t("projectWorkbench.activity"),
+                children: (
+                  <ProjectPlanning
+                    projectId={project.agent_id}
+                    view="activity"
+                    active={tab === "activity"}
+                  />
+                ),
+              },
+              {
+                key: "plans",
+                label: t("projectWorkbench.plans"),
+                children: (
+                  <ProjectPlanning
+                    projectId={project.agent_id}
+                    view="plans"
+                    active={tab === "plans"}
+                  />
+                ),
+              },
+              {
+                key: "tasks",
+                label: t("projectWorkbench.tasks"),
+                children: tasks,
+              },
+              {
+                key: "assets",
+                label: t("projectWorkbench.assets"),
+                children: (
+                  <>
+                    <div className={styles.assetHeading}>
+                      <div>
+                        <h2>{t("projectWorkbench.projectAssets")}</h2>
+                        <p>{t("projectWorkbench.assetsHint")}</p>
+                      </div>
+                      {canManage && (
+                        <Button
+                          icon={<FolderOpen size={15} />}
+                          onClick={() => setWorkspaceOpen(true)}
+                          disabled={!ready}
+                        >
+                          {t("projectWorkbench.manageFiles")}
+                        </Button>
+                      )}
+                    </div>
+                    {typeof templateId === "string" ? (
+                      <ProjectGuide
+                        projectId={project.agent_id}
+                        templateId={templateId}
+                        canEdit={canManage && ready}
+                        onStart={(prompt) => void onNewTask(prompt)}
+                        busy={busy || !ready}
+                        embedded
+                      />
+                    ) : (
+                      <p className={styles.emptyAssets}>
+                        {t("projectWorkbench.noTemplate")}
+                      </p>
+                    )}
+                  </>
+                ),
+              },
+            ]}
+          />
+          <form
+            className={styles.composer}
+            onSubmit={(event) => {
+              event.preventDefault();
+              void createTask();
+            }}
+          >
+            <Input.TextArea
+              aria-label={t("projectWorkbench.taskPrompt")}
+              placeholder={t("projectWorkbench.taskPlaceholder")}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              autoSize={{ minRows: 2, maxRows: 5 }}
+              disabled={creating}
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  (event.ctrlKey || event.metaKey) &&
+                  !isImeComposing(event)
+                ) {
+                  event.preventDefault();
+                  void createTask();
+                }
+              }}
+            />
+            <div className={styles.composerFooter}>
+              <span>
+                {t(
+                  ready
+                    ? "projectWorkbench.composerHint"
+                    : "projects.stoppedHint",
+                )}
+              </span>
+              <Button
+                type="primary"
+                htmlType="submit"
+                icon={<ArrowUp size={16} />}
+                loading={creating}
+                disabled={busy || !ready}
+              >
+                {t("projects.newTask")}
+              </Button>
+            </div>
+          </form>
+        </section>
+        {!collapsed && (
+          <aside
+            className={styles.sidebar}
+            aria-label={t("projects.configure")}
+          >
+            <div className={styles.sidebarHeading}>
+              <h2>{t("projects.configure")}</h2>
+              <Button
+                type="text"
+                size="small"
+                icon={<PanelRightClose size={17} />}
+                aria-label={t("projectWorkbench.collapseConfig")}
+                onClick={() => setCollapsed(true)}
+              />
+            </div>
+            {configuration}
+          </aside>
+        )}
+      </div>
+      <Drawer
+        title={t("projects.configure")}
+        open={configOpen}
+        onClose={() => setConfigOpen(false)}
+        width={isMobile ? "100%" : 360}
+      >
+        {configuration}
+      </Drawer>
+      {workspaceOpen && (
+        <Suspense fallback={<Spin />}>
+          <WorkspaceDrawer
+            agentId={project.agent_id}
+            open
+            onClose={() => setWorkspaceOpen(false)}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}

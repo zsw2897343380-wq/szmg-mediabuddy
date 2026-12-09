@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Drawer, Form, Input, Select, Space } from "antd";
 import { useTranslation } from "react-i18next";
 import {
@@ -21,21 +21,25 @@ import {
 } from "../../utils/modelOptions";
 import { apiErrorMessage } from "../../utils/apiError";
 import styles from "./index.module.less";
+import type { ProjectConfigField } from "./ProjectWorkbench";
 
 export default function ProjectForm({
   project,
   template,
+  initialField,
   onClose,
   onSaved,
 }: {
   project?: OctopAgent | null;
   template?: ProjectTemplate | null;
+  initialField?: ProjectConfigField;
   onClose: () => void;
   onSaved: (project: OctopAgent) => void;
 }) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
   const [form] = Form.useForm<ProjectSettings>();
+  const accessSection = useRef<HTMLDivElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [packages, setPackages] = useState<{ id: string; name: string }[]>([]);
@@ -94,6 +98,12 @@ export default function ProjectForm({
       title={t(project ? "projects.configure" : "projects.create")}
       width={isMobile ? "100%" : 540}
       onClose={saving ? undefined : onClose}
+      afterOpenChange={(open) => {
+        if (!open || !initialField) return;
+        if (initialField === "access")
+          accessSection.current?.scrollIntoView({ block: "center" });
+        else form.scrollToField(initialField, { block: "center", focus: true });
+      }}
       maskClosable={!saving}
       closable={!saving}
       footer={
@@ -185,14 +195,16 @@ export default function ProjectForm({
             )}
           />
         </Form.Item>
-        <ResourceVisibilityFormItem
-          allowOwner
-          visibility={audience.visibility}
-          groupIds={audience.groupIds}
-          onChange={setAudience}
-          label={t("projects.access")}
-          extra={t("projects.accessHint")}
-        />
+        <div ref={accessSection}>
+          <ResourceVisibilityFormItem
+            allowOwner
+            visibility={audience.visibility}
+            groupIds={audience.groupIds}
+            onChange={setAudience}
+            label={t("projects.access")}
+            extra={t("projects.accessHint")}
+          />
+        </div>
         <h3 className={styles.sectionTitle}>{t("projects.resources")}</h3>
         <p className={styles.muted}>{t("projects.resourcesHint")}</p>
         <ExpertComposerDefaultsFields agentId={project?.agent_id} />

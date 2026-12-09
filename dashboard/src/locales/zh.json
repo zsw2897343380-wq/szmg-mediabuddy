@@ -10408,5 +10408,28 @@
       "updated": "{{name}} 更新了「{{title}}」",
       "deleted": "{{name}} 删除了「{{title}}」"
     }
+  },
+  "projectWorkbench": {
+    "breadcrumb": "项目位置",
+    "content": "项目工作区",
+    "activity": "动态",
+    "plans": "计划",
+    "tasks": "任务",
+    "assets": "资产",
+    "connectorsHint": "连接外部服务，扩展项目能力。",
+    "skillsHint": "选择技能包，让项目使用可复用的专业流程。",
+    "knowledgeHint": "配置知识库，为项目任务提供参考资料。",
+    "configureNamed": "配置{{name}}",
+    "fullInstructions": "查看完整指令",
+    "allSettings": "全部项目设置",
+    "expandConfig": "展开项目配置",
+    "collapseConfig": "收起项目配置",
+    "projectAssets": "项目资产",
+    "assetsHint": "项目指引、说明与样例集中在这里，工作区中保留实际文件。",
+    "manageFiles": "管理工作区文件",
+    "noTemplate": "此项目没有预设样例。可通过工作区管理项目文件。",
+    "taskPrompt": "新任务内容",
+    "taskPlaceholder": "今天要推进什么？描述任务，带着项目背景开始工作。",
+    "composerHint": "新建私密任务，在对话中确认发送。"
   }
 }
