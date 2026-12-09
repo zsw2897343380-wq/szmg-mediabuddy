@@ -1,11 +1,82 @@
-"""SQL metadata for personal library files and folders."""
+"""Library metadata, inherited sharing and per-user navigation state."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, map_rows, now_ts
+
+# UNION deduplicates overlapping grants, including an owner who can see every node.
+_ACCESS = """WITH RECURSIVE seeds(item_id, permission) AS (
+    SELECT library_item_id, 2 FROM library_items WHERE owner_user_id = ?
+    UNION SELECT library_item_id, CASE WHEN permission = 'editor' THEN 2 ELSE 1 END
+    FROM library_shares WHERE user_id = ?
+), grants(item_id, permission) AS (
+    SELECT item_id, permission FROM seeds
+    UNION SELECT child.library_item_id, grants.permission FROM library_items child
+    JOIN grants ON child.parent_id = grants.item_id
+), rights AS (SELECT item_id, MAX(permission) AS permission FROM grants GROUP BY item_id),
+space_items(item_id) AS (
+    SELECT library_item_id FROM library_spaces
+    UNION SELECT child.library_item_id FROM library_items child
+    JOIN space_items ON child.parent_id = space_items.item_id
+), visible AS (
+    SELECT i.library_item_id, i.owner_user_id, i.parent_id, i.name, i.name_key, i.kind,
+        i.mime_type, i.size_bytes, i.created_at, i.updated_at,
+        COALESCE(s.favorite, 0) AS favorite, s.accessed_at,
+        COALESCE(NULLIF(u.display_name, ''), u.username) AS owner_name,
+        CASE WHEN pr.item_id IS NOT NULL THEN p.name ELSE '' END AS parent_name,
+        CASE WHEN sp.library_item_id IS NOT NULL THEN 1 ELSE 0 END AS is_space,
+        CASE WHEN r.permission = 2 THEN 1 ELSE 0 END AS can_edit,
+        CASE WHEN i.owner_user_id = ? THEN 1 ELSE 0 END AS can_manage,
+        CASE WHEN i.owner_user_id = ? OR (r.permission = 2 AND NOT EXISTS (
+            SELECT 1 FROM library_shares direct WHERE direct.library_item_id = i.library_item_id
+            AND direct.user_id = ?)) THEN 1 ELSE 0 END AS can_delete
+    FROM library_items i JOIN rights r ON r.item_id = i.library_item_id
+    JOIN users u ON u.id = i.owner_user_id
+    LEFT JOIN library_items p ON p.library_item_id = i.parent_id
+    LEFT JOIN rights pr ON pr.item_id = p.library_item_id
+    LEFT JOIN library_spaces sp ON sp.library_item_id = i.library_item_id
+    LEFT JOIN library_user_state s ON s.library_item_id = i.library_item_id AND s.user_id = ?
+) """
+
+_DOCUMENT_PATTERNS = [
+    "%." + extension
+    for extension in (
+        "doc",
+        "docx",
+        "xls",
+        "xlsx",
+        "ppt",
+        "pptx",
+        "odt",
+        "ods",
+        "odp",
+        "md",
+        "csv",
+        "json",
+    )
+]
+_DOCUMENT = (
+    "(mime_type LIKE ? OR mime_type = ? OR "
+    + " OR ".join("name_key LIKE ?" for _ in _DOCUMENT_PATTERNS)
+    + ")"
+)
+_DOCUMENT_PARAMS = ["text/%", "application/pdf", *_DOCUMENT_PATTERNS]
+_TYPES: dict[str, tuple[str, list[str]]] = {
+    "folder": ("kind = 'folder'", []),
+    "document": (f"kind = 'file' AND {_DOCUMENT}", _DOCUMENT_PARAMS),
+    "image": ("kind = 'file' AND mime_type LIKE ?", ["image/%"]),
+    "audio": ("kind = 'file' AND mime_type LIKE ?", ["audio/%"]),
+    "video": ("kind = 'file' AND mime_type LIKE ?", ["video/%"]),
+    "other": (
+        f"kind = 'file' AND NOT {_DOCUMENT} AND mime_type NOT LIKE ? "
+        "AND mime_type NOT LIKE ? AND mime_type NOT LIKE ?",
+        [*_DOCUMENT_PARAMS, "image/%", "audio/%", "video/%"],
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -20,9 +91,17 @@ class LibraryItemRow:
     favorite: bool
     created_at: int
     updated_at: int
+    owner_name: str = ""
+    parent_name: str = ""
+    accessed_at: int | None = None
+    is_space: bool = False
+    can_edit: bool = True
+    can_manage: bool = True
+    can_delete: bool = True
 
     @classmethod
     def from_row(cls, row: DbRow) -> LibraryItemRow:
+        data = dict(row)
         return cls(
             id=str(row["library_item_id"]),
             owner_user_id=int(row["owner_user_id"]),
@@ -34,6 +113,13 @@ class LibraryItemRow:
             favorite=bool(row["favorite"]),
             created_at=int(row["created_at"]),
             updated_at=int(row["updated_at"]),
+            owner_name=str(data.get("owner_name", "")),
+            parent_name=str(data.get("parent_name", "")),
+            accessed_at=data.get("accessed_at"),
+            is_space=bool(data.get("is_space", False)),
+            can_edit=bool(data.get("can_edit", True)),
+            can_manage=bool(data.get("can_manage", True)),
+            can_delete=bool(data.get("can_delete", True)),
         )
 
 
@@ -41,50 +127,99 @@ class LibraryRepo:
     def __init__(self, db: DatabasePool) -> None:
         self._db = db
 
-    def get(self, owner_user_id: int, item_id: str) -> LibraryItemRow | None:
-        with self._db.connect() as conn:
-            row = conn.execute(
-                "SELECT * FROM library_items WHERE owner_user_id = ? AND library_item_id = ?",
-                (owner_user_id, item_id),
-            ).fetchone()
+    def _get(self, conn: Any, user_id: int, item_id: str) -> LibraryItemRow | None:
+        row = conn.execute(
+            _ACCESS + "SELECT * FROM visible WHERE library_item_id = ?", [user_id] * 6 + [item_id]
+        ).fetchone()
         return LibraryItemRow.from_row(row) if row is not None else None
+
+    def get(self, user_id: int, item_id: str) -> LibraryItemRow | None:
+        with self._db.connect() as conn:
+            return self._get(conn, user_id, item_id)
+
+    def _lock(self, conn: Any, owner_id: int) -> None:
+        if self._db.dialect == "postgresql":
+            conn.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", (owner_id,))
+
+    def _locked(self, conn: Any, user_id: int, item_id: str) -> LibraryItemRow:
+        row = conn.execute(
+            "SELECT owner_user_id FROM library_items WHERE library_item_id = ?", (item_id,)
+        ).fetchone()
+        if row is None:
+            raise LookupError("library item missing")
+        self._lock(conn, int(row["owner_user_id"]))
+        current = self._get(conn, user_id, item_id)
+        if current is None:
+            raise LookupError("library item missing")
+        return current
 
     def list_items(
         self,
-        owner_user_id: int,
+        user_id: int,
         *,
         parent_id: str | None,
         query: str,
         favorite: bool | None,
         limit: int,
         offset: int,
+        view: str = "mine",
+        file_type: str = "all",
+        sort: str = "name",
     ) -> tuple[list[LibraryItemRow], int]:
-        clauses = ["owner_user_id = ?"]
-        params: list[object] = [owner_user_id]
+        clauses: list[str] = []
+        params: list[object] = [user_id] * 6
+        if favorite is not None:
+            clauses.append("favorite = ?")
+            params.append(int(favorite))
+        elif parent_id:
+            clauses.append("parent_id = ?")
+            params.append(parent_id)
+        elif view == "recent":
+            clauses.append("accessed_at IS NOT NULL")
+        elif view == "favorites":
+            clauses.append("favorite = 1")
+        elif view == "shared":
+            clauses.append("owner_user_id <> ?")
+            params.append(user_id)
+            if not query:
+                clauses.append(
+                    "library_item_id IN (SELECT library_item_id FROM library_shares WHERE user_id = ?)"
+                )
+                params.append(user_id)
+        elif view == "spaces":
+            clauses.append(
+                "library_item_id IN (SELECT item_id FROM space_items)" if query else "is_space = 1"
+            )
+        else:
+            clauses.extend(
+                ["owner_user_id = ?", "library_item_id NOT IN (SELECT item_id FROM space_items)"]
+            )
+            params.append(user_id)
+            if not query:
+                clauses.append("parent_id IS NULL")
         if query:
             escaped = query.casefold().replace("!", "!!").replace("%", "!%").replace("_", "!_")
             clauses.append("name_key LIKE ? ESCAPE '!'")
             params.append(f"%{escaped}%")
-        if favorite is not None:
-            clauses.append("favorite = ?")
-            params.append(int(favorite))
-        if not query and favorite is None:
-            if parent_id is None:
-                clauses.append("parent_id IS NULL")
-            else:
-                clauses.append("parent_id = ?")
-                params.append(parent_id)
-        where = " AND ".join(clauses)
+        if file_type in _TYPES:
+            clause, values = _TYPES[file_type]
+            clauses.append(clause)
+            params.extend(values)
+        where = " AND ".join(clauses) or "1 = 1"
+        order = {
+            "name": "CASE WHEN kind = 'folder' THEN 0 ELSE 1 END, name_key",
+            "updated": "updated_at DESC",
+            "accessed": "COALESCE(accessed_at, 0) DESC",
+        }[sort]
         with self._db.connect() as conn:
             total = int(
                 conn.execute(
-                    f"SELECT COUNT(*) AS n FROM library_items WHERE {where}", params
+                    _ACCESS + f"SELECT COUNT(*) AS n FROM visible WHERE {where}", params
                 ).fetchone()["n"]
             )
             rows = conn.execute(
-                f"SELECT * FROM library_items WHERE {where} "
-                "ORDER BY CASE WHEN kind = 'folder' THEN 0 ELSE 1 END, name_key, library_item_id "
-                "LIMIT ? OFFSET ?",
+                _ACCESS
+                + f"SELECT * FROM visible WHERE {where} ORDER BY {order}, library_item_id LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             ).fetchall()
         return map_rows(rows, LibraryItemRow), total
@@ -99,24 +234,28 @@ class LibraryRepo:
         kind: str,
         mime_type: str = "",
         size_bytes: int = 0,
+        actor_id: int | None = None,
+        is_space: bool = False,
     ) -> LibraryItemRow | None:
+        actor = actor_id if actor_id is not None else owner_user_id
         ts = now_ts()
         with self._db.transaction() as conn:
-            if self._db.dialect == "postgresql":
-                conn.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", (owner_user_id,))
-            if parent_id is not None:
-                lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
-                parent = conn.execute(
-                    "SELECT library_item_id FROM library_items WHERE library_item_id = ? "
-                    "AND owner_user_id = ? AND kind = 'folder'" + lock,
-                    (parent_id, owner_user_id),
-                ).fetchone()
-                if parent is None:
+            self._lock(conn, owner_user_id)
+            if parent_id:
+                parent = self._get(conn, actor, parent_id)
+                if (
+                    parent is None
+                    or parent.kind != "folder"
+                    or parent.owner_user_id != owner_user_id
+                ):
                     raise LookupError("library parent missing")
+                if not parent.can_edit:
+                    raise PermissionError("read-only library folder")
+            elif actor != owner_user_id:
+                raise PermissionError("library owner required")
             row = conn.execute(
-                "INSERT INTO library_items(library_item_id, owner_user_id, parent_id, name, "
-                "name_key, kind, mime_type, size_bytes, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING *",
+                "INSERT INTO library_items(library_item_id, owner_user_id, parent_id, name, name_key, kind, mime_type, size_bytes, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING library_item_id",
                 (
                     item_id,
                     owner_user_id,
@@ -130,11 +269,15 @@ class LibraryRepo:
                     ts,
                 ),
             ).fetchone()
-        return LibraryItemRow.from_row(row) if row is not None else None
+            if row is None:
+                return None
+            if is_space:
+                conn.execute("INSERT INTO library_spaces(library_item_id) VALUES (?)", (item_id,))
+            return self._get(conn, actor, item_id)
 
     def update(
         self,
-        owner_user_id: int,
+        user_id: int,
         item_id: str,
         *,
         name: str | None,
@@ -142,53 +285,122 @@ class LibraryRepo:
         mime_type: str | None = None,
     ) -> LibraryItemRow | None:
         with self._db.transaction() as conn:
-            if self._db.dialect == "postgresql":
-                conn.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", (owner_user_id,))
-            lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
-            current = conn.execute(
-                "SELECT * FROM library_items WHERE owner_user_id = ? AND library_item_id = ?"
-                + lock,
-                (owner_user_id, item_id),
-            ).fetchone()
-            if current is None:
-                return None
+            current = self._locked(conn, user_id, item_id)
             if name is not None:
-                conflict = conn.execute(
-                    "SELECT 1 FROM library_items WHERE owner_user_id = ? AND "
-                    "COALESCE(parent_id, '') = ? AND name_key = ? AND library_item_id <> ?",
-                    (owner_user_id, current["parent_id"] or "", name.casefold(), item_id),
-                ).fetchone()
-                if conflict is not None:
-                    raise FileExistsError("library name already exists")
-            row = conn.execute(
-                "UPDATE library_items SET name = ?, name_key = ?, favorite = ?, mime_type = ?, updated_at = ? "
-                "WHERE owner_user_id = ? AND library_item_id = ? RETURNING *",
-                (
-                    name if name is not None else current["name"],
-                    name.casefold() if name is not None else current["name_key"],
-                    int(favorite) if favorite is not None else current["favorite"],
-                    mime_type if mime_type is not None else current["mime_type"],
-                    now_ts(),
-                    owner_user_id,
-                    item_id,
-                ),
-            ).fetchone()
-        return LibraryItemRow.from_row(row) if row is not None else None
+                if not current.can_edit:
+                    raise PermissionError("read-only library item")
+                self._check_name(conn, current.owner_user_id, current.parent_id, name, item_id)
+                conn.execute(
+                    "UPDATE library_items SET name = ?, name_key = ?, mime_type = ?, updated_at = ? WHERE library_item_id = ?",
+                    (name, name.casefold(), mime_type or current.mime_type, now_ts(), item_id),
+                )
+            if favorite is not None:
+                conn.execute(
+                    "INSERT INTO library_user_state(library_item_id, user_id, favorite) VALUES (?, ?, ?) "
+                    "ON CONFLICT (library_item_id, user_id) DO UPDATE SET favorite = excluded.favorite",
+                    (item_id, user_id, int(favorite)),
+                )
+                if current.owner_user_id == user_id:
+                    conn.execute(
+                        "UPDATE library_items SET favorite = ? WHERE library_item_id = ?",
+                        (int(favorite), item_id),
+                    )
+            return self._get(conn, user_id, item_id)
 
-    def delete_tree(self, owner_user_id: int, item_id: str) -> list[LibraryItemRow]:
+    def _check_name(
+        self, conn: Any, owner: int, parent_id: str | None, name: str, item_id: str
+    ) -> None:
+        if conn.execute(
+            "SELECT 1 FROM library_items WHERE owner_user_id = ? AND COALESCE(parent_id, '') = ? AND name_key = ? AND library_item_id <> ?",
+            (owner, parent_id or "", name.casefold(), item_id),
+        ).fetchone():
+            raise FileExistsError("library name already exists")
+
+    def move(self, user_id: int, item_id: str, parent_id: str | None) -> LibraryItemRow:
         with self._db.transaction() as conn:
-            if self._db.dialect == "postgresql":
-                conn.execute("SELECT id FROM users WHERE id = ? FOR UPDATE", (owner_user_id,))
-            rows = conn.execute(
-                "WITH RECURSIVE subtree AS ("
-                "SELECT * FROM library_items WHERE owner_user_id = ? AND library_item_id = ? "
-                "UNION ALL SELECT child.* FROM library_items child JOIN subtree parent "
-                "ON child.parent_id = parent.library_item_id WHERE child.owner_user_id = ?) "
-                "SELECT * FROM subtree",
-                (owner_user_id, item_id, owner_user_id),
-            ).fetchall()
+            current = self._locked(conn, user_id, item_id)
+            if not current.can_manage:
+                raise PermissionError("library owner required")
+            if current.is_space:
+                raise ValueError("space roots cannot be moved")
+            ancestor = parent_id
+            while ancestor:
+                if ancestor == item_id:
+                    raise ValueError("library folder cycle")
+                parent = self._get(conn, user_id, ancestor)
+                if parent is None or parent.kind != "folder" or parent.owner_user_id != user_id:
+                    raise ValueError("invalid library destination")
+                ancestor = parent.parent_id
+            self._check_name(conn, user_id, parent_id, current.name, item_id)
             conn.execute(
-                "DELETE FROM library_items WHERE owner_user_id = ? AND library_item_id = ?",
-                (owner_user_id, item_id),
+                "UPDATE library_items SET parent_id = ?, updated_at = ? WHERE library_item_id = ?",
+                (parent_id, now_ts(), item_id),
             )
+            result = self._get(conn, user_id, item_id)
+            assert result is not None
+            return result
+
+    def delete_tree(self, user_id: int, item_id: str) -> list[LibraryItemRow]:
+        with self._db.transaction() as conn:
+            current = self._locked(conn, user_id, item_id)
+            if not current.can_delete:
+                raise PermissionError("library owner required to remove a shared root")
+            rows = conn.execute(
+                "WITH RECURSIVE subtree AS (SELECT * FROM library_items WHERE library_item_id = ? "
+                "UNION ALL SELECT child.* FROM library_items child JOIN subtree parent "
+                "ON child.parent_id = parent.library_item_id) SELECT * FROM subtree",
+                (item_id,),
+            ).fetchall()
+            conn.execute("DELETE FROM library_items WHERE library_item_id = ?", (item_id,))
         return map_rows(rows, LibraryItemRow)
+
+    def visit(self, user_id: int, item_id: str) -> None:
+        with self._db.transaction() as conn:
+            self._locked(conn, user_id, item_id)
+            conn.execute(
+                "INSERT INTO library_user_state(library_item_id, user_id, accessed_at) VALUES (?, ?, ?) "
+                "ON CONFLICT (library_item_id, user_id) DO UPDATE SET accessed_at = excluded.accessed_at",
+                (item_id, user_id, now_ts()),
+            )
+
+    def shares(self, user_id: int, item_id: str) -> list[dict[str, Any]]:
+        with self._db.connect() as conn:
+            current = self._get(conn, user_id, item_id)
+            if current is None:
+                raise LookupError("library item missing")
+            if not current.can_manage:
+                raise PermissionError("library owner required")
+            rows = conn.execute(
+                "SELECT u.id AS user_id, u.username, COALESCE(u.display_name, u.username) AS display_name, s.permission "
+                "FROM library_shares s JOIN users u ON u.id = s.user_id WHERE s.library_item_id = ? ORDER BY u.username",
+                (item_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def share(self, user_id: int, item_id: str, target_id: int, permission: str | None) -> None:
+        with self._db.transaction() as conn:
+            current = self._locked(conn, user_id, item_id)
+            if not current.can_manage:
+                raise PermissionError("library owner required")
+            if permission is None:
+                conn.execute(
+                    "DELETE FROM library_shares WHERE library_item_id = ? AND user_id = ?",
+                    (item_id, target_id),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO library_shares(library_item_id, user_id, permission) VALUES (?, ?, ?) "
+                    "ON CONFLICT (library_item_id, user_id) DO UPDATE SET permission = excluded.permission",
+                    (item_id, target_id, permission),
+                )
+
+    def usage(self, user_id: int) -> dict[str, int]:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(size_bytes), 0) AS used_bytes, "
+                "COALESCE(SUM(CASE WHEN kind = 'file' THEN 1 ELSE 0 END), 0) AS file_count, "
+                "COALESCE(SUM(CASE WHEN kind = 'folder' THEN 1 ELSE 0 END), 0) AS folder_count "
+                "FROM library_items WHERE owner_user_id = ?",
+                (user_id,),
+            ).fetchone()
+        return {key: int(row[key]) for key in ("used_bytes", "file_count", "folder_count")}

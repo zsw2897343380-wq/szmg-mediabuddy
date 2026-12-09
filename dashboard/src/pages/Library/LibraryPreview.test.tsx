@@ -20,6 +20,13 @@ const item: LibraryItem = {
   favorite: false,
   created_at: 1,
   updated_at: 1,
+  owner_name: "Alice",
+  parent_name: "",
+  accessed_at: null,
+  is_space: false,
+  can_edit: true,
+  can_manage: true,
+  can_delete: true,
 };
 
 describe("library preview", () => {

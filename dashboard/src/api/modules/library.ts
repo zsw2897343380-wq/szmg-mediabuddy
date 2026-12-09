@@ -10,20 +10,71 @@ export interface LibraryItem {
   favorite: boolean;
   created_at: number;
   updated_at: number;
+  owner_name: string;
+  parent_name: string;
+  accessed_at: number | null;
+  is_space: boolean;
+  can_edit: boolean;
+  can_manage: boolean;
+  can_delete: boolean;
+}
+
+export type LibraryView = "mine" | "recent" | "shared" | "favorites" | "spaces";
+export type LibraryFileType =
+  | "all"
+  | "folder"
+  | "document"
+  | "image"
+  | "audio"
+  | "video"
+  | "other";
+export interface LibraryShare {
+  user_id: number;
+  username: string;
+  display_name: string | null;
+  permission: "viewer" | "editor";
+}
+export interface LibraryUsage {
+  used_bytes: number;
+  file_count: number;
+  folder_count: number;
+}
+export interface LibraryArtifact {
+  path: string;
+  name: string;
+  is_dir: boolean;
+  size_bytes: number;
 }
 
 export interface LibraryListing {
   items: LibraryItem[];
   total: number;
   breadcrumbs: { id: string; name: string }[];
+  can_write: boolean;
 }
 
 export const libraryApi = {
+  artifacts(agentId: string, path: string, signal?: AbortSignal) {
+    const query = new URLSearchParams({ agent_id: agentId, path });
+    return request<{ path: string; items: LibraryArtifact[] }>(
+      `/library/artifacts?${query}`,
+      { signal },
+    );
+  },
+  importArtifact(agent_id: string, path: string, parent_id: string | null) {
+    return request<LibraryItem>("/library/import", {
+      method: "POST",
+      body: JSON.stringify({ agent_id, path, parent_id }),
+    });
+  },
   list(
     options: {
       parent_id?: string | null;
       q?: string;
       favorite?: boolean;
+      view?: LibraryView;
+      file_type?: LibraryFileType;
+      sort?: "name" | "updated" | "accessed";
       limit?: number;
       offset?: number;
     },
@@ -35,6 +86,50 @@ export const libraryApi = {
         query.set(key, String(value));
     }
     return request<LibraryListing>(`/library/items?${query}`, { signal });
+  },
+  usage(signal?: AbortSignal) {
+    return request<LibraryUsage>("/library/usage", { signal });
+  },
+  createSpace(name: string) {
+    return request<LibraryItem>("/library/spaces", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+  },
+  visit(id: string) {
+    return request<void>(`/library/items/${encodeURIComponent(id)}/visit`, {
+      method: "POST",
+    });
+  },
+  move(id: string, parent_id: string | null) {
+    return request<LibraryItem>(
+      `/library/items/${encodeURIComponent(id)}/move`,
+      {
+        method: "POST",
+        body: JSON.stringify({ parent_id }),
+      },
+    );
+  },
+  shares(id: string, signal?: AbortSignal) {
+    return request<LibraryShare[]>(
+      `/library/items/${encodeURIComponent(id)}/shares`,
+      { signal },
+    );
+  },
+  share(id: string, username: string, permission: LibraryShare["permission"]) {
+    return request<LibraryShare[]>(
+      `/library/items/${encodeURIComponent(id)}/shares`,
+      {
+        method: "PUT",
+        body: JSON.stringify({ username, permission }),
+      },
+    );
+  },
+  unshare(id: string, userId: number) {
+    return request<void>(
+      `/library/items/${encodeURIComponent(id)}/shares/${userId}`,
+      { method: "DELETE" },
+    );
   },
   createFolder(name: string, parent_id: string | null) {
     return request<LibraryItem>("/library/folders", {

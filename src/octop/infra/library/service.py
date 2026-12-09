@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+from typing import Any
 
 from octop.infra.db.repos.library import LibraryItemRow
 from octop.infra.db.services import SharedServices
@@ -33,6 +34,7 @@ class LibraryService:
         self._blobs = LibraryBlobs(services.paths, services.config.database)
         self._files = FileStorageService(services)
         self._max_bytes = services.config.max_upload_bytes
+        self._users = services.user_repo
 
     def _get(self, owner_id: int, item_id: str) -> LibraryItemRow:
         row = self._repo.get(owner_id, item_id)
@@ -40,12 +42,14 @@ class LibraryService:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
         return row
 
-    def _parent(self, owner_id: int, parent_id: str | None) -> str | None:
+    def _parent(self, owner_id: int, parent_id: str | None, *, write: bool = False) -> str | None:
         if not parent_id:
             return None
         row = self._repo.get(owner_id, parent_id)
         if row is None or row.kind != "folder":
             raise OctopError.localized(ErrorCode.LIBRARY_PARENT_INVALID)
+        if write and not row.can_edit:
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
         return row.id
 
     def list_items(
@@ -57,14 +61,19 @@ class LibraryService:
         favorite: bool | None,
         limit: int,
         offset: int,
+        view: str = "mine",
+        file_type: str = "all",
+        sort: str = "name",
     ) -> tuple[list[LibraryItemRow], int, list[LibraryItemRow]]:
         query = query.strip()
         breadcrumbs: list[LibraryItemRow] = []
-        if not query and favorite is None:
+        if parent_id and favorite is None:
             parent_id = self._parent(owner_id, parent_id)
             ancestor = parent_id
             while ancestor:
-                row = self._get(owner_id, ancestor)
+                row = self._repo.get(owner_id, ancestor)
+                if row is None:
+                    break  # A directly shared child must not reveal private ancestors.
                 breadcrumbs.append(row)
                 ancestor = row.parent_id
             breadcrumbs.reverse()
@@ -75,6 +84,9 @@ class LibraryService:
             favorite=favorite,
             limit=limit,
             offset=offset,
+            view=view,
+            file_type=file_type,
+            sort=sort,
         )
         return items, total, breadcrumbs
 
@@ -82,9 +94,19 @@ class LibraryService:
         return self._create(
             owner_id,
             name=_name(name),
-            parent_id=self._parent(owner_id, parent_id),
+            parent_id=self._parent(owner_id, parent_id, write=True),
             kind="folder",
             item_id=new_ulid(),
+        )
+
+    def create_space(self, owner_id: int, name: str) -> LibraryItemRow:
+        return self._create(
+            owner_id,
+            name=_name(name),
+            parent_id=None,
+            kind="folder",
+            item_id=new_ulid(),
+            is_space=True,
         )
 
     def _create(
@@ -97,19 +119,26 @@ class LibraryService:
         item_id: str,
         mime_type: str = "",
         size_bytes: int = 0,
+        is_space: bool = False,
     ) -> LibraryItemRow:
         try:
             row = self._repo.create(
-                owner_user_id=owner_id,
+                owner_user_id=self._get(owner_id, parent_id).owner_user_id
+                if parent_id
+                else owner_id,
+                actor_id=owner_id,
                 item_id=item_id,
                 parent_id=parent_id,
                 name=name,
                 kind=kind,
                 mime_type=mime_type,
                 size_bytes=size_bytes,
+                is_space=is_space,
             )
         except LookupError as exc:
             raise OctopError.localized(ErrorCode.LIBRARY_PARENT_INVALID) from exc
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
         if row is None:
             raise OctopError.localized(ErrorCode.LIBRARY_NAME_TAKEN)
         return row
@@ -118,7 +147,8 @@ class LibraryService:
         self, owner_id: int, name: str, parent_id: str | None, content: bytes
     ) -> LibraryItemRow:
         name = _name(name)
-        parent_id = self._parent(owner_id, parent_id)
+        parent_id = self._parent(owner_id, parent_id, write=True)
+        storage_owner = self._get(owner_id, parent_id).owner_user_id if parent_id else owner_id
         if len(content) > self._max_bytes:
             raise OctopError.localized(
                 ErrorCode.ATTACHMENT_TOO_LARGE, max_mb=max(1, self._max_bytes // 1024 // 1024)
@@ -126,7 +156,7 @@ class LibraryService:
         item_id = new_ulid()
         try:
             self._files.put(
-                owner_id,
+                storage_owner,
                 name,
                 content,
                 mimetypes.guess_type(name)[0] or "application/octet-stream",
@@ -143,7 +173,7 @@ class LibraryService:
                 size_bytes=len(content),
             )
         except Exception:
-            self._cleanup(owner_id, item_id)
+            self._cleanup(storage_owner, item_id)
             raise
 
     def update(
@@ -163,17 +193,83 @@ class LibraryService:
             )
         except FileExistsError as exc:
             raise OctopError.localized(ErrorCode.LIBRARY_NAME_TAKEN) from exc
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
         if row is None:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
         return row
 
     def delete(self, owner_id: int, item_id: str) -> None:
-        rows = self._repo.delete_tree(owner_id, item_id)
+        try:
+            rows = self._repo.delete_tree(owner_id, item_id)
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
         if not rows:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
         for row in rows:
             if row.kind == "file":
-                self._cleanup(owner_id, row.id)
+                self._cleanup(row.owner_user_id, row.id)
+
+    def can_write(self, user_id: int, parent_id: str | None) -> bool:
+        return self._get(user_id, parent_id).can_edit if parent_id else True
+
+    def visit(self, user_id: int, item_id: str) -> None:
+        try:
+            self._repo.visit(user_id, item_id)
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
+
+    def usage(self, user_id: int) -> dict[str, int]:
+        return self._repo.usage(user_id)
+
+    def move(self, user_id: int, item_id: str, parent_id: str | None) -> LibraryItemRow:
+        try:
+            return self._repo.move(user_id, item_id, parent_id)
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
+        except FileExistsError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_NAME_TAKEN) from exc
+        except ValueError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_PARENT_INVALID) from exc
+
+    def shares(self, user_id: int, item_id: str) -> list[dict[str, Any]]:
+        try:
+            return self._repo.shares(user_id, item_id)
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
+
+    def share(
+        self, user_id: int, item_id: str, username: str, permission: str
+    ) -> list[dict[str, Any]]:
+        self.shares(user_id, item_id)  # Check ownership before looking up another account.
+        target = self._users.get_by_username(username.strip())
+        if target is None or target.disabled or target.id == user_id:
+            raise OctopError.localized(ErrorCode.LIBRARY_MEMBER_INVALID)
+        if permission not in {"viewer", "editor"}:
+            raise OctopError.localized(ErrorCode.LIBRARY_MEMBER_INVALID)
+        try:
+            self._repo.share(user_id, item_id, target.id, permission)
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
+        return self.shares(user_id, item_id)
+
+    def unshare(self, user_id: int, item_id: str, target_user_id: int) -> None:
+        try:
+            self._repo.share(user_id, item_id, target_user_id, None)
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
 
     def _cleanup(self, owner_id: int, item_id: str) -> None:
         try:
@@ -190,7 +286,10 @@ class LibraryService:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
         try:
             if self._files.repo.get(item_id):
-                return row, self._files.read(item_id)[1]
-            return row, self._blobs.read(owner_id, item_id)
+                content = self._files.read(item_id)[1]
+            else:
+                content = self._blobs.read(row.owner_user_id, item_id)
         except FileNotFoundError as exc:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
+        self.visit(owner_id, item_id)
+        return row, content

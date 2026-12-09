@@ -671,7 +671,8 @@
     "FILE_STORAGE_INVALID": "Invalid file storage configuration. Check mode, endpoint, bucket and credentials.",
     "FILE_STORAGE_NOT_FOUND": "File or storage configuration not found.",
     "FILE_STORAGE_IN_USE": "This configuration is active or referenced by existing files.",
-    "FILE_STORAGE_UNAVAILABLE": "File storage failed. Check the connection and bucket read/write permissions."
+    "FILE_STORAGE_UNAVAILABLE": "File storage failed. Check the connection and bucket read/write permissions.",
+    "LIBRARY_MEMBER_INVALID": "Choose another active account and a valid sharing role."
   },
   "desktop": {
     "install_log_deps": "Installing Python dependencies…",

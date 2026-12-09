@@ -1,4 +1,4 @@
-"""Personal library HTTP adapters. Every operation uses the authenticated owner."""
+"""Library HTTP adapters with owner and inherited collaboration permissions."""
 
 from __future__ import annotations
 
@@ -12,7 +12,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from octop.api.common.content_disposition import content_disposition
 from octop.api.common.upload_limit import read_upload_capped
+from octop.api.common.workspace import require_running_workspace, workspace_api_path
 from octop.api.deps import current_user, get_server
+from octop.api.routers import workspace as workspace_routes
+from octop.infra.library.artifacts import artifact_path
 from octop.infra.library.service import LibraryService
 from octop.infra.server import OctopServer
 from octop.infra.users.identity import User
@@ -31,6 +34,13 @@ class LibraryItem(BaseModel):
     favorite: bool
     created_at: int = Field(description="Creation time as Unix seconds.")
     updated_at: int = Field(description="Last change as Unix seconds.")
+    owner_name: str
+    parent_name: str
+    accessed_at: int | None = Field(description="This user's last visit as Unix seconds.")
+    is_space: bool
+    can_edit: bool
+    can_manage: bool
+    can_delete: bool
 
 
 class LibraryBreadcrumb(BaseModel):
@@ -42,6 +52,49 @@ class LibraryList(BaseModel):
     items: list[LibraryItem]
     total: int
     breadcrumbs: list[LibraryBreadcrumb]
+    can_write: bool
+
+
+class LibraryUsage(BaseModel):
+    used_bytes: int
+    file_count: int
+    folder_count: int
+
+
+class LibraryShare(BaseModel):
+    user_id: int
+    username: str
+    display_name: str
+    permission: Literal["viewer", "editor"]
+
+
+class ShareBody(BaseModel):
+    username: str = Field(min_length=1, max_length=255, description="An existing local account.")
+    permission: Literal["viewer", "editor"] = "viewer"
+
+
+class MoveBody(BaseModel):
+    parent_id: str | None = Field(
+        default=None, description="Destination folder, or null for My files."
+    )
+
+
+class ArtifactItem(BaseModel):
+    path: str
+    name: str
+    is_dir: bool
+    size_bytes: int
+
+
+class ArtifactList(BaseModel):
+    path: str
+    items: list[ArtifactItem]
+
+
+class ImportBody(BaseModel):
+    agent_id: str
+    path: str
+    parent_id: str | None = None
 
 
 class FolderBody(BaseModel):
@@ -60,10 +113,64 @@ def _service(server: OctopServer) -> LibraryService:
 
 
 @router.get(
+    "/artifacts",
+    response_model=ArtifactList,
+    summary="Browse workspace artifacts for library import",
+    description="Uses an explicit running agent or project and existing workspace owner permissions. Internal system files are excluded.",
+)
+async def artifacts(
+    agent_id: str,
+    path: str = ".",
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> ArtifactList:
+    relative = artifact_path(workspace_api_path(path))
+    rows = await workspace_routes.list_tree(
+        agent_id, path=relative, from_workspace=True, as_user=None, user=user, server=server
+    )
+    return ArtifactList(
+        path=relative,
+        items=[
+            ArtifactItem(
+                path=str(row["path"]),
+                name=str(row["path"]).rsplit("/", 1)[-1],
+                is_dir=bool(row.get("is_dir")),
+                size_bytes=int(row.get("size") or 0),
+            )
+            for row in rows
+            if artifact_path(str(row["path"]), strict=False) is not None
+        ],
+    )
+
+
+@router.post(
+    "/import",
+    response_model=LibraryItem,
+    status_code=201,
+    summary="Copy a workspace artifact into the library",
+    description="Copies original bytes through the existing workspace access checks and file storage. Does not delete the source or execute the file.",
+)
+async def import_artifact(
+    body: ImportBody, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> LibraryItem:
+    path = artifact_path(workspace_api_path(body.path))
+    await require_running_workspace(
+        body.agent_id, user=user, as_user=None, server=server, owner_only=True
+    )
+    name, content = await workspace_routes.read_workspace_original(
+        body.agent_id, path, from_workspace=True, as_user=None, user=user, server=server
+    )
+    row = await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).upload, user.id, name, body.parent_id, content
+    )
+    return LibraryItem.model_validate(row)
+
+
+@router.get(
     "/items",
     response_model=LibraryList,
-    summary="List or search personal library items",
-    description="Without q or favorite, list one folder. Search and favorite filters cover the owner's entire library. Administrators have no access to another owner's items.",
+    summary="Browse library files, spaces and personal views",
+    description="Only owned or explicitly shared items are visible. Folder shares inherit to descendants. Recent visits and favorites are personal; administrators do not bypass sharing permissions.",
 )
 async def list_items(
     parent_id: str | None = None,
@@ -71,6 +178,9 @@ async def list_items(
     favorite: bool | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    view: Literal["mine", "recent", "shared", "favorites", "spaces"] = "mine",
+    file_type: Literal["all", "folder", "document", "image", "audio", "video", "other"] = "all",
+    sort: Literal["name", "updated", "accessed"] = "name",
     user: User = Depends(current_user),
     server: OctopServer = Depends(get_server),
 ) -> LibraryList:
@@ -84,13 +194,119 @@ async def list_items(
             favorite=favorite,
             limit=limit,
             offset=offset,
+            view=view,
+            file_type=file_type,
+            sort=sort,
         ),
     )
     return LibraryList(
         items=[LibraryItem.model_validate(row) for row in items],
         total=total,
         breadcrumbs=[LibraryBreadcrumb(id=row.id, name=row.name) for row in breadcrumbs],
+        can_write=await asyncio.get_running_loop().run_in_executor(
+            None, _service(server).can_write, user.id, parent_id
+        ),
     )
+
+
+@router.get("/usage", response_model=LibraryUsage, summary="Get owned library storage usage")
+async def library_usage(
+    user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> LibraryUsage:
+    result = await asyncio.get_running_loop().run_in_executor(None, _service(server).usage, user.id)
+    return LibraryUsage.model_validate(result)
+
+
+@router.post(
+    "/spaces",
+    response_model=LibraryItem,
+    status_code=201,
+    summary="Create a team library space",
+    description="Creates an owner-managed root folder. Invite existing accounts using its shares endpoint.",
+)
+async def create_space(
+    body: FolderBody, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> LibraryItem:
+    row = await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).create_space, user.id, body.name
+    )
+    return LibraryItem.model_validate(row)
+
+
+@router.post(
+    "/items/{item_id}/move",
+    response_model=LibraryItem,
+    summary="Move an owned library item",
+    description="The destination must belong to the same owner. Moving changes inherited access. Team space roots cannot move.",
+)
+async def move_item(
+    item_id: str,
+    body: MoveBody,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> LibraryItem:
+    row = await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).move, user.id, item_id, body.parent_id
+    )
+    return LibraryItem.model_validate(row)
+
+
+@router.post("/items/{item_id}/visit", status_code=204, summary="Record a personal library visit")
+async def visit_item(
+    item_id: str, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> Response:
+    await asyncio.get_running_loop().run_in_executor(None, _service(server).visit, user.id, item_id)
+    return Response(status_code=204)
+
+
+@router.get(
+    "/items/{item_id}/shares",
+    response_model=list[LibraryShare],
+    summary="List directly invited library members",
+)
+async def list_shares(
+    item_id: str, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> list[LibraryShare]:
+    rows = await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).shares, user.id, item_id
+    )
+    return [LibraryShare.model_validate(row) for row in rows]
+
+
+@router.put(
+    "/items/{item_id}/shares",
+    response_model=list[LibraryShare],
+    summary="Invite or change a library member",
+    description="Owner only. Viewers can read; editors can upload and change descendants. Only the owner manages invitations or deletes the shared root.",
+)
+async def share_item(
+    item_id: str,
+    body: ShareBody,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> list[LibraryShare]:
+    rows = await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).share, user.id, item_id, body.username, body.permission
+    )
+    return [LibraryShare.model_validate(row) for row in rows]
+
+
+@router.delete(
+    "/items/{item_id}/shares/{member_id}",
+    status_code=204,
+    summary="Revoke a direct library invitation",
+    description="Owner only. Access inherited from another shared ancestor remains effective.",
+)
+async def unshare_item(
+    item_id: str,
+    member_id: int,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> Response:
+    await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).unshare, user.id, item_id, member_id
+    )
+    return Response(status_code=204)
 
 
 @router.post(
@@ -148,7 +364,7 @@ async def update_item(
     "/items/{item_id}",
     status_code=204,
     summary="Delete a personal file or folder",
-    description="Deleting a folder also deletes its descendants. Only the owner may delete it.",
+    description="Deleting a folder also deletes its descendants. Editors may delete descendants; the shared root requires its owner.",
 )
 async def delete_item(
     item_id: str,
@@ -184,7 +400,7 @@ _INLINE_TYPES = {
     "/items/{item_id}/file",
     response_class=Response,
     summary="Read a personal file's original bytes",
-    description="Requires owner authentication. Inline is allowed for inert media only; active formats are forced to download.",
+    description="Requires ownership or inherited sharing access; records a personal visit. Inline is allowed for inert media only; active formats are forced to download.",
     responses={
         200: {
             "content": {

@@ -33,6 +33,7 @@
 .toolbarActions {
   display: flex;
   gap: 8px;
+  flex-wrap: wrap;
 }
 .breadcrumbs {
   display: flex;
@@ -50,39 +51,63 @@
 .fileRegion {
   border: 1px solid var(--fn-border-secondary);
   border-radius: 10px;
-  overflow-x: auto;
+  overflow: auto;
+  max-block-size: 70dvh;
+  container-type: inline-size;
   background: var(--fn-bg-elevated, var(--fn-bg-secondary));
 }
 .table {
   width: 100%;
-  border-collapse: collapse;
+  min-inline-size: 900px;
+  border-collapse: separate;
+  border-spacing: 0;
   text-align: left;
   table-layout: fixed;
 }
-.table th {
+.table thead th {
   font-size: 12px;
   font-weight: 500;
   color: var(--fn-text-secondary);
   background: var(--fn-bg-secondary);
   padding: 12px 18px;
 }
-.table th:last-child {
+.table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+.table thead th:last-child {
   width: 100px;
 }
-.table td {
+.table td,
+.table .nameCell {
   padding: 14px 18px;
   border-top: 1px solid var(--fn-border-secondary);
   color: var(--fn-text-secondary);
   font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.table .nameCell {
+  position: sticky;
+  inset-inline-start: 0;
+  background: var(--fn-bg-elevated, var(--fn-bg-secondary));
+  font-weight: 400;
+  z-index: 1;
 }
 .table tbody tr:hover {
   background: var(--fn-bg-hover);
 }
 .table .sizeColumn {
-  width: 120px;
+  width: 90px;
 }
 .table .dateColumn {
-  width: 200px;
+  width: 170px;
+}
+.table .ownerColumn,
+.table .locationColumn {
+  width: 120px;
 }
 .fileName {
   border: 0;
@@ -200,10 +225,6 @@
   .toolbarActions {
     margin-left: auto;
   }
-  .table .dateColumn,
-  .table .sizeColumn {
-    display: none;
-  }
   .table th,
   .table td {
     padding: 12px;
@@ -221,5 +242,265 @@
   }
   .views {
     gap: 14px;
+  }
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 28px;
+  min-width: 0;
+}
+.sidebar {
+  min-width: 0;
+}
+.navigation {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.navigation button {
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  color: var(--fn-text-secondary);
+  cursor: pointer;
+  padding: 11px 12px;
+}
+.navigation button:hover {
+  background: var(--fn-bg-hover);
+}
+.navigation button[aria-current="page"] {
+  color: var(--fn-text-primary);
+  background: var(--fn-bg-secondary);
+  font-weight: 600;
+}
+.navigation button:focus-visible {
+  outline: 2px solid var(--fn-primary);
+  outline-offset: 2px;
+}
+.usage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 12px;
+  font-size: 13px;
+  color: var(--fn-text-secondary);
+}
+.usage strong {
+  color: var(--fn-text-primary);
+  font-weight: 500;
+}
+.content {
+  min-width: 0;
+}
+.sectionHeading {
+  font-size: 19px;
+  margin: 0 0 20px;
+  font-weight: 600;
+}
+.filter {
+  min-width: 125px;
+}
+.muted {
+  color: var(--fn-text-secondary);
+  line-height: 1.7;
+}
+.shareControls {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+.permissionField {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+}
+.shareList,
+.folderList,
+.artifactList {
+  list-style: none;
+  margin: 20px 0 0;
+  padding: 0;
+}
+.shareList li,
+.artifactList li {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  border-top: 1px solid var(--fn-border-secondary);
+}
+.shareList li > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 4px;
+}
+.shareList li span {
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+}
+.folderList {
+  margin-bottom: 16px;
+}
+.folderList button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  font: inherit;
+  border: 0;
+  padding: 12px 8px;
+  background: transparent;
+  color: var(--fn-text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+.folderList button:hover {
+  background: var(--fn-bg-hover);
+}
+.artifactName {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.artifactName svg {
+  flex-shrink: 0;
+}
+.artifactList li > button:last-child {
+  flex-shrink: 0;
+}
+.guide {
+  margin-top: 36px;
+  border-top: 1px solid var(--fn-border-secondary);
+  padding-top: 22px;
+}
+.guideHeading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.guideHeading h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.guideCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.guideCards h4 {
+  font-size: 14px;
+  margin: 16px 0 8px;
+  font-weight: 500;
+}
+.guideCards p,
+.guideDetails p {
+  color: var(--fn-text-secondary);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.guideCards button {
+  padding-left: 0;
+}
+.guideDetails {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.guideDetails summary {
+  cursor: pointer;
+  padding: 10px 0;
+}
+.guideRestore {
+  margin-top: 24px;
+  padding-left: 0;
+}
+@container (width < 820px) {
+  .table,
+  .table tbody {
+    display: block;
+  }
+  .table {
+    min-inline-size: 0;
+  }
+  .table thead {
+    display: none;
+  }
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-bottom: 1px solid var(--fn-border-secondary);
+    padding-bottom: 10px;
+  }
+  .table .nameCell {
+    grid-column: 1 / -1;
+    inset-block-start: 0;
+    padding: 16px;
+  }
+  .table td {
+    display: block;
+    width: auto;
+    padding: 7px 16px;
+    border: 0;
+  }
+  .table td[data-label]::before {
+    content: attr(data-label) ": ";
+    font-size: 12px;
+    color: var(--fn-text-secondary);
+  }
+  .table .ownerColumn,
+  .table .locationColumn,
+  .table .sizeColumn,
+  .table .dateColumn {
+    width: auto;
+  }
+  .table td:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+  .navigation {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .navigation button {
+    padding: 10px;
+  }
+  .usage {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 10px 0;
+  }
+  .guideCards {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .toolbarActions {
+    margin-left: 0;
+    width: 100%;
+  }
+  .filter {
+    flex: 1;
+    min-width: 110px;
+  }
+  .search {
+    width: 100%;
+    order: 0;
   }
 }

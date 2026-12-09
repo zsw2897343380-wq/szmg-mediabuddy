@@ -615,6 +615,26 @@ async def download_file(
     paths are allowed only for this workspace, OS temp, and legacy browser
     screenshots. The control-plane home and system roots are denied.
     """
+    fname, file_blob = await read_workspace_original(
+        agent_id, path, from_workspace=from_workspace, as_user=as_user, user=user, server=server
+    )
+    return StreamingResponse(
+        iter([file_blob]),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": content_disposition(fname)},
+    )
+
+
+async def read_workspace_original(
+    agent_id: str,
+    path: str,
+    *,
+    from_workspace: bool,
+    as_user: int | None,
+    user: Any,
+    server: Any,
+) -> tuple[str, bytes]:
+    """Read original bytes with the same guards for download and library import."""
     ws = await require_agent_workspace(agent_id, user=user, as_user=as_user, server=server)
     io_path = _workspace_io_path(path, from_workspace=from_workspace)
     _guard_workspace_target(io_path, server=server, agent_id=agent_id, ws=ws)
@@ -635,11 +655,7 @@ async def download_file(
         user=user,
         server=server,
     )
-    return StreamingResponse(
-        iter([file_blob]),
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": content_disposition(fname)},
-    )
+    return fname, file_blob
 
 
 @router.get("/agents/{agent_id}/workspace/doc")

@@ -671,7 +671,8 @@
     "FILE_STORAGE_INVALID": "文件存储配置无效，请检查模式、端点、存储桶及凭据。",
     "FILE_STORAGE_NOT_FOUND": "文件或存储配置不存在。",
     "FILE_STORAGE_IN_USE": "该配置正在使用，或仍被已有文件引用。",
-    "FILE_STORAGE_UNAVAILABLE": "文件存储操作失败，请检查连接和存储桶读写权限。"
+    "FILE_STORAGE_UNAVAILABLE": "文件存储操作失败，请检查连接和存储桶读写权限。",
+    "LIBRARY_MEMBER_INVALID": "请选择其他有效账号，并设置有效的共享角色。"
   },
   "desktop": {
     "install_log_deps": "正在安装 Python 依赖…",

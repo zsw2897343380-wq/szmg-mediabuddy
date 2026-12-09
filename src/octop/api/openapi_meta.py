@@ -91,7 +91,7 @@ OPENAPI_TAGS: list[dict[str, str]] = [
     },
     {
         "name": "library",
-        "description": "Personal files and folders, accessible only to their owner; no indexing required.",
+        "description": "Personal files, explicitly shared folders and team spaces, with per-user favorites and recent visits. No indexing required.",
     },
     {
         "name": "file-storage",

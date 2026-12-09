@@ -25,6 +25,9 @@ import {
   libraryApi,
   type LibraryItem,
   type LibraryListing,
+  type LibraryView,
+  type LibraryFileType,
+  type LibraryUsage,
 } from "../../api/modules/library";
 import { uploadFile } from "../../api/modules/upload";
 import { useAgent } from "../../context/AgentContext";
@@ -36,13 +39,24 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { setPendingPrefillAttachments } from "../Chat/hooks/chatStore";
 import { inferKindFromNameAndMime } from "../Chat/utils/chatAttachments";
 import LibraryPreview from "./LibraryPreview";
+import LibraryShareDialog from "./LibraryShareDialog";
+import LibraryMoveDialog from "./LibraryMoveDialog";
+import LibraryArtifacts from "./LibraryArtifacts";
+import LibraryGuide from "./LibraryGuide";
 import styles from "./index.module.less";
 
 type Dialog =
   | { action: "folder" }
+  | { action: "space" }
+  | { action: "document" }
   | { action: "rename" | "delete" | "chat"; item: LibraryItem };
 const PAGE_SIZE = 50;
-const EMPTY: LibraryListing = { items: [], total: 0, breadcrumbs: [] };
+const EMPTY: LibraryListing = {
+  items: [],
+  total: 0,
+  breadcrumbs: [],
+  can_write: false,
+};
 
 function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -57,7 +71,9 @@ export default function LibraryPage() {
   const user = useCurrentUser();
   const timezone = useServerTimezone();
   const [parentId, setParentId] = useState<string | null>(null);
-  const [favorite, setFavorite] = useState(false);
+  const [view, setView] = useState<LibraryView | "artifacts">("recent");
+  const [fileType, setFileType] = useState<LibraryFileType>("all");
+  const [sort, setSort] = useState<"name" | "updated" | "accessed">("accessed");
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -68,6 +84,11 @@ export default function LibraryPage() {
   const [revision, setRevision] = useState(0);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [name, setName] = useState("");
+  const [documentContent, setDocumentContent] = useState("");
+  const [shareItem, setShareItem] = useState<LibraryItem | null>(null);
+  const [moveItem, setMoveItem] = useState<LibraryItem | null>(null);
+  const [usage, setUsage] = useState<LibraryUsage | null>(null);
+  const [usageError, setUsageError] = useState(false);
   const [agentId, setAgentId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState("");
@@ -89,6 +110,40 @@ export default function LibraryPage() {
   const refresh = () => setRevision((value) => value + 1);
   const describeError = (err: unknown) =>
     apiErrorMessage(err, t("library.actionFailed"), t);
+  const canCreate =
+    view !== "artifacts" &&
+    !loading &&
+    !listError &&
+    listing.can_write &&
+    !search &&
+    !(view === "spaces" && !parentId);
+  const viewLabel = (key: LibraryView | "artifacts") =>
+    t(
+      `library.${
+        {
+          mine: "myFiles",
+          recent: "recent",
+          shared: "sharedWithMe",
+          favorites: "favorites",
+          spaces: "teamSpaces",
+          artifacts: "localArtifacts",
+        }[key]
+      }`,
+    );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setUsageError(false);
+    void libraryApi
+      .usage(controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setUsage(result);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setUsageError(true);
+      });
+    return () => controller.abort();
+  }, [revision]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -100,6 +155,10 @@ export default function LibraryPage() {
 
   useEffect(() => {
     const controller = new AbortController();
+    if (view === "artifacts") {
+      setLoading(false);
+      return () => controller.abort();
+    }
     setLoading(true);
     setListError("");
     void libraryApi
@@ -107,7 +166,9 @@ export default function LibraryPage() {
         {
           parent_id: parentId,
           q: search,
-          favorite: favorite || undefined,
+          view,
+          file_type: fileType,
+          sort,
           limit: PAGE_SIZE,
           offset: (page - 1) * PAGE_SIZE,
         },
@@ -129,19 +190,39 @@ export default function LibraryPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [parentId, favorite, search, page, revision, t]);
+  }, [parentId, view, fileType, sort, search, page, revision, t]);
 
   const browse = (id: string | null) => {
     setParentId(id);
     setQuery("");
     setSearch("");
-    setFavorite(false);
     setPage(1);
+  };
+  const switchView = (next: LibraryView | "artifacts") => {
+    setView(next);
+    setFileType("all");
+    setSort(next === "recent" ? "accessed" : "name");
+    browse(null);
+    setError("");
+  };
+  const revealCreated = (destination: string | null) => {
+    setView(destination ? view : "mine");
+    setFileType("all");
+    browse(destination);
+  };
+  const openItem = (item: LibraryItem) => {
+    void libraryApi
+      .visit(item.id)
+      .catch((err: unknown) => setError(describeError(err)));
+    if (item.kind === "folder") {
+      browse(item.id);
+    } else setPreview(item);
   };
   const openDialog = (next: Dialog) => {
     setDialog(next);
     setDialogError("");
     setName(next.action === "rename" ? next.item.name : "");
+    setDocumentContent("");
     setAgentId(undefined);
   };
   const download = async (item: LibraryItem) => {
@@ -150,6 +231,7 @@ export default function LibraryPage() {
         await libraryApi.file(item.id, "attachment"),
         item.name,
       );
+      refresh();
     } catch (err) {
       setError(describeError(err));
     }
@@ -168,9 +250,11 @@ export default function LibraryPage() {
   };
   const upload = async (files: FileList | null) => {
     if (!files?.length || uploadProgress !== null) return;
-    const destination = search || favorite ? null : parentId;
+    if (!canCreate) return;
+    const destination = parentId;
     setUploadProgress(0);
     setError("");
+    let uploadedCount = 0;
     try {
       const entries = Array.from(files);
       for (let index = 0; index < entries.length; index++) {
@@ -179,11 +263,12 @@ export default function LibraryPage() {
             Math.round((index * 100 + percent) / entries.length),
           ),
         );
+        uploadedCount++;
       }
-      browse(destination);
     } catch (err) {
       setError(describeError(err));
     } finally {
+      if (uploadedCount > 0) revealCreated(destination);
       setUploadProgress(null);
       if (input.current) input.current.value = "";
       refresh();
@@ -194,9 +279,26 @@ export default function LibraryPage() {
     setBusy(true);
     setDialogError("");
     try {
-      if (dialog.action === "folder")
+      if (dialog.action === "folder") {
         await libraryApi.createFolder(name.trim(), parentId);
-      else if (dialog.action === "rename")
+        revealCreated(parentId);
+      } else if (dialog.action === "space") {
+        const space = await libraryApi.createSpace(name.trim());
+        setView("spaces");
+        setFileType("all");
+        browse(space.id);
+      } else if (dialog.action === "document") {
+        const filename = /\.(md|txt)$/i.test(name.trim())
+          ? name.trim()
+          : `${name.trim()}.md`;
+        await libraryApi.upload(
+          new window.File([documentContent], filename, {
+            type: "text/markdown",
+          }),
+          parentId,
+        );
+        revealCreated(parentId);
+      } else if (dialog.action === "rename")
         await libraryApi.update(dialog.item.id, { name: name.trim() });
       else if (dialog.action === "delete")
         await libraryApi.remove(dialog.item.id);
@@ -244,270 +346,459 @@ export default function LibraryPage() {
 
   return (
     <PageShell title={t("library.title")} subtitle={t("library.subtitle")}>
-      <div className={styles.toolbar}>
-        <div className={styles.views} aria-label={t("library.views")}>
-          <button
-            type="button"
-            aria-pressed={!favorite}
-            onClick={() => browse(null)}
-          >
-            {t("library.myFiles")}
-          </button>
-          <button
-            type="button"
-            aria-pressed={favorite}
-            onClick={() => {
-              setFavorite(true);
-              setParentId(null);
-              setPage(1);
-            }}
-          >
-            {t("library.favorites")}
-          </button>
-        </div>
-        <Input.Search
-          className={styles.search}
-          allowClear
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t("library.search")}
-          aria-label={t("library.search")}
-          onSearch={() => {
-            setSearch(query.trim());
-            setPage(1);
-          }}
-        />
-        <div className={styles.toolbarActions}>
-          <Button
-            icon={<FolderPlus size={16} />}
-            disabled={!!search || favorite || uploadProgress !== null}
-            onClick={() => openDialog({ action: "folder" })}
-          >
-            {t("library.newFolder")}
-          </Button>
-          <Button
-            type="primary"
-            icon={<Upload size={16} />}
-            loading={uploadProgress !== null}
-            onClick={() => input.current?.click()}
-          >
-            {t("library.upload")}
-          </Button>
-          <input
-            ref={input}
-            type="file"
-            multiple
-            hidden
-            aria-label={t("library.upload")}
-            onChange={(event) => void upload(event.target.files)}
-          />
-        </div>
-      </div>
-      {uploadProgress !== null && (
-        <div className={styles.uploadProgress} role="status">
-          <span>{t("library.uploading")}</span>
-          <Progress percent={uploadProgress} size="small" />
-        </div>
-      )}
-      <nav className={styles.breadcrumbs} aria-label={t("library.location")}>
-        <button type="button" onClick={() => browse(null)}>
-          {t("library.myFiles")}
-        </button>
-        {search || favorite ? (
-          <span>
-            / {search ? t("library.searchResults") : t("library.favorites")}
-          </span>
-        ) : (
-          listing.breadcrumbs.map((crumb) => (
-            <span key={crumb.id}>
-              /{" "}
+      <div className={styles.layout}>
+        <aside className={styles.sidebar} aria-label={t("library.views")}>
+          <nav className={styles.navigation}>
+            {(
+              [
+                "recent",
+                "shared",
+                "favorites",
+                "artifacts",
+                "mine",
+                "spaces",
+              ] as const
+            ).map((key) => (
               <button
                 type="button"
-                onClick={() => browse(crumb.id)}
-                aria-current={crumb.id === parentId ? "page" : undefined}
+                key={key}
+                aria-current={view === key ? "page" : undefined}
+                onClick={() => switchView(key)}
               >
-                {crumb.name}
+                {viewLabel(key)}
               </button>
-            </span>
-          ))
-        )}
-      </nav>
-      {(error || listError) && (
-        <Alert
-          type="error"
-          showIcon
-          message={error || listError}
-          className={styles.error}
-          action={
-            <Button
-              size="small"
-              onClick={() => {
-                setError("");
-                refresh();
-              }}
-            >
-              {t("library.retry")}
-            </Button>
-          }
-        />
-      )}
-      <div
-        className={styles.fileRegion}
-        role="region"
-        aria-label={t("library.fileList")}
-        aria-busy={loading}
-        tabIndex={0}
-      >
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th scope="col">{t("library.name")}</th>
-              <th scope="col" className={styles.sizeColumn}>
-                {t("library.size")}
-              </th>
-              <th scope="col" className={styles.dateColumn}>
-                {t("library.modified")}
-              </th>
-              <th scope="col">
-                <span className={styles.srOnly}>{t("library.actions")}</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {!loading &&
-              !listError &&
-              listing.items.map((item) => (
-                <tr key={item.id}>
-                  <td>
-                    <button
-                      type="button"
-                      className={styles.fileName}
-                      onClick={() =>
-                        item.kind === "folder"
-                          ? browse(item.id)
-                          : setPreview(item)
-                      }
-                    >
-                      {item.kind === "folder" ? (
-                        <Folder size={20} />
-                      ) : (
-                        <File size={20} />
-                      )}
-                      <span>{item.name}</span>
-                    </button>
-                  </td>
-                  <td className={styles.sizeColumn}>
-                    {item.kind === "folder"
-                      ? t("library.folder")
-                      : fileSize(item.size_bytes)}
-                  </td>
-                  <td className={styles.dateColumn}>
-                    {formatServerDateTime(item.updated_at, timezone)}
-                  </td>
-                  <td>
-                    <div className={styles.rowActions}>
-                      <button
-                        type="button"
-                        className={styles.iconButton}
-                        aria-label={t(
-                          item.favorite
-                            ? "library.unfavoriteItem"
-                            : "library.favoriteItem",
-                          { name: item.name },
-                        )}
-                        aria-pressed={item.favorite}
-                        onClick={() => void toggleFavorite(item)}
-                      >
-                        <Star
-                          size={17}
-                          fill={item.favorite ? "currentColor" : "none"}
-                        />
-                      </button>
-                      <Dropdown
-                        trigger={["click"]}
-                        menu={{
-                          items: [
-                            ...(item.kind === "file"
-                              ? [
-                                  {
-                                    key: "chat",
-                                    label: t("library.addToChat"),
-                                  },
-                                  {
-                                    key: "download",
-                                    label: t("library.download"),
-                                  },
-                                ]
-                              : []),
-                            { key: "rename", label: t("library.rename") },
-                            {
-                              key: "delete",
-                              label: t("library.delete"),
-                              danger: true,
-                            },
-                          ],
-                          onClick: ({ key }) => {
-                            if (key === "download") void download(item);
-                            else
-                              openDialog({
-                                action: key as "chat" | "rename" | "delete",
-                                item,
-                              });
-                          },
-                        }}
-                      >
-                        <button
-                          type="button"
-                          className={styles.iconButton}
-                          aria-label={t("library.itemActions", {
-                            name: item.name,
-                          })}
-                        >
-                          <MoreHorizontal size={19} />
-                        </button>
-                      </Dropdown>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
-        {loading ? (
-          <div className={styles.empty}>
-            <Spin />
-            <p>{t("library.loading")}</p>
-          </div>
-        ) : !listing.items.length && !error && !listError ? (
-          <div className={styles.empty}>
-            <Folder size={32} />
-            <h3>
-              {t(
-                search || favorite ? "library.noResults" : "library.emptyTitle",
-              )}
-            </h3>
-            <p>
-              {t(
-                search || favorite
-                  ? "library.noResultsHint"
-                  : "library.emptyHint",
-              )}
-            </p>
-            {!search && !favorite && (
-              <Button onClick={() => input.current?.click()}>
-                {t("library.upload")}
+            ))}
+          </nav>
+          <div className={styles.usage} aria-live="polite">
+            <strong>{t("library.storageUsage")}</strong>
+            {usageError ? (
+              <Button type="link" onClick={refresh}>
+                {t("library.retryUsage")}
               </Button>
+            ) : usage ? (
+              <>
+                <span>{fileSize(usage.used_bytes)}</span>
+                <small>
+                  {t("library.storageCount", {
+                    files: usage.file_count,
+                    folders: usage.folder_count,
+                  })}
+                </small>
+              </>
+            ) : (
+              <span>{t("library.loading")}</span>
             )}
           </div>
-        ) : null}
+        </aside>
+        <div className={styles.content}>
+          <h2 className={styles.sectionHeading}>{viewLabel(view)}</h2>
+          {view === "artifacts" ? (
+            <LibraryArtifacts
+              onImported={(item) => {
+                switchView("mine");
+                refresh();
+                setPreview(item);
+              }}
+            />
+          ) : (
+            <>
+              <div className={styles.toolbar}>
+                <Input.Search
+                  className={styles.search}
+                  allowClear
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={t("library.search")}
+                  aria-label={t("library.search")}
+                  onSearch={() => {
+                    setSearch(query.trim());
+                    setPage(1);
+                  }}
+                />
+                <Select
+                  aria-label={t("library.fileType")}
+                  className={styles.filter}
+                  value={fileType}
+                  onChange={(value) => {
+                    setFileType(value);
+                    setPage(1);
+                  }}
+                  options={(
+                    [
+                      "all",
+                      "folder",
+                      "document",
+                      "image",
+                      "audio",
+                      "video",
+                      "other",
+                    ] as const
+                  ).map((value) => ({
+                    value,
+                    label: t(`library.type_${value}`),
+                  }))}
+                />
+                <Select
+                  aria-label={t("library.sort")}
+                  className={styles.filter}
+                  value={sort}
+                  onChange={(value) => {
+                    setSort(value);
+                    setPage(1);
+                  }}
+                  options={(["name", "updated", "accessed"] as const).map(
+                    (value) => ({ value, label: t(`library.sort_${value}`) }),
+                  )}
+                />
+                <div className={styles.toolbarActions}>
+                  {view === "spaces" && !parentId && (
+                    <Button
+                      type="primary"
+                      onClick={() => openDialog({ action: "space" })}
+                    >
+                      {t("library.newSpace")}
+                    </Button>
+                  )}
+                  <Button
+                    icon={<FolderPlus size={16} />}
+                    disabled={!canCreate || uploadProgress !== null}
+                    onClick={() => openDialog({ action: "folder" })}
+                  >
+                    {t("library.newFolder")}
+                  </Button>
+                  <Button
+                    disabled={!canCreate || uploadProgress !== null}
+                    onClick={() => openDialog({ action: "document" })}
+                  >
+                    {t("library.newDocument")}
+                  </Button>
+                  <Button
+                    type="primary"
+                    icon={<Upload size={16} />}
+                    loading={uploadProgress !== null}
+                    disabled={!canCreate}
+                    onClick={() => input.current?.click()}
+                  >
+                    {t("library.upload")}
+                  </Button>
+                  <input
+                    ref={input}
+                    type="file"
+                    multiple
+                    hidden
+                    aria-label={t("library.upload")}
+                    onChange={(event) => void upload(event.target.files)}
+                  />
+                </div>
+              </div>
+              {uploadProgress !== null && (
+                <div className={styles.uploadProgress} role="status">
+                  <span>{t("library.uploading")}</span>
+                  <Progress percent={uploadProgress} size="small" />
+                </div>
+              )}
+              <nav
+                className={styles.breadcrumbs}
+                aria-label={t("library.location")}
+              >
+                <button type="button" onClick={() => browse(null)}>
+                  {viewLabel(view)}
+                </button>
+                {search ? (
+                  <span>/ {t("library.searchResults")}</span>
+                ) : (
+                  listing.breadcrumbs.map((crumb) => (
+                    <span key={crumb.id}>
+                      /{" "}
+                      <button
+                        type="button"
+                        onClick={() => browse(crumb.id)}
+                        aria-current={
+                          crumb.id === parentId ? "page" : undefined
+                        }
+                      >
+                        {crumb.name}
+                      </button>
+                    </span>
+                  ))
+                )}
+              </nav>
+              {(error || listError) && (
+                <Alert
+                  type="error"
+                  showIcon
+                  message={error || listError}
+                  className={styles.error}
+                  action={
+                    <Button
+                      size="small"
+                      onClick={() => {
+                        setError("");
+                        refresh();
+                      }}
+                    >
+                      {t("library.retry")}
+                    </Button>
+                  }
+                />
+              )}
+              <div
+                className={styles.fileRegion}
+                role="region"
+                aria-label={t("library.fileList")}
+                aria-busy={loading}
+                tabIndex={0}
+              >
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t("library.name")}</th>
+                      <th scope="col" className={styles.ownerColumn}>
+                        {t("library.owner")}
+                      </th>
+                      <th scope="col" className={styles.locationColumn}>
+                        {t("library.location")}
+                      </th>
+                      <th scope="col" className={styles.sizeColumn}>
+                        {t("library.size")}
+                      </th>
+                      <th scope="col" className={styles.dateColumn}>
+                        {t(
+                          sort === "accessed"
+                            ? "library.accessed"
+                            : "library.modified",
+                        )}
+                      </th>
+                      <th scope="col">
+                        <span className={styles.srOnly}>
+                          {t("library.actions")}
+                        </span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {!loading &&
+                      !listError &&
+                      listing.items.map((item) => (
+                        <tr key={item.id}>
+                          <th scope="row" className={styles.nameCell}>
+                            <button
+                              type="button"
+                              className={styles.fileName}
+                              onClick={() => openItem(item)}
+                            >
+                              {item.kind === "folder" ? (
+                                <Folder size={20} />
+                              ) : (
+                                <File size={20} />
+                              )}
+                              <span title={item.name}>{item.name}</span>
+                            </button>
+                          </th>
+                          <td
+                            className={styles.ownerColumn}
+                            data-label={t("library.owner")}
+                            title={item.owner_name}
+                          >
+                            {item.owner_name}
+                          </td>
+                          <td
+                            className={styles.locationColumn}
+                            data-label={t("library.location")}
+                            title={item.parent_name}
+                          >
+                            {item.parent_name || t("library.rootFolder")}
+                          </td>
+                          <td
+                            className={styles.sizeColumn}
+                            data-label={t("library.size")}
+                          >
+                            {item.kind === "folder"
+                              ? t("library.folder")
+                              : fileSize(item.size_bytes)}
+                          </td>
+                          <td
+                            className={styles.dateColumn}
+                            data-label={t(
+                              sort === "accessed"
+                                ? "library.accessed"
+                                : "library.modified",
+                            )}
+                          >
+                            {sort === "accessed"
+                              ? item.accessed_at
+                                ? formatServerDateTime(
+                                    item.accessed_at,
+                                    timezone,
+                                  )
+                                : "—"
+                              : formatServerDateTime(item.updated_at, timezone)}
+                          </td>
+                          <td>
+                            <div className={styles.rowActions}>
+                              <button
+                                type="button"
+                                className={styles.iconButton}
+                                aria-label={t(
+                                  item.favorite
+                                    ? "library.unfavoriteItem"
+                                    : "library.favoriteItem",
+                                  { name: item.name },
+                                )}
+                                aria-pressed={item.favorite}
+                                onClick={() => void toggleFavorite(item)}
+                              >
+                                <Star
+                                  size={17}
+                                  fill={item.favorite ? "currentColor" : "none"}
+                                />
+                              </button>
+                              <Dropdown
+                                trigger={["click"]}
+                                menu={{
+                                  items: [
+                                    ...(item.kind === "file"
+                                      ? [
+                                          {
+                                            key: "chat",
+                                            label: t("library.addToChat"),
+                                          },
+                                          {
+                                            key: "download",
+                                            label: t("library.download"),
+                                          },
+                                        ]
+                                      : []),
+                                    ...(item.can_edit
+                                      ? [
+                                          {
+                                            key: "rename",
+                                            label: t("library.rename"),
+                                          },
+                                        ]
+                                      : []),
+                                    ...(item.can_manage
+                                      ? [
+                                          {
+                                            key: "share",
+                                            label: t("library.share"),
+                                          },
+                                          ...(!item.is_space
+                                            ? [
+                                                {
+                                                  key: "move",
+                                                  label: t("library.move"),
+                                                },
+                                              ]
+                                            : []),
+                                        ]
+                                      : []),
+                                    ...(item.can_delete
+                                      ? [
+                                          {
+                                            key: "delete",
+                                            label: t("library.delete"),
+                                            danger: true,
+                                          },
+                                        ]
+                                      : []),
+                                  ],
+                                  onClick: ({ key }) => {
+                                    if (key === "download") void download(item);
+                                    else if (key === "share")
+                                      setShareItem(item);
+                                    else if (key === "move") setMoveItem(item);
+                                    else
+                                      openDialog({
+                                        action: key as
+                                          | "chat"
+                                          | "rename"
+                                          | "delete",
+                                        item,
+                                      });
+                                  },
+                                }}
+                              >
+                                <button
+                                  type="button"
+                                  className={styles.iconButton}
+                                  aria-label={t("library.itemActions", {
+                                    name: item.name,
+                                  })}
+                                >
+                                  <MoreHorizontal size={19} />
+                                </button>
+                              </Dropdown>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+                {loading ? (
+                  <div className={styles.empty}>
+                    <Spin />
+                    <p>{t("library.loading")}</p>
+                  </div>
+                ) : !listing.items.length && !error && !listError ? (
+                  <div className={styles.empty}>
+                    <Folder size={32} />
+                    <h3>
+                      {t(
+                        search || view !== "mine"
+                          ? "library.noResults"
+                          : "library.emptyTitle",
+                      )}
+                    </h3>
+                    <p>
+                      {t(
+                        search || view !== "mine"
+                          ? "library.noResultsHint"
+                          : "library.emptyHint",
+                      )}
+                    </p>
+                    {canCreate && (
+                      <Button onClick={() => input.current?.click()}>
+                        {t("library.upload")}
+                      </Button>
+                    )}
+                  </div>
+                ) : null}
+              </div>
+              {listing.total > PAGE_SIZE && (
+                <Pagination
+                  className={styles.pagination}
+                  current={page}
+                  pageSize={PAGE_SIZE}
+                  total={listing.total}
+                  showSizeChanger={false}
+                  onChange={setPage}
+                />
+              )}
+            </>
+          )}
+          <LibraryGuide key={user?.id ?? "guest"} onBrowse={switchView} />
+        </div>
       </div>
-      {listing.total > PAGE_SIZE && (
-        <Pagination
-          className={styles.pagination}
-          current={page}
-          pageSize={PAGE_SIZE}
-          total={listing.total}
-          showSizeChanger={false}
-          onChange={setPage}
+      {shareItem && (
+        <LibraryShareDialog
+          key={shareItem.id}
+          item={shareItem}
+          onClose={() => {
+            setShareItem(null);
+            refresh();
+          }}
+        />
+      )}
+      {moveItem && (
+        <LibraryMoveDialog
+          key={moveItem.id}
+          item={moveItem}
+          onClose={() => setMoveItem(null)}
+          onMoved={() => {
+            setMoveItem(null);
+            refresh();
+          }}
         />
       )}
       <Modal
@@ -518,6 +809,10 @@ export default function LibraryPage() {
                 `library.${
                   dialog.action === "folder"
                     ? "newFolder"
+                    : dialog.action === "space"
+                    ? "newSpace"
+                    : dialog.action === "document"
+                    ? "newDocument"
                     : dialog.action === "chat"
                     ? "addToChat"
                     : dialog.action
@@ -539,7 +834,10 @@ export default function LibraryPage() {
           disabled:
             dialog?.action === "chat"
               ? !agentId
-              : dialog?.action === "folder" || dialog?.action === "rename"
+              : dialog?.action === "folder" ||
+                dialog?.action === "rename" ||
+                dialog?.action === "space" ||
+                dialog?.action === "document"
               ? !name.trim()
               : false,
         }}
@@ -555,12 +853,16 @@ export default function LibraryPage() {
         {dialogError && (
           <Alert type="error" message={dialogError} className={styles.error} />
         )}
-        {(dialog?.action === "folder" || dialog?.action === "rename") && (
+        {(dialog?.action === "folder" ||
+          dialog?.action === "rename" ||
+          dialog?.action === "space" ||
+          dialog?.action === "document") && (
           <div className={styles.field}>
             <label htmlFor="library-item-name">{t("library.name")}</label>
             <Input
               id="library-item-name"
               autoFocus
+              disabled={busy}
               value={name}
               maxLength={255}
               onChange={(event) => setName(event.target.value)}
@@ -568,6 +870,21 @@ export default function LibraryPage() {
                 if (name.trim()) void submitDialog();
               }}
             />
+          </div>
+        )}
+        {dialog?.action === "document" && (
+          <div className={styles.field}>
+            <label htmlFor="library-document-content">
+              {t("library.documentContent")}
+            </label>
+            <Input.TextArea
+              id="library-document-content"
+              value={documentContent}
+              onChange={(event) => setDocumentContent(event.target.value)}
+              rows={10}
+              disabled={busy}
+            />
+            <p>{t("library.documentHint")}</p>
           </div>
         )}
         {dialog?.action === "delete" && (
@@ -606,7 +923,10 @@ export default function LibraryPage() {
         open={preview !== null}
         title={preview?.name}
         width={960}
-        onCancel={() => setPreview(null)}
+        onCancel={() => {
+          setPreview(null);
+          refresh();
+        }}
         footer={
           preview ? (
             <>

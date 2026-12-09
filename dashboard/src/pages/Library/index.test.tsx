@@ -15,6 +15,15 @@ const mocks = vi.hoisted(() => ({
   update: vi.fn(),
   remove: vi.fn(),
   file: vi.fn(),
+  usage: vi.fn(),
+  visit: vi.fn(),
+  createSpace: vi.fn(),
+  shares: vi.fn(),
+  share: vi.fn(),
+  unshare: vi.fn(),
+  move: vi.fn(),
+  artifacts: vi.fn(),
+  importArtifact: vi.fn(),
   uploadChat: vi.fn(),
   stage: vi.fn(),
   navigate: vi.fn(),
@@ -77,14 +86,20 @@ vi.mock("antd", async (importOriginal) => {
       value,
       onChange,
       options,
+      "aria-label": ariaLabel,
+      disabled,
     }: {
       id: string;
       value?: string;
       onChange: (id: string) => void;
       options: { value: string; label: string }[];
+      "aria-label"?: string;
+      disabled?: boolean;
     }) => (
       <select
         id={id}
+        aria-label={ariaLabel}
+        disabled={disabled}
         value={value || ""}
         onChange={(e) => onChange(e.target.value)}
       >
@@ -110,6 +125,13 @@ const folder: LibraryItem = {
   favorite: false,
   created_at: 1,
   updated_at: 1,
+  owner_name: "Alice",
+  parent_name: "",
+  accessed_at: 1,
+  is_space: false,
+  can_edit: true,
+  can_manage: true,
+  can_delete: true,
 };
 const file: LibraryItem = {
   ...folder,
@@ -122,7 +144,7 @@ const file: LibraryItem = {
 const listing = (
   items: LibraryItem[],
   breadcrumbs: { id: string; name: string }[] = [],
-) => ({ items, breadcrumbs, total: items.length });
+) => ({ items, breadcrumbs, total: items.length, can_write: true });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -132,6 +154,26 @@ beforeEach(() => {
   mocks.update.mockResolvedValue(file);
   mocks.remove.mockResolvedValue(undefined);
   mocks.file.mockResolvedValue(new Blob(["notes"], { type: "text/plain" }));
+  mocks.usage.mockResolvedValue({
+    used_bytes: 10,
+    file_count: 1,
+    folder_count: 1,
+  });
+  mocks.visit.mockResolvedValue(undefined);
+  mocks.createSpace.mockResolvedValue({ ...folder, is_space: true });
+  mocks.shares.mockResolvedValue([]);
+  mocks.share.mockResolvedValue([
+    { user_id: 2, username: "bob", display_name: null, permission: "viewer" },
+  ]);
+  mocks.unshare.mockResolvedValue(undefined);
+  mocks.move.mockResolvedValue(file);
+  mocks.artifacts.mockResolvedValue({
+    path: ".",
+    items: [
+      { path: "result.txt", name: "result.txt", is_dir: false, size_bytes: 5 },
+    ],
+  });
+  mocks.importArtifact.mockResolvedValue(file);
   mocks.uploadChat.mockResolvedValue({
     filename: "notes.txt",
     media_type: "text/plain",
@@ -221,7 +263,7 @@ describe("personal library", () => {
     fireEvent.click(screen.getByRole("button", { name: "library.favorites" }));
     await waitFor(() =>
       expect(mocks.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({ favorite: true, parent_id: null }),
+        expect.objectContaining({ view: "favorites", parent_id: null }),
         expect.any(AbortSignal),
       ),
     );
@@ -314,5 +356,248 @@ describe("personal library", () => {
     expect(
       await screen.findByRole("button", { name: "notes.txt" }),
     ).toBeInTheDocument();
+  });
+
+  it("switches recent/shared scopes and sends server-side type and sort filters", async () => {
+    render(<LibraryPage />);
+    await screen.findByRole("button", { name: "notes.txt" });
+    expect(mocks.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ view: "recent", sort: "accessed" }),
+      expect.any(AbortSignal),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "library.sharedWithMe" }),
+    );
+    fireEvent.change(screen.getByLabelText("library.fileType"), {
+      target: { value: "document" },
+    });
+    fireEvent.change(screen.getByLabelText("library.sort"), {
+      target: { value: "updated" },
+    });
+    await waitFor(() =>
+      expect(mocks.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          view: "shared",
+          file_type: "document",
+          sort: "updated",
+          parent_id: null,
+        }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(
+      within(screen.getByText("library.storageUsage").parentElement!).getByText(
+        "10 B",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps shared viewers from editing, sharing, moving, deleting or uploading", async () => {
+    mocks.list.mockResolvedValue({
+      ...listing([
+        { ...file, can_edit: false, can_manage: false, can_delete: false },
+      ]),
+      can_write: false,
+    });
+    render(<LibraryPage />);
+    await menu("notes.txt");
+    expect(
+      await screen.findByRole("menuitem", { name: "library.download" }),
+    ).toBeInTheDocument();
+    for (const action of ["rename", "share", "move", "delete"])
+      expect(
+        screen.queryByRole("menuitem", { name: `library.${action}` }),
+      ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "library.upload" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "library.newDocument" }),
+    ).toBeDisabled();
+  });
+
+  it("grants an existing account access and revokes it without affecting the owner", async () => {
+    render(<LibraryPage />);
+    await menu("notes.txt");
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "library.share" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const username = within(dialog).getByLabelText("library.shareUsername");
+    await waitFor(() => expect(username).not.toBeDisabled());
+    fireEvent.change(username, { target: { value: " bob " } });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "library.grantShare" }),
+    );
+    await waitFor(() =>
+      expect(mocks.share).toHaveBeenCalledWith("file", "bob", "viewer"),
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", {
+        name: "library.revokeMember: bob",
+      }),
+    );
+    await waitFor(() => expect(mocks.unshare).toHaveBeenCalledWith("file", 2));
+    expect(
+      await within(dialog).findByText("library.noShares"),
+    ).toBeInTheDocument();
+  });
+
+  it("moves an owned file only after choosing a destination", async () => {
+    render(<LibraryPage />);
+    await menu("notes.txt");
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "library.move" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(
+      within(dialog).getByRole("button", { name: "library.moveHere" }),
+    ).toBeDisabled();
+    mocks.list.mockResolvedValue(
+      listing([], [{ id: "folder", name: "Projects" }]),
+    );
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: "Projects" }),
+    );
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("button", { name: "library.moveHere" }),
+      ).not.toBeDisabled(),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "library.moveHere" }),
+    );
+    await waitFor(() =>
+      expect(mocks.move).toHaveBeenCalledWith("file", "folder"),
+    );
+  });
+
+  it("creates a team space and opens its actual folder", async () => {
+    render(<LibraryPage />);
+    await screen.findByRole("button", { name: "notes.txt" });
+    fireEvent.click(screen.getByRole("button", { name: "library.teamSpaces" }));
+    expect(
+      screen.getByRole("button", { name: "library.upload" }),
+    ).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "library.newSpace" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("library.name"), {
+      target: { value: "Research team" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "library.save" }),
+    );
+    await waitFor(() =>
+      expect(mocks.createSpace).toHaveBeenCalledWith("Research team"),
+    );
+    await waitFor(() =>
+      expect(mocks.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ view: "spaces", parent_id: "folder" }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it("creates a real Markdown document using the file upload API", async () => {
+    render(<LibraryPage />);
+    await screen.findByRole("button", { name: "notes.txt" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "library.newDocument" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("library.name"), {
+      target: { value: "Weekly notes" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("library.documentContent"), {
+      target: { value: "# Notes" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "library.save" }),
+    );
+    await waitFor(() =>
+      expect(mocks.upload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Weekly notes.md",
+          size: 7,
+          type: "text/markdown",
+        }),
+        null,
+      ),
+    );
+    await waitFor(() =>
+      expect(mocks.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          view: "mine",
+          parent_id: null,
+          file_type: "all",
+        }),
+        expect.any(AbortSignal),
+      ),
+    );
+  });
+
+  it("shows successfully uploaded files after a partial failure in recent view", async () => {
+    mocks.upload
+      .mockResolvedValueOnce(file)
+      .mockRejectedValueOnce(new Error("second file failed"));
+    render(<LibraryPage />);
+    await screen.findByRole("button", { name: "notes.txt" });
+    fireEvent.change(screen.getByLabelText("library.upload"), {
+      target: {
+        files: [
+          new window.File(["a"], "a.txt"),
+          new window.File(["b"], "b.txt"),
+        ],
+      },
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "second file failed",
+    );
+    await waitFor(() =>
+      expect(mocks.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          view: "mine",
+          parent_id: null,
+          file_type: "all",
+        }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("second file failed");
+  });
+
+  it("imports an artifact using the explicitly selected owned running workspace", async () => {
+    render(<LibraryPage />);
+    await screen.findByRole("button", { name: "notes.txt" });
+    fireEvent.click(
+      screen.getByRole("button", { name: "library.localArtifacts" }),
+    );
+    const picker = screen.getByLabelText("library.artifactAgent");
+    expect(
+      within(picker).queryByText("Other assistant"),
+    ).not.toBeInTheDocument();
+    expect(
+      within(picker).queryByText("Stopped assistant"),
+    ).not.toBeInTheDocument();
+    fireEvent.change(picker, { target: { value: "mine" } });
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "library.importNamed: result.txt",
+      }),
+    );
+    await waitFor(() =>
+      expect(mocks.importArtifact).toHaveBeenCalledWith(
+        "mine",
+        "result.txt",
+        null,
+      ),
+    );
+    await waitFor(() =>
+      expect(mocks.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ view: "mine", parent_id: null }),
+        expect.any(AbortSignal),
+      ),
+    );
+    expect(await screen.findByText("preview")).toBeInTheDocument();
   });
 });
