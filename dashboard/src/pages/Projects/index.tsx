@@ -253,12 +253,22 @@ function ProjectDetail({ id }: { id: string }) {
       .includes(query.trim().toLocaleLowerCase()),
   );
 
-  async function newTask(prefillInput?: string) {
+  async function newTask(prompt?: string) {
     setBusy("create");
     try {
       const thread = await octopThreadsApi.create(id, { rebind: false });
       setActiveAgent(id);
-      navigate(`/chat/${id}/${thread.thread_id}`, { state: { prefillInput } });
+      navigate(`/chat/${id}/${thread.thread_id}`, {
+        state: prompt?.trim()
+          ? {
+              projectTask: {
+                agentId: id,
+                threadId: thread.thread_id,
+                text: prompt.trim(),
+              },
+            }
+          : null,
+      });
       return true;
     } catch (err) {
       message.error(apiErrorMessage(err, t("projects.taskFailed"), t));

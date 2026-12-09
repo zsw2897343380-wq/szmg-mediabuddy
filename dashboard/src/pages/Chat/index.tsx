@@ -39,6 +39,7 @@ import {
   type QueuedChatItem,
 } from "./hooks/useChatMessageQueue";
 import { useChatNavigation } from "./hooks/useChatNavigation";
+import { useProjectTaskSubmission } from "./hooks/useProjectTaskSubmission";
 import { useChatSessionActions } from "./hooks/useChatSessionActions";
 
 import { useChatComposerResources } from "./hooks/useChatComposerResources";
@@ -859,6 +860,32 @@ function ChatPageInner() {
     t,
   });
 
+  const pendingProjectTask = useProjectTaskSubmission({
+    agentId: resolvedAgentId,
+    threadId: activeThreadId,
+    ready:
+      agentChatReady &&
+      !agentsLoading &&
+      !sessionsLoading &&
+      historyHydrated &&
+      !historyLoading &&
+      !historyError,
+    hasActivity: messages.length > 0 || isStreaming,
+    // This is the project's first turn. Use its configured resources directly
+    // rather than racing the asynchronous composer catalogs or saved choices
+    // from another chat. The server still validates resource access.
+    onSend: (text) =>
+      handleSend(text, undefined, {
+        selectedModel: activeAgent?.default_model ?? null,
+        selectedConnectors: activeAgent?.mcp_servers ?? [],
+        selectedKnowledgeBaseIds: activeAgent?.knowledge_base_ids ?? [],
+      }),
+    onRejected: (text) => {
+      prefillInputRef.current = text;
+      chatInputRef.current?.setPrefillText(text);
+    },
+  });
+
   // --- Skill recording workflow ---
   const { interceptUserMessage } = useSkillRecordingWorkflow({
     agentId: resolvedAgentId,
@@ -1418,7 +1445,8 @@ function ChatPageInner() {
       !historyError &&
       (historyLoading || !historyHydrated),
   );
-  const showWelcome = !hasMessages && !awaitingThreadHistory;
+  const showWelcome =
+    !hasMessages && !awaitingThreadHistory && !pendingProjectTask;
 
   useEffect(() => {
     if (showWelcome || !agentChatReady || noAgents) {

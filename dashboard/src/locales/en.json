@@ -10430,6 +10430,6 @@
     "noTemplate": "This project has no starter files. Manage its files in the workspace.",
     "taskPrompt": "New task description",
     "taskPlaceholder": "What would you like to work on? Start a task with your project context.",
-    "composerHint": "Create a private task, then confirm sending in the conversation."
+    "composerHint": "Submit to open a private conversation and start the task."
   }
 }
