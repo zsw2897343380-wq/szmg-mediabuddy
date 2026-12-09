@@ -1,0 +1,205 @@
+"""Project plan metadata and atomic activity records."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from octop.infra.db.pool import DatabasePool
+from octop.infra.db.repos._base import DbRow, map_rows, now_ts
+from octop.infra.utils.ulid import new_ulid
+
+
+@dataclass(frozen=True)
+class ProjectPlanRow:
+    id: str
+    project_id: str
+    creator_user_id: int | None
+    creator_name: str
+    title: str
+    description: str
+    status: str
+    due_date: str | None
+    version: int
+    created_at: int
+    updated_at: int
+
+    @classmethod
+    def from_row(cls, row: DbRow) -> ProjectPlanRow:
+        return cls(
+            id=str(row["plan_id"]),
+            project_id=str(row["project_id"]),
+            creator_user_id=int(row["creator_user_id"])
+            if row["creator_user_id"] is not None
+            else None,
+            creator_name=str(row["creator_name"]),
+            title=str(row["title"]),
+            description=str(row["description"]),
+            status=str(row["status"]),
+            due_date=str(row["due_date"]) if row["due_date"] else None,
+            version=int(row["version"]),
+            created_at=int(row["created_at"]),
+            updated_at=int(row["updated_at"]),
+        )
+
+
+@dataclass(frozen=True)
+class ProjectActivityRow:
+    id: str
+    plan_id: str
+    actor_name: str
+    action: str
+    title: str
+    status: str
+    created_at: int
+
+    @classmethod
+    def from_row(cls, row: DbRow) -> ProjectActivityRow:
+        return cls(
+            id=str(row["activity_id"]),
+            plan_id=str(row["plan_id"]),
+            actor_name=str(row["actor_name"]),
+            action=str(row["action"]),
+            title=str(row["title"]),
+            status=str(row["status"]),
+            created_at=int(row["created_at"]),
+        )
+
+
+class ProjectRepo:
+    def __init__(self, db: DatabasePool) -> None:
+        self._db = db
+
+    def get(self, project_id: str, plan_id: str) -> ProjectPlanRow | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM project_plans WHERE project_id = ? AND plan_id = ?",
+                (project_id, plan_id),
+            ).fetchone()
+        return ProjectPlanRow.from_row(row) if row is not None else None
+
+    def list_plans(
+        self, project_id: str, status: str | None, limit: int, offset: int
+    ) -> tuple[list[ProjectPlanRow], int]:
+        where = "project_id = ?"
+        params: list[object] = [project_id]
+        if status:
+            where += " AND status = ?"
+            params.append(status)
+        with self._db.connect() as conn:
+            total = int(
+                conn.execute(
+                    f"SELECT COUNT(*) AS n FROM project_plans WHERE {where}", params
+                ).fetchone()["n"]
+            )
+            rows = conn.execute(
+                f"SELECT * FROM project_plans WHERE {where} "
+                "ORDER BY created_at DESC, plan_id DESC LIMIT ? OFFSET ?",
+                [*params, limit, offset],
+            ).fetchall()
+        return map_rows(rows, ProjectPlanRow), total
+
+    @staticmethod
+    def _activity(conn: Any, row: ProjectPlanRow, actor_name: str, action: str) -> None:
+        conn.execute(
+            "INSERT INTO project_activities(activity_id, project_id, plan_id, actor_name, "
+            "action, title, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                new_ulid(),
+                row.project_id,
+                row.id,
+                actor_name,
+                action,
+                row.title,
+                row.status,
+                now_ts(),
+            ),
+        )
+
+    def create(
+        self,
+        project_id: str,
+        creator_user_id: int,
+        creator_name: str,
+        *,
+        title: str,
+        description: str,
+        status: str,
+        due_date: str | None,
+    ) -> ProjectPlanRow:
+        ts = now_ts()
+        with self._db.transaction() as conn:
+            row = conn.execute(
+                "INSERT INTO project_plans(plan_id, project_id, creator_user_id, creator_name, "
+                "title, description, status, due_date, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *",
+                (
+                    new_ulid(),
+                    project_id,
+                    creator_user_id,
+                    creator_name,
+                    title,
+                    description,
+                    status,
+                    due_date,
+                    ts,
+                    ts,
+                ),
+            ).fetchone()
+            result = ProjectPlanRow.from_row(row)
+            self._activity(conn, result, creator_name, "created")
+        return result
+
+    def update(
+        self,
+        project_id: str,
+        plan_id: str,
+        version: int,
+        actor_name: str,
+        *,
+        title: str,
+        description: str,
+        status: str,
+        due_date: str | None,
+    ) -> ProjectPlanRow | None:
+        with self._db.transaction() as conn:
+            row = conn.execute(
+                "UPDATE project_plans SET title = ?, description = ?, status = ?, due_date = ?, "
+                "version = version + 1, updated_at = ? "
+                "WHERE project_id = ? AND plan_id = ? AND version = ? RETURNING *",
+                (title, description, status, due_date, now_ts(), project_id, plan_id, version),
+            ).fetchone()
+            if row is None:
+                return None
+            result = ProjectPlanRow.from_row(row)
+            self._activity(conn, result, actor_name, "updated")
+        return result
+
+    def delete(self, project_id: str, plan_id: str, version: int, actor_name: str) -> bool:
+        with self._db.transaction() as conn:
+            row = conn.execute(
+                "DELETE FROM project_plans WHERE project_id = ? AND plan_id = ? "
+                "AND version = ? RETURNING *",
+                (project_id, plan_id, version),
+            ).fetchone()
+            if row is None:
+                return False
+            self._activity(conn, ProjectPlanRow.from_row(row), actor_name, "deleted")
+        return True
+
+    def activities(
+        self, project_id: str, limit: int, offset: int
+    ) -> tuple[list[ProjectActivityRow], int]:
+        with self._db.connect() as conn:
+            total = int(
+                conn.execute(
+                    "SELECT COUNT(*) AS n FROM project_activities WHERE project_id = ?",
+                    (project_id,),
+                ).fetchone()["n"]
+            )
+            rows = conn.execute(
+                "SELECT * FROM project_activities WHERE project_id = ? "
+                "ORDER BY created_at DESC, activity_id DESC LIMIT ? OFFSET ?",
+                (project_id, limit, offset),
+            ).fetchall()
+        return map_rows(rows, ProjectActivityRow), total

@@ -51,6 +51,7 @@ import {
 import ProjectForm from "./ProjectForm";
 import ProjectTemplates from "./ProjectTemplates";
 import ProjectGuide from "./ProjectGuide";
+import ProjectPlanning from "./ProjectPlanning";
 import { projectTaskState } from "./taskState";
 import styles from "./index.module.less";
 
@@ -530,6 +531,7 @@ function ProjectDetail({ id }: { id: string }) {
                 {t("projects.loadMore")}
               </Button>
             )}
+            <ProjectPlanning key={id} projectId={id} />
             {canManage && (
               <div className={styles.sectionTitle}>
                 <Popconfirm

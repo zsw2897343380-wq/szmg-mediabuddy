@@ -10309,5 +10309,35 @@
     "badType": "{{name}} is not supported. Allowed formats: {{formats}}",
     "tooLarge": "{{name}} exceeds the {{size}} MiB limit.",
     "failed": "File upload failed. Please try again."
+  },
+  "projectPlanning": {
+    "title": "Project work plan",
+    "sharedHint": "Plans and their activity are visible to everyone with project access. Creators, project owners and system administrators can edit plans. Conversation content is not included here.",
+    "plans": "Plans",
+    "activity": "Plan activity",
+    "filterStatus": "Filter plan status",
+    "allStatuses": "All statuses",
+    "create": "New plan",
+    "edit": "Edit plan",
+    "itemTitle": "Plan title",
+    "description": "Description",
+    "itemStatus": "Status",
+    "dueDate": "Due date",
+    "due": "Due {{date}}",
+    "creator": "Created by {{name}}",
+    "deleteConfirm": "Delete this plan? Its change history will remain in plan activity.",
+    "empty": "No matching plans",
+    "noActivity": "No plan activity yet",
+    "saveHint": "Your edits have been kept. If someone else changed the plan, close the editor and refresh the list before trying again.",
+    "status": {
+      "todo": "To do",
+      "in_progress": "In progress",
+      "done": "Done"
+    },
+    "events": {
+      "created": "{{name}} created “{{title}}”",
+      "updated": "{{name}} updated “{{title}}”",
+      "deleted": "{{name}} deleted “{{title}}”"
+    }
   }
 }

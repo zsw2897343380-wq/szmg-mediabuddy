@@ -10309,5 +10309,35 @@
     "badType": "{{name}} 格式不支持，请选择：{{formats}}",
     "tooLarge": "{{name}} 超过 {{size}} MiB 大小限制。",
     "failed": "文件上传失败，请重试。"
+  },
+  "projectPlanning": {
+    "title": "项目工作计划",
+    "sharedHint": "事项和变更动态对有项目访问权限的用户可见。创建者、项目所有者和系统管理员可修改事项；对话内容不会出现在这里。",
+    "plans": "计划事项",
+    "activity": "事项动态",
+    "filterStatus": "筛选事项状态",
+    "allStatuses": "全部状态",
+    "create": "新建事项",
+    "edit": "编辑事项",
+    "itemTitle": "事项标题",
+    "description": "事项说明",
+    "itemStatus": "状态",
+    "dueDate": "截止日期",
+    "due": "截止 {{date}}",
+    "creator": "创建者：{{name}}",
+    "deleteConfirm": "删除此事项？变更记录将保留在事项动态中。",
+    "empty": "暂无符合条件的事项",
+    "noActivity": "暂无事项动态",
+    "saveHint": "修改内容已保留。若事项已被其他人更新，请关闭编辑并刷新列表后重试。",
+    "status": {
+      "todo": "待处理",
+      "in_progress": "进行中",
+      "done": "已完成"
+    },
+    "events": {
+      "created": "{{name}} 创建了「{{title}}」",
+      "updated": "{{name}} 更新了「{{title}}」",
+      "deleted": "{{name}} 删除了「{{title}}」"
+    }
   }
 }

@@ -30,6 +30,7 @@ from octop.infra.db.repos.knowledge import KnowledgeRepo
 from octop.infra.db.repos.library import LibraryRepo
 from octop.infra.db.repos.proactive_care_config import ProactiveCareConfigRepo
 from octop.infra.db.repos.profile_avatars import ProfileAvatarRepo
+from octop.infra.db.repos.projects import ProjectRepo
 from octop.infra.db.repos.providers import ProviderRepo
 from octop.infra.db.repos.published_experts import PublishedExpertRepo
 from octop.infra.db.repos.resource_group_grants import ResourceGroupGrantRepo
@@ -88,6 +89,7 @@ class RepoBundle:
     published_expert_repo: PublishedExpertRepo
     knowledge_repo: KnowledgeRepo
     library_repo: LibraryRepo
+    project_repo: ProjectRepo
     file_storage_repo: FileStorageRepo
     voice_provider_repo: SealedVoiceProviderRepo
     care_push_repo: CarePushRepo
@@ -136,6 +138,7 @@ class RepoBundle:
             published_expert_repo=PublishedExpertRepo(db),
             knowledge_repo=KnowledgeRepo(db),
             library_repo=LibraryRepo(db),
+            project_repo=ProjectRepo(db),
             file_storage_repo=FileStorageRepo(db),
             voice_provider_repo=SealedVoiceProviderRepo(VoiceProviderRepo(db), secret_repo),
             care_push_repo=CarePushRepo(db),
