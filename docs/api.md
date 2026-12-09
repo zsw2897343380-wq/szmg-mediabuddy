@@ -198,6 +198,39 @@ exhausted. Tool retry defaults to on, 5 extra attempts, 1s–60s, and only
 retries a tool that raises; the error is then handed back to the model.
 These middleware settings apply the next time the expert starts.
 
+### Project plans and activity
+
+Project metadata remains in `agents` (`kind = "project"`), including its owner,
+visibility, instructions, model/resource configuration and template ID. Project
+conversations remain in `threads`, with message/archive storage using the existing
+history system. Project files use the configured agent workspace backend through
+`BackendWorkspace`; they are not stored in a new project JSON file or in browser
+local storage. Plans and activity use the control-plane database in
+`project_plans` and `project_activities`, with SQLite and PostgreSQL migrations.
+
+All routes below require authentication and current project access. A stopped
+project runtime still supports planning. `project_id` is the project's agent ID.
+
+- `GET /api/projects/{project_id}/plans?status=todo&limit=30&offset=0` returns
+  `{ items, total }`; status is optional (`todo`, `in_progress`, `done`).
+- `POST /api/projects/{project_id}/plans` accepts `title` (1–200 characters),
+  `description` (up to 10,000), `status` (defaults to `todo`) and optional
+  `due_date` (`YYYY-MM-DD`, a calendar date without timezone conversion).
+- `PUT /api/projects/{project_id}/plans/{plan_id}` replaces those fields and
+  requires the last-read `version`. Stale edits return 409.
+- `DELETE /api/projects/{project_id}/plans/{plan_id}?version=…` deletes a plan
+  only if its version still matches. Its activity remains until project deletion.
+- `GET /api/projects/{project_id}/activities?limit=30&offset=0` returns newest
+  first plan-created/updated/deleted events, actor display names and title/status
+  snapshots. Activity is written in the same transaction as the plan change.
+
+All users with project access can create/read plans and read activity. Only the
+plan creator, project owner or administrator can change/delete a plan; each plan
+includes `can_edit`. Revoking project access also revokes access to plans that
+the user previously created. Plan IDs are scoped to the project in every query.
+Private conversations never enter this feed. This is plan activity, not a claim
+that all workspace or project-setting changes are audited here.
+
 ## Skills and skill packages
 
 Skill copy operations create snapshots; they do not keep the source and
@@ -826,3 +859,34 @@ dashboard mirrors every code under `apiErrors.*` in
 | `STORAGE_BACKEND_UNREACHABLE` | 502 | Remote backend connect / list failed |
 | `CONNECTOR_OAUTH_FAILED` | 400 | OAuth flow could not complete |
 | `INTERNAL_ERROR` | 500 | Unhandled exception (logged with traceback) |
+
+## Library
+
+All `/api/library` routes require authentication. Metadata is stored in the
+control-plane database; originals use the configured file storage. Access is
+owner-scoped unless explicitly shared, with no implicit administrator override.
+See [Projects and library](projects-library.md) for storage and permission details.
+
+| Method | Path | Behavior |
+|--------|------|----------|
+| GET | `/library/items` | Browse `view=mine/recent/shared/favorites/spaces`; optional `parent_id`, `q`, `file_type`, `sort`, `limit`, `offset`. Returns items, breadcrumbs, total and current-folder `can_write`. |
+| GET | `/library/usage` | Owned original bytes, file count and folder count; no synthetic quota. |
+| POST | `/library/folders` | Create a folder with `{name,parent_id?}`. |
+| POST | `/library/spaces` | Create an owner-managed team space with `{name}`. |
+| POST | `/library/files` | Multipart `file` and optional `parent_id`; preserves original bytes. |
+| PATCH | `/library/items/{id}` | Rename (`name`) or set this user's `favorite`. |
+| POST | `/library/items/{id}/move` | Owner-only move with `{parent_id}`; null targets My files. Rejects cycles and duplicate names. |
+| POST | `/library/items/{id}/visit` | Record this user's last visit. |
+| GET | `/library/items/{id}/file` | Read/download original bytes; records a personal visit. Active content is attachment-only. |
+| DELETE | `/library/items/{id}` | Delete an item and descendants, including originals and grants. |
+| GET | `/library/items/{id}/shares` | Owner-only direct invitation list. |
+| PUT | `/library/items/{id}/shares` | Owner-only `{username,permission}` invitation/update; permission is `viewer` or `editor`. |
+| DELETE | `/library/items/{id}/shares/{user_id}` | Revoke the direct invitation. Other inherited grants remain effective. |
+| GET | `/library/artifacts` | Explicit `agent_id` and workspace-relative `path`; running workspace owner permissions apply. |
+| POST | `/library/import` | `{agent_id,path,parent_id?}` copies a workspace artifact into the library, preserving the source. |
+
+Folder sharing inherits to descendants. Viewers may read and maintain their own
+favorites; editors may upload and change descendants. Only the owner can manage
+invitations, move items, or remove a directly shared root. Item responses include
+`can_edit`, `can_manage`, `can_delete`, owner/parent display names and per-user
+`accessed_at`. An inaccessible ancestor's name is never returned.
