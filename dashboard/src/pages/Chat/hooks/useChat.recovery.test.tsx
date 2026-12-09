@@ -7,6 +7,7 @@ import { useChat } from "./useChat";
 import "./useSessions";
 
 const thread = "long-task-recovery";
+const otherThread = "h5-other-thread";
 
 class Socket {
   static instances: Socket[] = [];
@@ -56,6 +57,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   store.removeSession(thread);
+  store.removeSession(otherThread);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -97,6 +99,46 @@ async function startSearch() {
   });
   return { socket, sent };
 }
+
+it("keeps a background reply isolated when H5 switches to a new chat or history", async () => {
+  const { result, rerender } = renderHook(
+    ({ id }: { id: string | null }) => useChat(id, "agent"),
+    { initialProps: { id: thread as string | null } },
+  );
+  const { socket } = await startSearch();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(50);
+  });
+  expect(result.current.isStreaming).toBe(true);
+  rerender({ id: null });
+  expect(result.current.isStreaming).toBe(false);
+  expect(result.current.messages).toEqual([]);
+  act(() => {
+    store.setMessages(otherThread, [
+      {
+        id: "older",
+        role: "assistant",
+        content: "another conversation",
+        timestamp: 1,
+      },
+    ]);
+  });
+  rerender({ id: otherThread });
+  await act(async () => {
+    socket.frame({ type: "token", content: " in the background" });
+    await vi.advanceTimersByTimeAsync(50);
+  });
+  expect(result.current.messages.at(-1)?.content).toBe("another conversation");
+  expect(result.current.isStreaming).toBe(false);
+  rerender({ id: thread });
+  expect(result.current.isStreaming).toBe(true);
+  expect(result.current.messages.at(-1)?.content).toContain(
+    "in the background",
+  );
+  expect(socket.sent.map((frame) => JSON.parse(frame).type)).not.toContain(
+    "cancel",
+  );
+});
 
 it("fetches the completed answer when the task finished during a disconnect", async () => {
   const { result } = renderHook(() => useChat(thread, "agent"));

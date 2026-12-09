@@ -285,7 +285,10 @@ export default function EmbeddedDyxz() {
   // link gets the same native login gate as a menu click, before any page API.
   const enterPage = useRef<(silent?: boolean) => void>(() => {});
   enterPage.current = (silent = false) => {
-    void withIdentity(async () => setBusinessAuthorized(true), { silent });
+    void withIdentity(async () => setBusinessAuthorized(true), {
+      silent,
+      allowStreaming: true,
+    });
   };
   useEffect(() => {
     setBusinessAuthorized(false);
@@ -361,7 +364,8 @@ export default function EmbeddedDyxz() {
   }
 
   function newChat() {
-    if (busy || chat.isStreaming) return;
+    if (busy) return;
+    // Streams remain in their chatStore sessions when the visible thread changes.
     starters.reset();
     setOffset(0);
     setThreadId(null);
@@ -378,26 +382,32 @@ export default function EmbeddedDyxz() {
       setNotice(t("embedded.guestHistory"));
       return;
     }
-    void withIdentity(async (signal, changed) => {
-      const agent = await resolveAgent(signal, changed);
-      const rows = await octopThreadsApi.list(agent);
-      assertActive(signal);
-      setHistory(rows.filter((row) => row.owned !== false));
-    });
+    void withIdentity(
+      async (signal, changed) => {
+        const agent = await resolveAgent(signal, changed);
+        const rows = await octopThreadsApi.list(agent);
+        assertActive(signal);
+        setHistory(rows.filter((row) => row.owned !== false));
+      },
+      { allowStreaming: true },
+    );
   }
 
   function openThread(id: string) {
-    void withIdentity(async (signal, changed) => {
-      if (changed) {
+    void withIdentity(
+      async (signal, changed) => {
+        if (changed) {
+          setSheet(null);
+          return;
+        }
+        assertActive(signal);
+        ownedSessions.current.add(id);
+        setThreadId(id);
         setSheet(null);
-        return;
-      }
-      assertActive(signal);
-      ownedSessions.current.add(id);
-      setThreadId(id);
-      setSheet(null);
-      stickToBottom.current = true;
-    });
+        stickToBottom.current = true;
+      },
+      { allowStreaming: true },
+    );
   }
 
   return (
@@ -417,7 +427,7 @@ export default function EmbeddedDyxz() {
               <button
                 type="button"
                 aria-label={t("embedded.newChat")}
-                disabled={busy || chat.isStreaming}
+                disabled={busy}
                 onClick={newChat}
               >
                 <SquarePlus size={22} />
@@ -455,7 +465,7 @@ export default function EmbeddedDyxz() {
               <button
                 type="button"
                 aria-label={t("embedded.back")}
-                disabled={busy || chat.isStreaming}
+                disabled={busy}
                 onClick={() => {
                   if (threadId) newChat();
                   else window.history.back();
@@ -466,7 +476,7 @@ export default function EmbeddedDyxz() {
               <button
                 type="button"
                 aria-label={t("embedded.history")}
-                disabled={busy || chat.isStreaming}
+                disabled={busy}
                 onClick={showHistory}
               >
                 <Clock3 size={21} />
@@ -478,7 +488,7 @@ export default function EmbeddedDyxz() {
                 <button
                   type="button"
                   aria-label={t("embedded.features")}
-                  disabled={busy || chat.isStreaming}
+                  disabled={busy}
                   onClick={() => setSheet("features")}
                 >
                   <Menu size={21} />
@@ -487,7 +497,7 @@ export default function EmbeddedDyxz() {
               <button
                 type="button"
                 aria-label={t("embedded.newChat")}
-                disabled={busy || chat.isStreaming}
+                disabled={busy}
                 onClick={newChat}
               >
                 <SquarePlus size={22} />
@@ -782,7 +792,7 @@ export default function EmbeddedDyxz() {
               <EmbeddedNavigation
                 user={user}
                 config={menus?.h5}
-                disabled={busy || chat.isStreaming}
+                disabled={busy}
                 onNavigate={(path) => {
                   setSheet(null);
                   if (path === "/chat") newChat();
@@ -794,7 +804,7 @@ export default function EmbeddedDyxz() {
                 <button
                   type="button"
                   key={item.thread_id}
-                  disabled={busy || chat.isStreaming}
+                  disabled={busy}
                   onClick={() => openThread(item.thread_id)}
                 >
                   {item.title || t("embedded.newChat")}

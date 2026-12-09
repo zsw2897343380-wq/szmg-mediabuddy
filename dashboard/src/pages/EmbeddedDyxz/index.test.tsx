@@ -22,6 +22,9 @@ const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   session: vi.fn(),
   streaming: false,
+  streamingThread: null as string | null,
+  cancel: vi.fn(),
+  reset: vi.fn(),
   menus: null as MenuConfig | null,
   resume: vi.fn(),
 }));
@@ -66,9 +69,12 @@ vi.mock("../../api/modules/auth", () => ({
     result.mfa_required === true,
 }));
 vi.mock("../Chat/hooks/useChat", () => ({
-  useChat: () => ({
+  useChat: (threadId: string | null) => ({
     messages: [],
-    isStreaming: mocks.streaming,
+    isStreaming:
+      mocks.streaming ||
+      (threadId !== null && threadId === mocks.streamingThread),
+    cancelStream: mocks.cancel,
     loadHistory: mocks.load,
     sendMessage: mocks.send,
     resumeHitl: mocks.resume,
@@ -76,7 +82,7 @@ vi.mock("../Chat/hooks/useChat", () => ({
 }));
 vi.mock("../Chat/hooks/chatStore", () => ({
   removeSession: mocks.remove,
-  resetChatSessions: vi.fn(),
+  resetChatSessions: mocks.reset,
 }));
 vi.mock("../../hooks/useServerCapabilities", () => ({
   useServerCapabilities: () => ({ mobileEnabled: false }),
@@ -134,6 +140,7 @@ beforeEach(() => {
   mocks.menus = null;
   vi.clearAllMocks();
   mocks.streaming = false;
+  mocks.streamingThread = null;
   setEmbeddedToken("");
   mocks.native.mockResolvedValue({ uid: "member-1", token: "native-1" });
   mocks.silent.mockRejectedValue(new Error("signed out"));
@@ -403,6 +410,71 @@ describe("embedded chat login gate", () => {
         .value,
     ).toBe("");
   });
+  it.each(["newChat", "back"] as const)(
+    "allows %s during a reply and sends the next message to a new thread",
+    async (entry) => {
+      const { rerender } = render(<EmbeddedDyxz />);
+      compose();
+      send();
+      await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+      mocks.streamingThread = "thread-1";
+      rerender(<EmbeddedDyxz />);
+      const button = screen.getByRole("button", { name: zh.embedded[entry] });
+      expect(button).toBeEnabled();
+      fireEvent.click(button);
+      expect(screen.getByRole("heading", { name: "MediaBuddy" })).toBeTruthy();
+      mocks.create.mockResolvedValueOnce({ thread_id: "thread-2" });
+      compose("另一项任务");
+      send();
+      await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
+      expect(mocks.send.mock.calls[1][4]).toBe("thread-2");
+      expect(mocks.cancel).not.toHaveBeenCalled();
+      expect(mocks.remove).not.toHaveBeenCalled();
+      expect(mocks.reset).not.toHaveBeenCalled();
+    },
+  );
+
+  it("opens history and switches away and back while the original reply continues", async () => {
+    mocks.history.mockResolvedValue([
+      { thread_id: "thread-1", title: "正在回复的任务", owned: true },
+      { thread_id: "older-thread", title: "历史任务内容", owned: true },
+      { thread_id: "foreign-thread", title: "其他人的任务", owned: false },
+    ]);
+    const { rerender } = render(<EmbeddedDyxz />);
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    mocks.streamingThread = "thread-1";
+    rerender(<EmbeddedDyxz />);
+    compose("不能重复发送");
+    fireEvent.submit(screen.getByRole("textbox").closest("form")!);
+    expect(mocks.send).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.history }));
+    const older = await screen.findByRole("button", { name: "历史任务内容" });
+    await waitFor(() => expect(older).toBeEnabled());
+    expect(mocks.history).toHaveBeenCalledWith("private-1");
+    expect(screen.queryByRole("button", { name: "其他人的任务" })).toBeNull();
+    fireEvent.click(older);
+    await waitFor(() =>
+      expect(mocks.load).toHaveBeenLastCalledWith("older-thread"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.history }));
+    const original = await screen.findByRole("button", {
+      name: "正在回复的任务",
+    });
+    await waitFor(() => expect(original).toBeEnabled());
+    fireEvent.click(original);
+    await waitFor(() =>
+      expect(mocks.load).toHaveBeenLastCalledWith("thread-1"),
+    );
+    expect(
+      screen.getByRole("button", { name: zh.embedded.stop }),
+    ).toBeEnabled();
+    expect(mocks.cancel).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+    expect(mocks.reset).not.toHaveBeenCalled();
+  });
+
   it("gates direct feature links and lets a cancelled login retry", async () => {
     mocks.native.mockRejectedValueOnce(new Error("cancelled"));
     render(<EmbeddedDyxz path="/knowledge-bases" />);
