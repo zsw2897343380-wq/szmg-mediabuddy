@@ -29,6 +29,7 @@ def defaults() -> MenuConfig:
         root_order=[
             "chat",
             "c_capabilities",
+            "projects",
             "tasks",
             "knowledge-bases",
             "library",
@@ -73,10 +74,11 @@ def _load_state(raw: str | None) -> MenuState:
     for state_key in ("draft", "published"):
         for surface_key in ("pc", "h5"):
             surface = data[state_key][surface_key]
-            if not any(item["key"] == "library" for item in surface["items"]):
-                surface["items"].append(MenuItem(key="library").model_dump())
-                if surface.get("root_order"):
-                    surface["root_order"].append("library")
+            for key in ("library", "projects"):
+                if not any(item["key"] == key for item in surface["items"]):
+                    surface["items"].append(MenuItem(key=key).model_dump())
+                    if surface.get("root_order"):
+                        surface["root_order"].append(key)
     return MenuState.model_validate(data)
 
 

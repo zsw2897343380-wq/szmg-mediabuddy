@@ -81,6 +81,7 @@ describe("published client navigation", () => {
       web.key,
       "chat",
       "web_abcdefgh",
+      "projects",
       "library",
     ]);
     expect(items[0]).toMatchObject({
@@ -95,7 +96,7 @@ describe("published client navigation", () => {
         { ...configured, groups: [{ ...surface.groups[0], enabled: false }] },
         "zh",
       ).flatMap((section) => section.items.map((item) => item.key)),
-    ).toEqual([web.key, "chat", "library"]);
+    ).toEqual([web.key, "chat", "projects", "library"]);
     const invalid = {
       ...configured,
       items: [...surface.items, { ...web, url: "javascript:alert(1)" }],

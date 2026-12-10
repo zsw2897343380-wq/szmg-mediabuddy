@@ -18,6 +18,7 @@ from pydantic import (
 MENU_KEYS = (
     "chat",
     "experts",
+    "projects",
     "tasks",
     "knowledge-bases",
     "library",

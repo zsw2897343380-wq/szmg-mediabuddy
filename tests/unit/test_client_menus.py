@@ -57,11 +57,14 @@ def test_default_capability_children_share_one_parent() -> None:
         assert all(item.enabled for item in children)
 
 
-def test_legacy_menus_gain_library_without_resetting_customizations(repo: SettingsRepo) -> None:
+@pytest.mark.parametrize("key", ["library", "projects"])
+def test_legacy_menus_gain_new_entries_without_resetting_customizations(
+    repo: SettingsRepo, key: str
+) -> None:
     config = defaults().model_dump()
     for surface in config.values():
-        surface["items"] = [item for item in surface["items"] if item["key"] != "library"]
-        surface["root_order"].remove("library")
+        surface["items"] = [item for item in surface["items"] if item["key"] != key]
+        surface["root_order"].remove(key)
         surface["items"][0].update(name="我的助手", name_en="My assistants")
     raw = json.dumps({"revision": 7, "draft": config, "published": config})
     repo.set(KEY, raw)
@@ -71,13 +74,52 @@ def test_legacy_menus_gain_library_without_resetting_customizations(repo: Settin
     for current in (state.draft, state.published):
         for surface in (current.pc, current.h5):
             assert surface.items[0].name == "我的助手"
-            assert surface.items[-1].key == "library"
+            assert surface.items[-1].key == key
             assert surface.items[-1].enabled
             assert surface.root_order[:-1] == config["pc"]["root_order"]
     assert state.published.h5.menu_visible is False
     saved = save(repo, state.draft, 7, publish=True)
     assert saved.revision == 8
-    assert len([item for item in read_state(repo).published.pc.items if item.key == "library"]) == 1
+    assert len([item for item in read_state(repo).published.pc.items if item.key == key]) == 1
+
+
+def test_projects_can_be_customized_independently_on_pc_and_h5(repo: SettingsRepo) -> None:
+    config = defaults()
+    pc = next(item for item in config.pc.items if item.key == "projects")
+    h5 = next(item for item in config.h5.items if item.key == "projects")
+    pc.name, pc.name_en = "我的项目", "My projects"
+    pc.group = "settings"
+    config.pc.root_order.remove("projects")
+    h5.enabled = False
+    save(repo, config, 0, publish=False)
+    assert read_state(repo).draft == config
+    assert read_state(repo).published == defaults()
+    save(repo, config, 1, publish=True)
+    assert read_state(repo).published == config
+
+
+def test_legacy_menus_gain_both_entries_through_api(repo: SettingsRepo) -> None:
+    config = defaults().model_dump()
+    for surface in config.values():
+        surface["items"] = [
+            item for item in surface["items"] if item["key"] not in {"library", "projects"}
+        ]
+        del surface["root_order"]
+    raw = json.dumps({"revision": 7, "draft": config, "published": config})
+    repo.set(KEY, raw)
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+    app.dependency_overrides[get_server] = lambda: SimpleNamespace(
+        services=SimpleNamespace(settings_repo=repo)
+    )
+    with TestClient(app) as client:
+        response = client.get("/api/client-menus")
+    assert response.status_code == 200
+    published = MenuConfig.model_validate(response.json())
+    for surface in (published.pc, published.h5):
+        assert surface.root_order == []
+        assert [item.key for item in surface.items][-2:] == ["library", "projects"]
+    assert repo.get(KEY) == raw
 
 
 def test_root_order_survives_draft_and_publication(repo: SettingsRepo) -> None:

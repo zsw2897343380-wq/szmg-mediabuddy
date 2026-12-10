@@ -132,6 +132,45 @@ it("validates web addresses and adds a PC draft without changing H5", async () =
   expect(saved.h5.items).toEqual(mocks.config!.h5.items);
 });
 
+it("lists projects on PC and H5 and saves their switches independently", async () => {
+  for (const surface of [mocks.config!.pc, mocks.config!.h5]) {
+    surface.items.push({
+      key: "projects",
+      name: "",
+      name_en: "",
+      icon: "",
+      enabled: true,
+      group: null,
+    });
+    surface.root_order?.push("projects");
+  }
+  render(
+    <MemoryRouter>
+      <ClientConfigPage />
+    </MemoryRouter>,
+  );
+  const pc = await screen.findByRole("switch", {
+    name: "clientMenus.enableItem:projects.title",
+  });
+  expect(pc).toBeChecked();
+  fireEvent.click(pc);
+  fireEvent.click(screen.getByRole("tab", { name: "clientMenus.h5" }));
+  expect(
+    screen.getByRole("switch", {
+      name: "clientMenus.enableItem:projects.title",
+    }),
+  ).toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "clientMenus.save" }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  const saved = mocks.save.mock.calls[0][0] as MenuConfig;
+  expect(saved.pc.items.find((item) => item.key === "projects")?.enabled).toBe(
+    false,
+  );
+  expect(saved.h5.items.find((item) => item.key === "projects")?.enabled).toBe(
+    true,
+  );
+});
+
 it("toggles all child menus when a parent group is toggled", async () => {
   mocks.config!.pc = {
     menu_visible: true,
