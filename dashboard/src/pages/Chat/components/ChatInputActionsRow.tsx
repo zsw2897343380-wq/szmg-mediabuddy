@@ -23,6 +23,7 @@ import {
   Bot,
   Plus,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Route,
@@ -88,7 +89,10 @@ type CompactPickerKey =
   | "shortcut"
   | "upload";
 
-type ToolbarPickerKey = Exclude<CompactPickerKey, "shortcut" | "upload">;
+type ToolbarPickerKey = Exclude<
+  CompactPickerKey,
+  "model" | "shortcut" | "upload"
+>;
 
 function resolveModelLogo(model: {
   provider_name: string;
@@ -290,6 +294,7 @@ export default function ChatInputActionsRow({
   );
   const [plusPanelAlignBottom, setPlusPanelAlignBottom] = useState(false);
   const [modelQuery, setModelQuery] = useState("");
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [preferredModelRef, setPreferredModelRef] = useState<string | null>(
     null,
   );
@@ -442,7 +447,6 @@ export default function ChatInputActionsRow({
   const overflowKeys = (
     [
       showModePicker ? "mode" : null,
-      showModelPicker ? "model" : null,
       showConnectorPicker ? "connector" : null,
       showKnowledgePicker ? "knowledge" : null,
       showSkillPicker ? "skill" : null,
@@ -472,6 +476,7 @@ export default function ChatInputActionsRow({
   const closePlusMenu = () => {
     setOverflowPopoverOpen(false);
     setInlinePicker(null);
+    setModelPickerOpen(false);
     closeCompactPicker();
   };
 
@@ -887,33 +892,6 @@ export default function ChatInputActionsRow({
                   : sessionMode
                 : t(`chat.conversationMode.${conversationMode}`)}
             </span>
-            <ChevronRight size={16} />
-          </span>
-        </button>
-      )}
-      {showModelPicker && (
-        <button
-          type="button"
-          className={cx(
-            styles.mobileOverflowItem,
-            compactPicker === "model" && styles.mobileOverflowItemActive,
-          )}
-          title={settingsLockedHint}
-          onClick={() => {
-            if (lockThreadSettings) return;
-            openCompactPicker("model");
-          }}
-        >
-          <span className={styles.mobileOverflowItemMain}>
-            <Cpu size={16} />
-            <span>{t("chat.selectModel", "Model")}</span>
-          </span>
-          <span className={styles.mobileOverflowItemMeta}>
-            <Tooltip title={selectedModelTriggerLabel} mouseEnterDelay={0.4}>
-              <span className={styles.mobileOverflowItemMetaLabel}>
-                {selectedModelTriggerLabel}
-              </span>
-            </Tooltip>
             <ChevronRight size={16} />
           </span>
         </button>
@@ -1518,6 +1496,46 @@ export default function ChatInputActionsRow({
               </button>
             </Tooltip>
           </>
+        )}
+        {showModelPicker && (
+          <Popover
+            trigger="click"
+            placement="topRight"
+            open={modelPickerOpen}
+            onOpenChange={setModelPickerOpen}
+            overlayClassName={styles.skillPickerPopover}
+            content={modelMenu}
+          >
+            <button
+              className={styles.modelPickerTrigger}
+              type="button"
+              aria-label={t("chat.selectModel", "选择模型")}
+              aria-expanded={modelPickerOpen}
+              title={settingsLockedHint}
+              disabled={lockThreadSettings}
+            >
+              {selectedModel ? (
+                <img
+                  src={resolveModelLogo(
+                    availableModels?.find(
+                      (model) => modelOptionValue(model) === selectedModel,
+                    ) ?? {
+                      provider_name: selectedModel.split("/")[0] || "",
+                      provider_kind: "",
+                    },
+                  )}
+                  alt=""
+                  className={styles.modelPickerTriggerIcon}
+                />
+              ) : (
+                <Cpu size={15} aria-hidden />
+              )}
+              <span className={styles.modelPickerTriggerLabel}>
+                {selectedModelTriggerLabel}
+              </span>
+              <ChevronDown size={13} aria-hidden />
+            </button>
+          </Popover>
         )}
         <Tooltip
           title={

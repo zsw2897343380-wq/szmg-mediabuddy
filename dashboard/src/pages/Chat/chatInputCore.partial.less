@@ -240,6 +240,12 @@
     gap: 4px;
     flex-shrink: 0;
   }
+
+  .modelPickerTrigger {
+    max-width: min(150px, 36vw);
+    gap: 4px;
+    padding: 0 7px;
+  }
 }
 
 .textarea {
@@ -273,6 +279,56 @@
   flex-shrink: 0;
   order: 3;
   margin-left: auto;
+}
+
+.modelPickerTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--fn-border-secondary, rgba(0, 0, 0, 0.1));
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fn-text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition:
+    color var(--fn-transition-fast),
+    background var(--fn-transition-fast),
+    border-color var(--fn-transition-fast);
+
+  &:hover {
+    background: var(--fn-bg-hover);
+    border-color: var(--fn-border-primary, rgba(0, 0, 0, 0.18));
+    color: var(--fn-text-primary);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--fn-color-brand);
+    outline-offset: 2px;
+  }
+}
+
+.modelPickerTriggerIcon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  object-fit: contain;
+}
+
+.modelPickerTriggerLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .secondaryBtn {
