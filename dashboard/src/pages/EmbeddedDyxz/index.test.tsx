@@ -200,6 +200,7 @@ describe("embedded chat login gate", () => {
   });
 
   it("shows the feature entry only when published H5 configuration enables it", async () => {
+    mocks.silent.mockResolvedValue({ uid: "member-1", token: "native-1" });
     const surface = {
       menu_visible: true,
       groups: [],
@@ -241,9 +242,9 @@ describe("embedded chat login gate", () => {
     mocks.menus = { pc: surface, h5: surface };
     render(<EmbeddedDyxz />);
     fireEvent.click(screen.getByRole("button", { name: zh.embedded.features }));
-    expect(
-      await screen.findByRole("button", { name: "定时任务" }),
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "定时任务" })).toBeEnabled(),
+    );
     expect(
       screen.queryByRole("button", { name: zh.capabilityCenter.title }),
     ).not.toBeInTheDocument();
@@ -374,8 +375,83 @@ describe("embedded chat login gate", () => {
     expect(mocks.silent).toHaveBeenCalledTimes(1);
     expect(mocks.native).not.toHaveBeenCalled();
   });
-  it("removes protected pages on session expiry and offers native login again", async () => {
-    mocks.silent.mockResolvedValueOnce({
+  it("validates login at entry before enabling menus and shares it across home and business pages", async () => {
+    const surface = {
+      menu_visible: true,
+      groups: [],
+      items: [
+        {
+          key: "tasks",
+          name: "定时任务",
+          name_en: "Scheduled tasks",
+          icon: "clock",
+          enabled: true,
+          group: null,
+        },
+      ],
+    };
+    mocks.menus = { pc: surface, h5: surface };
+    let resolveNative!: (value: unknown) => void;
+    let resolveSession!: (value: unknown) => void;
+    mocks.silent.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveNative = resolve;
+      }),
+    );
+    mocks.session.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSession = resolve;
+      }),
+    );
+    render(<EmbeddedDyxz />);
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.features }));
+    const entry = await screen.findByRole("button", { name: "定时任务" });
+    expect(entry).toBeDisabled();
+    await act(async () =>
+      resolveNative({ uid: "member-1", token: "native-1" }),
+    );
+    await waitFor(() => expect(mocks.session).toHaveBeenCalledOnce());
+    expect(getEmbeddedToken()).toBe("octop-1");
+    expect(entry).toBeDisabled();
+    expect(screen.queryByText("business-page")).toBeNull();
+    await act(async () =>
+      resolveSession({
+        id: 1,
+        username: "tester",
+        role: "user",
+        permissions: ["tasks"],
+      }),
+    );
+    const authorizedEntry = screen.getByRole("button", { name: "定时任务" });
+    expect(authorizedEntry).toBeEnabled();
+    fireEvent.click(authorizedEntry);
+    await screen.findByText("business-page");
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.home }));
+    fireEvent.click(screen.getByRole("button", { name: zh.embedded.features }));
+    fireEvent.click(await screen.findByRole("button", { name: "定时任务" }));
+    await screen.findByText("business-page");
+    expect(getEmbeddedToken()).toBe("octop-1");
+    expect(mocks.silent).toHaveBeenCalledOnce();
+    expect(mocks.exchange).toHaveBeenCalledOnce();
+    expect(mocks.session).toHaveBeenCalledOnce();
+    expect(mocks.native).not.toHaveBeenCalled();
+  });
+  it("silently renews the entry session while on the home page", async () => {
+    mocks.silent.mockResolvedValue({ uid: "member-1", token: "native-1" });
+    render(<EmbeddedDyxz />);
+    await waitFor(() => expect(getEmbeddedToken()).toBe("octop-1"));
+    mocks.exchange.mockResolvedValue({
+      access_token: "renewed-octop",
+      expires_in: 3600,
+    });
+    act(() => window.dispatchEvent(new Event(UNAUTHORIZED_EVENT)));
+    await waitFor(() => expect(getEmbeddedToken()).toBe("renewed-octop"));
+    expect(mocks.silent).toHaveBeenCalledTimes(2);
+    expect(mocks.native).not.toHaveBeenCalled();
+    expect(screen.queryByText(zh.embedded.sessionExpired)).toBeNull();
+  });
+  it("silently renews an expired business session without a login prompt", async () => {
+    mocks.silent.mockResolvedValue({
       uid: "member-1",
       token: "native-1",
     });
@@ -386,10 +462,11 @@ describe("embedded chat login gate", () => {
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     });
     expect(screen.queryByText("business-page")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "登录并继续" }));
+    expect(screen.queryByRole("button", { name: "登录并继续" })).toBeNull();
+    expect(screen.queryByText(zh.embedded.sessionExpired)).toBeNull();
     await screen.findByText("business-page");
-    expect(mocks.silent).toHaveBeenCalledTimes(1);
-    expect(mocks.native).toHaveBeenCalledTimes(1);
+    expect(mocks.silent).toHaveBeenCalledTimes(2);
+    expect(mocks.native).not.toHaveBeenCalled();
   });
   it("hides the feature menu and starts a new task directly", async () => {
     render(<EmbeddedDyxz />);
@@ -475,18 +552,49 @@ describe("embedded chat login gate", () => {
     expect(mocks.reset).not.toHaveBeenCalled();
   });
 
-  it("gates direct feature links and lets a cancelled login retry", async () => {
-    mocks.native.mockRejectedValueOnce(new Error("cancelled"));
-    render(<EmbeddedDyxz path="/knowledge-bases" />);
-    await screen.findByRole("button", { name: "登录并继续" });
+  it.each(["/experts", "/projects", "/tasks", "/library", "/knowledge-bases"])(
+    "silently authenticates %s without flashing a login button or message",
+    async (path) => {
+      let resolve!: (value: unknown) => void;
+      mocks.silent.mockReturnValueOnce(
+        new Promise((done) => {
+          resolve = done;
+        }),
+      );
+      render(<EmbeddedDyxz path={path} />);
+      expect(screen.queryByText("business-page")).toBeNull();
+      expect(screen.queryByRole("button", { name: "登录并继续" })).toBeNull();
+      expect(screen.queryByText(zh.embedded.loginRequired)).toBeNull();
+      expect(screen.queryByText(zh.embedded.authenticating)).toBeNull();
+      await act(async () => resolve({ uid: "member-1", token: "native-1" }));
+      await screen.findByText("business-page");
+      expect(mocks.silent).toHaveBeenCalledTimes(1);
+      expect(mocks.native).not.toHaveBeenCalled();
+    },
+  );
+  it("keeps failed silent login quiet and does not load protected pages", async () => {
+    render(<EmbeddedDyxz path="/tasks" />);
+    await waitFor(() => expect(mocks.silent).toHaveBeenCalledOnce());
     expect(screen.queryByText("business-page")).toBeNull();
-    expect(screen.queryByText(zh.embedded.authenticating)).toBeNull();
-    expect(mocks.silent).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "登录并继续" })).toBeNull();
+    expect(screen.queryByText(zh.embedded.loginRequired)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(mocks.native).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "登录并继续" }));
-    await screen.findByRole("button", { name: "登录并继续" });
-    fireEvent.click(screen.getByRole("button", { name: "登录并继续" }));
-    await screen.findByText("business-page");
+    expect(mocks.exchange).not.toHaveBeenCalled();
+  });
+  it("does not show or bypass an MFA challenge during silent page login", async () => {
+    mocks.silent.mockResolvedValue({ uid: "member-1", token: "native-1" });
+    mocks.exchange.mockResolvedValue({
+      mfa_required: true,
+      methods: ["totp"],
+      mfa_token: "challenge",
+    });
+    render(<EmbeddedDyxz path="/tasks" />);
+    await waitFor(() => expect(mocks.exchange).toHaveBeenCalledOnce());
+    expect(screen.queryByText("business-page")).toBeNull();
+    expect(screen.queryByRole("button", { name: "verify-mfa" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "登录并继续" })).toBeNull();
+    expect(getEmbeddedToken()).toBe("");
   });
   it("keeps the new task entry on a direct feature page", async () => {
     mocks.silent.mockResolvedValueOnce({

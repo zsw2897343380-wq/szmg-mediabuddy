@@ -53,7 +53,6 @@ export default function EmbeddedDyxz() {
   const navigate = useNavigate();
   const home = location.pathname === "/";
   const [user, setUser] = useState<OctopUser | null>(null);
-  const [businessAuthorized, setBusinessAuthorized] = useState(false);
   const [offset, setOffset] = useState(0);
   const [draft, setDraft] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -159,7 +158,7 @@ export default function EmbeddedDyxz() {
       clearConversation();
       setUser(null);
       setEmbeddedToken("");
-      setNotice(t("embedded.accountChanged"));
+      if (!silent) setNotice(t("embedded.accountChanged"));
       return true;
     };
     let changed = clearChangedAccount();
@@ -208,7 +207,7 @@ export default function EmbeddedDyxz() {
     }
     assertActive(signal);
     if (isMfaChallenge(result)) {
-      if (silent) return false;
+      if (silent) throw new NativeLoginError("signedOut");
       const pending = result;
       result = await new Promise<LoginResponse>((resolve, reject) => {
         const abort = () => {
@@ -281,35 +280,31 @@ export default function EmbeddedDyxz() {
     return result.agent_id;
   }
 
-  // The shell and home draft stay mounted while business pages change. A direct
-  // link gets the same native login gate as a menu click, before any page API.
-  const enterPage = useRef<(silent?: boolean) => void>(() => {});
-  enterPage.current = (silent = false) => {
-    void withIdentity(async () => setBusinessAuthorized(true), {
-      silent,
-      allowStreaming: true,
-    });
+  // Verify once at the H5 entry. All routes share this user and the in-memory
+  // embedded token; changing pages must not restart authentication.
+  const enterPage = useRef<() => void>(() => {});
+  enterPage.current = () => {
+    void withIdentity(async () => {}, { silent: true, allowStreaming: true });
   };
   useEffect(() => {
-    setBusinessAuthorized(false);
-    if (!home) enterPage.current(true);
-    else void withIdentity(async () => {}, { silent: true });
+    enterPage.current();
     return () => {
       operation.current?.abort();
       operation.current = null;
       setBusy(false);
     };
-  }, [home]);
+  }, []);
 
   useEffect(() => {
     const expired = () => {
       setUser(null);
-      setBusinessAuthorized(false);
-      setNotice(t("embedded.sessionExpired"));
+      setEmbeddedToken("");
+      setNotice("");
+      enterPage.current();
     };
     window.addEventListener(UNAUTHORIZED_EVENT, expired);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, expired);
-  }, [t]);
+  }, []);
 
   function send() {
     const text = draft.trim();
@@ -434,24 +429,10 @@ export default function EmbeddedDyxz() {
               </button>
             </header>
             <main className={styles.businessContent}>
-              {user && businessAuthorized ? (
+              {user && (
                 <Suspense fallback={<PageLoading />}>
                   <EmbeddedRoutes key={user.id} />
                 </Suspense>
-              ) : (
-                <div className={styles.loginGate}>
-                  <p role="status">{notice || t("embedded.loginRequired")}</p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      busy
-                        ? operation.current?.abort()
-                        : enterPage.current(false)
-                    }
-                  >
-                    {t(busy ? "embedded.cancel" : "embedded.loginContinue")}
-                  </button>
-                </div>
               )}
             </main>
           </section>
@@ -792,7 +773,7 @@ export default function EmbeddedDyxz() {
               <EmbeddedNavigation
                 user={user}
                 config={menus?.h5}
-                disabled={busy}
+                disabled={busy || !user}
                 onNavigate={(path) => {
                   setSheet(null);
                   if (path === "/chat") newChat();
