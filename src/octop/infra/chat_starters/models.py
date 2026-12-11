@@ -8,7 +8,9 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    HttpUrl,
     StringConstraints,
+    TypeAdapter,
     field_validator,
     model_validator,
 )
@@ -38,9 +40,34 @@ class PublicCapsule(StrictModel):
     icon: str = Field(default="✨", max_length=16)
     icon_svg: str = Field(default="", max_length=65536)
     enabled: bool = True
-    templates: list[Template] = Field(min_length=1, max_length=50)
+    h5_url: str = Field(
+        default="",
+        max_length=2048,
+        description="Optional HTTP(S) page URL. When set, the capsule opens this page instead of chat.",
+    )
+    templates: list[Template] = Field(default_factory=list, max_length=50)
 
     _validate_icon = field_validator("icon_svg")(validate_svg)
+
+    @field_validator("h5_url")
+    @classmethod
+    def validate_h5_url(cls, value: str) -> str:
+        value = value.strip()
+        if value:
+            if not value.lower().startswith(("http://", "https://")) or any(
+                char.isspace() or ord(char) < 32 or char == "\\" for char in value
+            ):
+                raise ValueError("H5 URL must be an absolute HTTP(S) URL")
+            url = TypeAdapter(HttpUrl).validate_python(value)
+            if url.username is not None or url.password is not None:
+                raise ValueError("H5 URL must not contain credentials")
+        return value
+
+    @model_validator(mode="after")
+    def validate_chat_templates(self) -> PublicCapsule:
+        if not self.h5_url and not self.templates:
+            raise ValueError("A chat capsule needs at least one template")
+        return self
 
 
 class Capsule(PublicCapsule):
@@ -85,8 +112,10 @@ class StarterConfig(PublicConfig):
             active = [c for c in mode.capsules if c.enabled]
             if mode.enabled and not active:
                 raise ValueError("An enabled mode needs an enabled capsule")
-            if mode.default_capsule_id and mode.default_capsule_id not in {c.id for c in active}:
-                raise ValueError("Default capsule must be enabled and belong to its mode")
+            if mode.default_capsule_id and mode.default_capsule_id not in {
+                c.id for c in active if not c.h5_url
+            }:
+                raise ValueError("Default capsule must be an enabled chat capsule in its mode")
             for capsule in mode.capsules:
                 if len({t.id for t in capsule.templates}) != len(capsule.templates):
                     raise ValueError("Duplicate template ID")

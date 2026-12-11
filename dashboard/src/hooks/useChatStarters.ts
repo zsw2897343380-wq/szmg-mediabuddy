@@ -53,7 +53,7 @@ export function useChatStarters(conversationKey = "") {
       : config?.modes.find((m) => m.id === selection.modeId);
   const displayMode = mode ?? config?.modes[0];
   const capsule = displayMode?.capsules.find(
-    (c) => c.id === selection.capsuleId,
+    (c) => c.id === selection.capsuleId && !c.h5_url,
   );
   const selectMode = (id: string) => {
     setSelection({
@@ -62,8 +62,10 @@ export function useChatStarters(conversationKey = "") {
       capsuleId: "",
     });
   };
-  const selectCapsule = (id: string) =>
+  const selectCapsule = (id: string) => {
+    if (displayMode?.capsules.some((c) => c.id === id && c.h5_url)) return;
     setSelection({ ...selection, capsuleId: id });
+  };
   const reset = useCallback(
     () => setSelection({ conversationKey, modeId: null, capsuleId: null }),
     [conversationKey],

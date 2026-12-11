@@ -23,6 +23,19 @@ async function setup(key = "agent/new") {
 }
 
 describe("explicit chat scene selection", () => {
+  it("does not select a link and clears a scene republished as a link", async () => {
+    const config = structuredClone(starterFixture);
+    config.modes[0].capsules[0].h5_url = "https://example.com/h5";
+    vi.mocked(chatStartersApi.published).mockResolvedValue(config);
+    const { result } = await setup();
+    act(() => result.current.selectCapsule("apec"));
+    act(() => result.current.selectCapsule(config.modes[0].capsules[0].id));
+    expect(result.current.capsuleId).toBe("apec");
+    config.modes[0].capsules[1].h5_url = "https://example.com/other";
+    act(() => result.current.reload());
+    await waitFor(() => expect(result.current.capsule).toBeUndefined());
+    expect(result.current.capsuleId).toBe("");
+  });
   it("selects the first mode but never its configured default capsule on load", async () => {
     const { result } = await setup();
     expect(result.current.mode?.id).toBe("media");

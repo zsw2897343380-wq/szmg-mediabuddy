@@ -15,7 +15,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { ArrowDown, ArrowUp, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import PageShell from "../../layouts/PageShell";
 import {
@@ -35,6 +35,22 @@ import CapsuleIconUpload from "./CapsuleIconUpload";
 import MenuSortList from "./MenuSortList";
 
 const id = () => crypto.randomUUID();
+const validH5Url = (value: string) => {
+  try {
+    const url = new URL(value);
+    return (
+      /^https?:\/\//i.test(value) &&
+      ["http:", "https:"].includes(url.protocol) &&
+      Boolean(url.hostname) &&
+      !url.username &&
+      !url.password &&
+      !/[\s\\]/.test(value) &&
+      !Array.from(value).some((char) => char.charCodeAt(0) < 32)
+    );
+  } catch {
+    return false;
+  }
+};
 
 export default function ChatStartersPage({
   embedded = false,
@@ -68,6 +84,8 @@ export default function ChatStartersPage({
     fresh: boolean;
   } | null>(null);
   const [form] = Form.useForm();
+  const h5Url = Form.useWatch("h5_url", form) as string | undefined;
+  const isLinkCapsule = Boolean(h5Url?.trim());
   useEffect(() => {
     if (!canManage) return;
     let active = true;
@@ -173,6 +191,7 @@ export default function ChatStartersPage({
       expert_id: "",
       skill_slugs: [],
       icon_svg: "",
+      h5_url: "",
       templates: [
         { id: id(), title: "", title_en: "", prompt: "", prompt_en: "" },
       ],
@@ -201,12 +220,26 @@ export default function ChatStartersPage({
       });
     } else {
       const { modeId, ...fields } = values;
+      const previous = config.modes
+        .flatMap((m) => m.capsules)
+        .find((c) => c.id === editing.id);
       const capsule: StarterCapsule = {
         ...fields,
         id: editing.id,
-        expert_id: fields.expert_id || "",
-        skill_slugs: fields.skill_slugs || [],
+        expert_id: isLinkCapsule
+          ? previous?.expert_id ?? ""
+          : fields.expert_id || "",
+        skill_slugs: isLinkCapsule
+          ? previous?.skill_slugs ?? []
+          : fields.skill_slugs || [],
         icon_svg: fields.icon_svg || "",
+        h5_url: fields.h5_url?.trim() || "",
+        system_prompt: isLinkCapsule
+          ? previous?.system_prompt ?? ""
+          : fields.system_prompt || "",
+        templates: fields.h5_url?.trim()
+          ? previous?.templates ?? []
+          : fields.templates || [],
       };
       update({
         ...config,
@@ -218,10 +251,10 @@ export default function ChatStartersPage({
               ? m.capsules.map((c) => (c.id === editing.id ? capsule : c))
               : [...capsules, capsule];
           const defaultId = capsules.some(
-            (c) => c.enabled && c.id === m.default_capsule_id,
+            (c) => c.enabled && !c.h5_url && c.id === m.default_capsule_id,
           )
             ? m.default_capsule_id
-            : capsules.find((c) => c.enabled)?.id ?? "";
+            : capsules.find((c) => c.enabled && !c.h5_url)?.id ?? "";
           return {
             ...m,
             capsules,
@@ -263,10 +296,11 @@ export default function ChatStartersPage({
   const shownMode =
     activeModes.find((m) => m.id === previewMode) ?? activeModes[0];
   const shownCapsules = shownMode?.capsules.filter((c) => c.enabled) ?? [];
+  const shownChatCapsules = shownCapsules.filter((c) => !c.h5_url);
   const shownCapsule =
-    shownCapsules.find((c) => c.id === previewCapsule) ??
-    shownCapsules.find((c) => c.id === shownMode?.default_capsule_id) ??
-    shownCapsules[0];
+    shownChatCapsules.find((c) => c.id === previewCapsule) ??
+    shownChatCapsules.find((c) => c.id === shownMode?.default_capsule_id) ??
+    shownChatCapsules[0];
   const editingMode = config?.modes.find((m) => m.id === editing?.modeId);
   return (
     <PageShell title={t("chatStarters.title")} embedded={embedded}>
@@ -409,7 +443,9 @@ export default function ChatStartersPage({
                                       {mode.name}
                                     </span>
                                     <span className={styles.sortCount}>
-                                      {capsule.templates.length}
+                                      {capsule.h5_url
+                                        ? t("chatStarters.linkCapsule")
+                                        : capsule.templates.length}
                                     </span>
                                     <Space className={styles.sortActions}>
                                       <Button
@@ -435,7 +471,8 @@ export default function ChatStartersPage({
                                               mode.default_capsule_id ===
                                               capsule.id
                                                 ? capsules.find(
-                                                    (c) => c.enabled,
+                                                    (c) =>
+                                                      c.enabled && !c.h5_url,
                                                   )?.id ?? ""
                                                 : mode.default_capsule_id,
                                           });
@@ -612,12 +649,25 @@ export default function ChatStartersPage({
                         <Button
                           key={c.id}
                           shape="round"
+                          href={c.h5_url || undefined}
+                          target={c.h5_url ? "_blank" : undefined}
+                          rel={c.h5_url ? "noopener noreferrer" : undefined}
+                          title={
+                            c.h5_url
+                              ? t("chatStarters.openPageNewTab")
+                              : undefined
+                          }
                           type={
                             c.id === shownCapsule?.id ? "primary" : "default"
                           }
-                          onClick={() => setPreviewCapsule(c.id)}
+                          onClick={
+                            c.h5_url ? undefined : () => setPreviewCapsule(c.id)
+                          }
                         >
                           <StarterIcon {...c} /> {c.name}
+                          {c.h5_url && (
+                            <ArrowUpRight size={14} aria-hidden="true" />
+                          )}
                         </Button>
                       ))}
                     </Space>
@@ -662,7 +712,7 @@ export default function ChatStartersPage({
         okButtonProps={{ disabled: iconBusy }}
         cancelButtonProps={{ disabled: iconBusy }}
       >
-        <Form form={form} layout="vertical" preserve={false} scrollToFirstError>
+        <Form form={form} layout="vertical" preserve scrollToFirstError>
           {editing?.kind === "capsule" && (
             <Form.Item
               name="modeId"
@@ -716,7 +766,7 @@ export default function ChatStartersPage({
                 <Select
                   allowClear
                   options={editingMode?.capsules
-                    .filter((c) => c.enabled)
+                    .filter((c) => c.enabled && !c.h5_url)
                     .map((c) => ({ value: c.id, label: c.name }))}
                 />
               </Form.Item>
@@ -730,145 +780,189 @@ export default function ChatStartersPage({
               >
                 <CapsuleIconUpload onBusyChange={setIconBusy} />
               </Form.Item>
-              {resourceError && (
-                <Alert
-                  type="error"
-                  message={resourceError}
-                  action={
-                    <Button onClick={() => setResourceReload((v) => v + 1)}>
-                      {t("common.retry")}
-                    </Button>
-                  }
-                />
-              )}
-              <Form.Item name="expert_id" label={t("chatStarters.boundExpert")}>
-                <Select
-                  allowClear
-                  showSearch
-                  optionFilterProp="label"
-                  options={resources.experts.map((r) => ({
-                    value: r.id,
-                    label: `${r.name} · ${r.category}`,
-                  }))}
-                />
-              </Form.Item>
               <Form.Item
-                name="skill_slugs"
-                label={t("chatStarters.boundSkills")}
-                extra={t("chatStarters.bindingHelp")}
-              >
-                <Select
-                  mode="multiple"
-                  allowClear
-                  showSearch
-                  optionFilterProp="label"
-                  options={resources.skills.map((r) => ({
-                    value: r.id,
-                    label: `${r.name} · ${r.category}`,
-                  }))}
-                />
-              </Form.Item>
-              <Form.Item
-                name="system_prompt"
-                label={t("chatStarters.systemPrompt")}
-                extra={t("chatStarters.systemPromptHelp")}
-              >
-                <Input.TextArea
-                  autoSize={{ minRows: 4, maxRows: 12 }}
-                  maxLength={20000}
-                  showCount
-                />
-              </Form.Item>
-              <Form.List
-                name="templates"
+                name="h5_url"
+                label={t("chatStarters.h5Url")}
+                extra={t("chatStarters.h5UrlHelp")}
                 rules={[
                   {
-                    validator: async (_, items) => {
-                      if (!items?.length)
-                        throw new Error(t("chatStarters.templateRequired"));
+                    validator: async (_, value: string | undefined) => {
+                      const url = value?.trim();
+                      if (!url) return;
+                      if (!validH5Url(url))
+                        throw new Error(t("chatStarters.invalidH5Url"));
                     },
                   },
                 ]}
               >
-                {(fields, { add, remove, move: moveField }, { errors }) => (
-                  <>
-                    {fields.map((field, index) => (
-                      <Card
-                        key={field.key}
-                        size="small"
-                        className={styles.templateCard}
-                        title={`${t("chatStarters.template")} ${index + 1}`}
-                        extra={
-                          <Space>
-                            {order(index, fields.length, (d) =>
-                              moveField(index, index + d),
-                            )}
-                            <Button
-                              danger
-                              disabled={fields.length === 1}
-                              onClick={() => remove(index)}
-                            >
-                              {t("common.delete")}
-                            </Button>
-                          </Space>
-                        }
-                      >
-                        <Form.Item name={[field.name, "id"]} hidden>
-                          <Input />
-                        </Form.Item>
-                        <Form.Item
-                          name={[field.name, "title"]}
-                          label={t("chatStarters.templateTitle")}
-                          rules={[{ required: true, whitespace: true }]}
-                        >
-                          <Input maxLength={80} />
-                        </Form.Item>
-                        <Form.Item
-                          name={[field.name, "title_en"]}
-                          label={t("chatStarters.englishTitle")}
-                        >
-                          <Input maxLength={160} />
-                        </Form.Item>
-                        <Form.Item
-                          name={[field.name, "prompt"]}
-                          label={t("chatStarters.prompt")}
-                          rules={[{ required: true, whitespace: true }]}
-                        >
-                          <Input.TextArea
-                            autoSize={{ minRows: 3, maxRows: 10 }}
-                            maxLength={20000}
-                            showCount
-                          />
-                        </Form.Item>
-                        <Form.Item
-                          name={[field.name, "prompt_en"]}
-                          label={t("chatStarters.englishPrompt")}
-                        >
-                          <Input.TextArea
-                            autoSize={{ minRows: 2, maxRows: 8 }}
-                            maxLength={20000}
-                          />
-                        </Form.Item>
-                      </Card>
-                    ))}
-                    <Form.ErrorList errors={errors} />
+                <Input maxLength={2048} placeholder="https://" />
+              </Form.Item>
+              {isLinkCapsule && (
+                <Alert
+                  type="info"
+                  message={t("chatStarters.linkCapsule")}
+                  action={
                     <Button
-                      icon={<Plus size={16} />}
-                      onClick={() =>
-                        add({
-                          id: id(),
-                          title: "",
-                          title_en: "",
-                          prompt: "",
-                          prompt_en: "",
-                        })
+                      href={
+                        validH5Url(h5Url?.trim() || "")
+                          ? h5Url?.trim()
+                          : undefined
                       }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      disabled={!validH5Url(h5Url?.trim() || "")}
                     >
-                      {t("chatStarters.addTemplate")}
+                      {t("chatStarters.testOpen")}
                     </Button>
-                  </>
-                )}
-              </Form.List>
+                  }
+                />
+              )}
+              {!isLinkCapsule && (
+                <>
+                  {resourceError && (
+                    <Alert
+                      type="error"
+                      message={resourceError}
+                      action={
+                        <Button onClick={() => setResourceReload((v) => v + 1)}>
+                          {t("common.retry")}
+                        </Button>
+                      }
+                    />
+                  )}
+                  <Form.Item
+                    name="expert_id"
+                    label={t("chatStarters.boundExpert")}
+                  >
+                    <Select
+                      allowClear
+                      showSearch
+                      optionFilterProp="label"
+                      options={resources.experts.map((r) => ({
+                        value: r.id,
+                        label: `${r.name} · ${r.category}`,
+                      }))}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    name="skill_slugs"
+                    label={t("chatStarters.boundSkills")}
+                    extra={t("chatStarters.bindingHelp")}
+                  >
+                    <Select
+                      mode="multiple"
+                      allowClear
+                      showSearch
+                      optionFilterProp="label"
+                      options={resources.skills.map((r) => ({
+                        value: r.id,
+                        label: `${r.name} · ${r.category}`,
+                      }))}
+                    />
+                  </Form.Item>
+                  <Form.Item
+                    name="system_prompt"
+                    label={t("chatStarters.systemPrompt")}
+                    extra={t("chatStarters.systemPromptHelp")}
+                  >
+                    <Input.TextArea
+                      autoSize={{ minRows: 4, maxRows: 12 }}
+                      maxLength={20000}
+                      showCount
+                    />
+                  </Form.Item>
+                  <Form.List
+                    name="templates"
+                    rules={[
+                      {
+                        validator: async (_, items) => {
+                          if (!items?.length)
+                            throw new Error(t("chatStarters.templateRequired"));
+                        },
+                      },
+                    ]}
+                  >
+                    {(fields, { add, remove, move: moveField }, { errors }) => (
+                      <>
+                        {fields.map((field, index) => (
+                          <Card
+                            key={field.key}
+                            size="small"
+                            className={styles.templateCard}
+                            title={`${t("chatStarters.template")} ${index + 1}`}
+                            extra={
+                              <Space>
+                                {order(index, fields.length, (d) =>
+                                  moveField(index, index + d),
+                                )}
+                                <Button
+                                  danger
+                                  disabled={fields.length === 1}
+                                  onClick={() => remove(index)}
+                                >
+                                  {t("common.delete")}
+                                </Button>
+                              </Space>
+                            }
+                          >
+                            <Form.Item name={[field.name, "id"]} hidden>
+                              <Input />
+                            </Form.Item>
+                            <Form.Item
+                              name={[field.name, "title"]}
+                              label={t("chatStarters.templateTitle")}
+                              rules={[{ required: true, whitespace: true }]}
+                            >
+                              <Input maxLength={80} />
+                            </Form.Item>
+                            <Form.Item
+                              name={[field.name, "title_en"]}
+                              label={t("chatStarters.englishTitle")}
+                            >
+                              <Input maxLength={160} />
+                            </Form.Item>
+                            <Form.Item
+                              name={[field.name, "prompt"]}
+                              label={t("chatStarters.prompt")}
+                              rules={[{ required: true, whitespace: true }]}
+                            >
+                              <Input.TextArea
+                                autoSize={{ minRows: 3, maxRows: 10 }}
+                                maxLength={20000}
+                                showCount
+                              />
+                            </Form.Item>
+                            <Form.Item
+                              name={[field.name, "prompt_en"]}
+                              label={t("chatStarters.englishPrompt")}
+                            >
+                              <Input.TextArea
+                                autoSize={{ minRows: 2, maxRows: 8 }}
+                                maxLength={20000}
+                              />
+                            </Form.Item>
+                          </Card>
+                        ))}
+                        <Form.ErrorList errors={errors} />
+                        <Button
+                          icon={<Plus size={16} />}
+                          onClick={() =>
+                            add({
+                              id: id(),
+                              title: "",
+                              title_en: "",
+                              prompt: "",
+                              prompt_en: "",
+                            })
+                          }
+                        >
+                          {t("chatStarters.addTemplate")}
+                        </Button>
+                      </>
+                    )}
+                  </Form.List>
+                </>
+              )}
             </>
           )}
         </Form>

@@ -544,22 +544,22 @@ export default function EmbeddedDyxz() {
                 )}
                 <div className={styles.skills}>
                   {starters.displayMode?.capsules.map((item) => (
-                    <button
-                      type="button"
+                    <StarterCapsuleTrigger
                       key={item.id}
-                      aria-pressed={selected?.id === item.id}
+                      capsule={item}
+                      label={label(item.name, item.name_en)}
+                      selected={selected?.id === item.id}
+                      embedded
                       className={
                         selected?.id === item.id ? styles.selected : ""
                       }
-                      onClick={() => {
+                      onSelect={() => {
                         starters.selectCapsule(
                           selected?.id === item.id ? "" : item.id,
                         );
                         setOffset(0);
                       }}
-                    >
-                      <StarterIcon {...item} /> {label(item.name, item.name_en)}
-                    </button>
+                    />
                   ))}
                 </div>
                 {suggestions.length > 0 && (
@@ -813,4 +813,4 @@ export default function EmbeddedDyxz() {
     </CurrentUserProvider>
   );
 }
-import StarterIcon from "@/components/StarterIcon";
+import StarterCapsuleTrigger from "@/components/StarterCapsuleTrigger";

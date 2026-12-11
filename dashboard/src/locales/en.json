@@ -10162,6 +10162,13 @@
     ]
   },
   "chatStarters": {
+    "h5Url": "H5 page URL",
+    "h5UrlHelp": "Optional. When set, clicking opens this page instead of selecting a chat scene. Templates, system prompts, experts and skills are inactive. Clear the URL to restore chat behavior.",
+    "invalidH5Url": "Enter a complete http:// or https:// URL without whitespace or credentials.",
+    "linkCapsule": "Page link",
+    "testOpen": "Test link",
+    "openPage": "Open business page",
+    "openPageNewTab": "Open business page (new tab)",
     "title": "Chat starters",
     "description": "Work modes → scene capsules → prompt templates. Drafts stay private; publication updates both chat interfaces when reopened.",
     "loadFailed": "Unable to load chat starters",

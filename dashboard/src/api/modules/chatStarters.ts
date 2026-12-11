@@ -14,6 +14,7 @@ export interface StarterCapsule {
   name_en: string;
   icon: string;
   enabled: boolean;
+  h5_url?: string;
   templates: StarterTemplate[];
   system_prompt?: string;
   icon_svg?: string;

@@ -220,3 +220,75 @@ def test_management_permission_and_anonymous_projection(repo: SettingsRepo) -> N
             ).status_code
             == 200
         )
+
+
+@pytest.mark.parametrize("url", ["https://example.com/h5?a=1#form", "http://localhost:8080/page"])
+def test_link_capsule_publication_without_templates(repo: SettingsRepo, url: str) -> None:
+    config = defaults()
+    mode = config.modes[0]
+    capsule = mode.capsules[0]
+    mode.default_capsule_id = ""
+    capsule.h5_url = f"  {url}  "
+    capsule.templates = []
+    capsule.system_prompt = "Must never reach chat"
+    state = save(repo, config, 0, publish=False)
+    assert read_state(repo).published.modes[0].capsules[0].h5_url == ""
+    state = save(repo, state.draft, 1, publish=True)
+    public = state.published.public().modes[0].capsules[0]
+    assert public.h5_url == url
+    assert public.templates == []
+    with pytest.raises(OctopError) as exc:
+        resolve_capsule(repo, capsule.id)
+    assert exc.value.code == ErrorCode.CAPSULE_UNAVAILABLE
+    request = model_request(
+        [HumanMessage("hi", additional_kwargs={"octop_capsule_id": capsule.id})]
+    )
+    assert ChatCapsuleMiddleware(repo).configured(request) is request
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "javascript:alert(1)",
+        "data:text/html,hi",
+        "//example.com",
+        "/h5",
+        "https://",
+        "https://user:pass@example.com",
+        "https://example.com/a b",
+        "https://example.com/\\x",
+        "https://example.com/\nx",
+    ],
+)
+def test_link_capsule_rejects_invalid_urls(url: str) -> None:
+    config = defaults().model_dump()
+    config["modes"][0]["capsules"][0]["h5_url"] = url
+    with pytest.raises(ValidationError):
+        StarterConfig.model_validate(config)
+
+
+def test_chat_templates_remain_required_and_links_cannot_be_chat_defaults() -> None:
+    config = defaults().model_dump()
+    mode = config["modes"][0]
+    capsule = mode["capsules"][0]
+    capsule["templates"] = []
+    with pytest.raises(ValidationError):
+        StarterConfig.model_validate(config)
+    capsule["h5_url"] = "https://example.com/h5"
+    mode["default_capsule_id"] = capsule["id"]
+    with pytest.raises(ValidationError):
+        StarterConfig.model_validate(config)
+    mode["default_capsule_id"] = ""
+    StarterConfig.model_validate(config)
+
+
+def test_link_publication_ignores_dormant_expert_and_skill_bindings() -> None:
+    from octop.infra.chat_starters.bindings import validate_publication
+
+    config = defaults()
+    config.modes[0].default_capsule_id = ""
+    capsule = config.modes[0].capsules[0]
+    capsule.h5_url = "https://example.com/h5"
+    capsule.expert_id = "retired-expert"
+    capsule.skill_slugs = ["retired-skill"]
+    validate_publication(SimpleNamespace(), config)

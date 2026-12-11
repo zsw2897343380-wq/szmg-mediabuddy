@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ChatStarters } from "@/hooks/useChatStarters";
 import WelcomeQuickCards from "./WelcomeQuickCards";
 import styles from "../index.module.less";
-import StarterIcon from "@/components/StarterIcon";
+import StarterCapsuleTrigger from "@/components/StarterCapsuleTrigger";
 
 export interface WelcomeQuickCard {
   title: string;
@@ -94,16 +94,15 @@ export function WelcomeComposerHeader({
           aria-label={t("chatWelcome.categories.label")}
         >
           {displayMode.capsules.map((item) => (
-            <button
-              type="button"
+            <StarterCapsuleTrigger
               key={item.id}
-              aria-pressed={capsule?.id === item.id}
-              onClick={() =>
+              capsule={item}
+              label={label(item.name, item.name_en)}
+              selected={capsule?.id === item.id}
+              onSelect={() =>
                 selectCapsule(capsule?.id === item.id ? "" : item.id)
               }
-            >
-              <StarterIcon {...item} /> {label(item.name, item.name_en)}
-            </button>
+            />
           ))}
         </div>
       </div>

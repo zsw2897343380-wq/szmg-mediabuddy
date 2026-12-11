@@ -201,7 +201,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  button {
+  button,
+  a {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+    &:focus-visible {
+      outline: 2px solid var(--embed-text);
+      outline-offset: 2px;
+    }
     border: 1px solid var(--embed-line);
     border-radius: 18px;
     background: #fafafa;

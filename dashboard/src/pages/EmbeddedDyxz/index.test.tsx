@@ -1,3 +1,4 @@
+import { chatStartersApi } from "../../api/modules/chatStarters";
 import type { MenuConfig } from "../../api/modules/clientMenus";
 import { starterFixture } from "../../hooks/chatStarters.fixture";
 import {
@@ -173,6 +174,28 @@ function invalidCredential() {
 }
 
 describe("embedded chat login gate", () => {
+  it("opens a published link in the current window without login or a chat turn", async () => {
+    const config = structuredClone(starterFixture);
+    config.modes[0].capsules[0].h5_url = "https://example.com/business";
+    config.modes[0].capsules[0].templates = [];
+    vi.mocked(chatStartersApi.published).mockResolvedValueOnce(config);
+    render(<EmbeddedDyxz />);
+    const link = await screen.findByRole("link", {
+      name: new RegExp(config.modes[0].capsules[0].name),
+    });
+    expect(link).toHaveAttribute("href", "https://example.com/business");
+    expect(link).toHaveAttribute("target", "_self");
+    expect(link).not.toHaveAttribute("aria-pressed");
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(mocks.native).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /APEC专题/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
   it("uses an explicitly supplied local development session without the native SDK", async () => {
     vi.stubEnv("DEV", true);
     vi.stubEnv("VITE_DYXZ_DEV_TOKEN", "local-test-session");

@@ -26,6 +26,25 @@ function starters(): ChatStarters {
   };
 }
 describe("published chat starters", () => {
+  it("opens link capsules in a new tab without changing the chat selection", () => {
+    const data = starters();
+    data.displayMode = structuredClone(data.displayMode!);
+    data.displayMode.capsules[0].h5_url = "https://example.com/h5";
+    render(<WelcomeComposerHeader starters={data} />);
+    const link = screen.getByRole("link", {
+      name: new RegExp(data.displayMode.capsules[0].name),
+    });
+    expect(link).toHaveAttribute("href", "https://example.com/h5");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).not.toHaveAttribute("aria-pressed");
+    link.addEventListener("click", (event) => event.preventDefault());
+    fireEvent.click(link);
+    expect(data.selectCapsule).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /APEC专题/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
   it("shows configured modes and switches without sending", () => {
     const data = starters();
     render(<WelcomeScreen starters={data} />);

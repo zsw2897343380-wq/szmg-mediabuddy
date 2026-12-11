@@ -86,7 +86,7 @@ def validate_publication(services: Any, config: StarterConfig) -> None:
     for mode in config.modes:
         if mode.enabled:
             for capsule in mode.capsules:
-                if capsule.enabled:
+                if capsule.enabled and not capsule.h5_url:
                     validate_resources(services, capsule)
 
 

@@ -56,6 +56,6 @@ def resolve_capsule(repo: SettingsRepo, capsule_id: str) -> Capsule:
     for mode in read_state(repo).published.modes:
         if mode.enabled:
             for capsule in mode.capsules:
-                if capsule.id == capsule_id and capsule.enabled:
+                if capsule.id == capsule_id and capsule.enabled and not capsule.h5_url:
                     return capsule
     raise OctopError.localized(ErrorCode.CAPSULE_UNAVAILABLE, status=409)
