@@ -129,7 +129,11 @@ RUN \
 		if [ -n "$PIP_TRUSTED_HOST" ]; then export UV_INSECURE_HOST="$PIP_TRUSTED_HOST"; fi; \
 	fi \
 	&& uv sync --frozen --no-dev --extra browser \
-	&& apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk \
+	&& if apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk; then \
+		:; \
+	else \
+		echo "Warning: could not install fonts-noto-cjk; continuing without bundled CJK fonts"; \
+	fi \
 	&& apt-get purge -y --auto-remove build-essential \
 	&& rm -rf /var/lib/apt/lists/* /tmp/*
 

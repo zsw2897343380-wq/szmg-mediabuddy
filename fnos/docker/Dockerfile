@@ -130,7 +130,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
          && /app/.venv/bin/python -c "import cv2, fastembed, huggingface_hub, mss, rapidocr, onnxruntime, pymupdf; import importlib.util; assert importlib.util.find_spec('pynput')"; \
        fi \
     && if [ "$OCTOP_IMAGE_VARIANT" != "lite" ]; then \
-         apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk; \
+          if apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk; then :; else \
+            echo "Warning: could not install fonts-noto-cjk; continuing without bundled CJK fonts"; \
+          fi; \
        fi \
     && apt-get purge -y --auto-remove build-essential \
     && rm -rf /var/lib/apt/lists/* /tmp/*

@@ -172,7 +172,9 @@ RUN --mount=type=cache,target=/root/.cache/uv \
          uv sync --frozen --no-dev \
            --extra browser --extra desktop --extra local-embedding --extra knowledge-ocr \
          && .venv/bin/python -c "import cv2, fastembed, huggingface_hub, mss, rapidocr, onnxruntime, pymupdf; import importlib.util; assert importlib.util.find_spec('pynput')" \
-         && apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk; \
+          && if apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk; then :; else \
+               echo "Warning: could not install fonts-noto-cjk; continuing without bundled CJK fonts"; \
+             fi; \
        fi \
     && .venv/bin/python -c "import cubesandbox; from octop_harness.backends.cube_sandbox import CubeSandbox" \
     && if dpkg -s build-essential >/dev/null 2>&1; then \
