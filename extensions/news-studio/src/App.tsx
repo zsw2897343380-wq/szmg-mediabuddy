@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 import {
   Clapperboard,
+  ExternalLink,
   Flame,
   Loader2,
   LogIn,
@@ -217,6 +218,39 @@ function Shell({
 
   return (
     <div className="app-shell">
+      <header className="mobile-header">
+        <div className="mobile-brand">
+          <span className="brand-mark">
+            <Newspaper size={18} />
+          </span>
+          <div>
+            <strong>热点工坊</strong>
+            <span>
+              {session.username || "已连接"} · {upstreamHost || "NEWS DESK"}
+            </span>
+          </div>
+        </div>
+        <div className="mobile-header-actions">
+          <a
+            className="mobile-icon-btn"
+            href="/"
+            aria-label="返回 Octop"
+            title="返回 Octop"
+          >
+            <ExternalLink size={17} />
+          </a>
+          <button
+            type="button"
+            className="mobile-icon-btn"
+            onClick={onLogout}
+            aria-label="退出外部账号"
+            title="退出外部账号"
+          >
+            <LogOut size={17} />
+          </button>
+        </div>
+      </header>
+
       <aside className="sidebar">
         <div className="sidebar-brand">
           <span className="brand-mark">
@@ -294,6 +328,24 @@ function Shell({
           <Outlet />
         </main>
       </div>
+
+      <nav className="mobile-tabbar" aria-label="移动端项目模块">
+        {NAV_ITEMS.map((item) => {
+          const Icon = item.icon;
+          return (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) =>
+                `mobile-tab${isActive ? " mobile-tab-active" : ""}`
+              }
+            >
+              <Icon size={20} />
+              <span>{item.label}</span>
+            </NavLink>
+          );
+        })}
+      </nav>
     </div>
   );
 }
