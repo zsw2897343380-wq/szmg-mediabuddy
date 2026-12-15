@@ -122,6 +122,8 @@ class NewsStudioClient:
                 response = await client.post(
                     self._url("/auth/login"), content=body_cipher, headers=headers
                 )
+        except httpx.TimeoutException as exc:
+            raise UpstreamError("外部系统登录超时，请稍后重试") from exc
         except httpx.HTTPError as exc:
             raise UpstreamError(f"无法连接外部系统：{exc}") from exc
 
@@ -214,6 +216,8 @@ class NewsStudioClient:
                         json=json_body,
                         headers=headers,
                     )
+            except httpx.TimeoutException as exc:
+                raise UpstreamError("外部系统响应超时，请稍后重试") from exc
             except httpx.HTTPError as exc:
                 raise UpstreamError(f"无法连接外部系统：{exc}") from exc
 

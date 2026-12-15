@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -7,6 +7,7 @@ import {
   EyeOff,
   Flame,
   Image as ImageIcon,
+  Loader2,
   RefreshCw,
   Search,
   Send,
@@ -96,10 +97,12 @@ export default function NewsPage() {
   const [actionBusy, setActionBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [convertOpen, setConvertOpen] = useState(false);
+  const requestSeq = useRef(0);
   const navigate = useNavigate();
   const { newsId } = useParams();
 
   const loadList = useCallback(async () => {
+    const requestId = ++requestSeq.current;
     setLoading(true);
     setError("");
     try {
@@ -117,11 +120,13 @@ export default function NewsPage() {
         orderBy: filters.orderBy,
         orderDirection: filters.orderDirection,
       });
+      if (requestId !== requestSeq.current) return;
       setData(result);
     } catch (err) {
+      if (requestId !== requestSeq.current) return;
       setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (requestId === requestSeq.current) setLoading(false);
     }
   }, [filters]);
 
@@ -252,6 +257,105 @@ export default function NewsPage() {
         />
       </div>
 
+      <Panel className="filter-panel">
+        <form className="filter-bar" onSubmit={submitSearch}>
+          <div className="search-input">
+            <Search size={16} />
+            <input
+              value={keywordDraft}
+              onChange={(event) => setKeywordDraft(event.target.value)}
+              placeholder="搜索标题关键词，例如：AI、文博会、制造业…"
+            />
+          </div>
+          <select
+            value={filters.status}
+            onChange={(event) => patchFilter({ status: event.target.value })}
+            aria-label="处理状态"
+          >
+            <option value="">全部状态</option>
+            <option value="0">待用</option>
+            <option value="1">已转选题</option>
+            <option value="2">已忽略</option>
+          </select>
+          <select
+            value={filters.credibilityLevel}
+            onChange={(event) =>
+              patchFilter({ credibilityLevel: event.target.value })
+            }
+            aria-label="可信度"
+          >
+            <option value="">全部可信度</option>
+            <option value="high">高可信</option>
+            <option value="medium">中可信</option>
+            <option value="low">低可信</option>
+          </select>
+          <select
+            value={filters.hasDoubt}
+            onChange={(event) => patchFilter({ hasDoubt: event.target.value })}
+            aria-label="存疑点"
+          >
+            <option value="">存疑不限</option>
+            <option value="true">仅看有存疑</option>
+            <option value="false">仅看无疑点</option>
+          </select>
+          <select
+            value={`${filters.orderBy}:${filters.orderDirection}`}
+            onChange={(event) => {
+              const [orderBy, orderDirection] = event.target.value.split(":");
+              patchFilter({ orderBy, orderDirection });
+            }}
+            aria-label="排序"
+          >
+            <option value="aiScore:desc">AI 分 高→低</option>
+            <option value="aiScore:asc">AI 分 低→高</option>
+            <option value="publishTime:desc">发布时间 新→旧</option>
+            <option value="publishTime:asc">发布时间 旧→新</option>
+          </select>
+          <button type="submit" className="btn btn-primary">
+            筛选
+          </button>
+          {loading ? (
+            <span className="updating-pill">
+              <Loader2 size={13} className="spin" /> 更新中…
+            </span>
+          ) : null}
+        </form>
+        {(filters.sourceName || filters.category || filters.aiScoreMin) && (
+          <div className="active-filters">
+            {filters.sourceName ? (
+              <span className="filter-tag">
+                信源：{filters.sourceName}
+                <button
+                  type="button"
+                  onClick={() => patchFilter({ sourceName: "" })}
+                >
+                  ×
+                </button>
+              </span>
+            ) : null}
+            {filters.category ? (
+              <span className="filter-tag">
+                分类：{filters.category}
+                <button
+                  type="button"
+                  onClick={() => patchFilter({ category: "" })}
+                >
+                  ×
+                </button>
+              </span>
+            ) : null}
+            <button
+              type="button"
+              className="text-btn"
+              onClick={() => setFilters({ ...INITIAL_FILTERS })}
+            >
+              清空全部筛选
+            </button>
+          </div>
+        )}
+      </Panel>
+
+
       <div className="news-layout">
         <Panel className="source-panel">
           <SectionTitle title="信源导航" subtitle="按分类或信源收窄范围" />
@@ -314,99 +418,6 @@ export default function NewsPage() {
         </Panel>
 
         <div className="stack-16">
-          <Panel className="filter-panel">
-            <form className="filter-bar" onSubmit={submitSearch}>
-              <div className="search-input">
-                <Search size={16} />
-                <input
-                  value={keywordDraft}
-                  onChange={(event) => setKeywordDraft(event.target.value)}
-                  placeholder="搜索标题关键词，例如：AI、文博会、制造业…"
-                />
-              </div>
-              <select
-                value={filters.status}
-                onChange={(event) => patchFilter({ status: event.target.value })}
-                aria-label="处理状态"
-              >
-                <option value="">全部状态</option>
-                <option value="0">待用</option>
-                <option value="1">已转选题</option>
-                <option value="2">已忽略</option>
-              </select>
-              <select
-                value={filters.credibilityLevel}
-                onChange={(event) =>
-                  patchFilter({ credibilityLevel: event.target.value })
-                }
-                aria-label="可信度"
-              >
-                <option value="">全部可信度</option>
-                <option value="high">高可信</option>
-                <option value="medium">中可信</option>
-                <option value="low">低可信</option>
-              </select>
-              <select
-                value={filters.hasDoubt}
-                onChange={(event) => patchFilter({ hasDoubt: event.target.value })}
-                aria-label="存疑点"
-              >
-                <option value="">存疑不限</option>
-                <option value="true">仅看有存疑</option>
-                <option value="false">仅看无疑点</option>
-              </select>
-              <select
-                value={`${filters.orderBy}:${filters.orderDirection}`}
-                onChange={(event) => {
-                  const [orderBy, orderDirection] = event.target.value.split(":");
-                  patchFilter({ orderBy, orderDirection });
-                }}
-                aria-label="排序"
-              >
-                <option value="aiScore:desc">AI 分 高→低</option>
-                <option value="aiScore:asc">AI 分 低→高</option>
-                <option value="publishTime:desc">发布时间 新→旧</option>
-                <option value="publishTime:asc">发布时间 旧→新</option>
-              </select>
-              <button type="submit" className="btn btn-primary">
-                筛选
-              </button>
-            </form>
-            {(filters.sourceName || filters.category || filters.aiScoreMin) && (
-              <div className="active-filters">
-                {filters.sourceName ? (
-                  <span className="filter-tag">
-                    信源：{filters.sourceName}
-                    <button
-                      type="button"
-                      onClick={() => patchFilter({ sourceName: "" })}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ) : null}
-                {filters.category ? (
-                  <span className="filter-tag">
-                    分类：{filters.category}
-                    <button
-                      type="button"
-                      onClick={() => patchFilter({ category: "" })}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ) : null}
-                <button
-                  type="button"
-                  className="text-btn"
-                  onClick={() => setFilters({ ...INITIAL_FILTERS })}
-                >
-                  清空全部筛选
-                </button>
-              </div>
-            )}
-          </Panel>
-
           {error ? <ErrorBanner message={error} onRetry={() => void loadList()} /> : null}
 
           {loading && !data ? (
@@ -421,7 +432,10 @@ export default function NewsPage() {
               />
             </Panel>
           ) : (
-            <div className="news-grid">
+            <div
+              className={`news-grid${loading ? " is-loading" : ""}`}
+              aria-busy={loading}
+            >
               {list.map((item) => {
                 const status = newsStatus(item.status);
                 const tags =
