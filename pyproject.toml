@@ -112,9 +112,6 @@ dev = [
 [project.scripts]
 octop = "octop.cli.main:cli"
 
-[project.entry-points."octop.extensions"]
-news_studio = "octop.extensions.news_studio.extension:extension"
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/octop"]
 
@@ -126,7 +123,6 @@ include = [
     "src/octop/**/*.sql",
     "src/octop/**/*.sh",
     "src/octop/**/*.png",
-    "src/octop/extensions/news_studio/static/**/*",
     "src/octop/dashboard/**/*",
     "src/octop/infra/agents/experts/library/**/*",
     "src/octop/infra/agents/plugins/bundled/**/*",
