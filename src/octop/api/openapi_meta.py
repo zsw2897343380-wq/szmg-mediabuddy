@@ -204,6 +204,10 @@ OPENAPI_TAGS: list[dict[str, str]] = [
         "name": "onnx",
         "description": "Local ONNX / fastembed embedding service: enable, catalog, and download.",
     },
+    {
+        "name": "news-studio",
+        "description": "News studio extension: same-origin workbench and authenticated upstream API proxy.",
+    },
 ]
 
 _BEARER_SCHEME = {
