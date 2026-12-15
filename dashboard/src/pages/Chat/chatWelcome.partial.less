@@ -363,13 +363,9 @@
 }
 .welcomeCategories {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  &::-webkit-scrollbar {
-    display: none;
-  }
   button,
   a {
     display: inline-flex;
