@@ -77,6 +77,36 @@ export default function EmbeddedDyxz() {
   const chat = useChat(threadId, agentId);
   const { loadHistory } = chat;
   useEffect(() => {
+    if (!home || !location.hash) return;
+    const params = new URLSearchParams(location.hash.slice(1));
+    const key = params.has("hotspot-analysis")
+      ? "hotspot-analysis"
+      : "news-analysis";
+    if (!params.has(key)) return;
+
+    const title = params.get(key)?.trim().slice(0, 300);
+    if (title) {
+      setDraft(
+        key === "hotspot-analysis"
+          ? `请分析热点事件「${title}」的传播趋势，并提供选题建议。`
+          : `请汇总并分析这条资讯，提炼新闻要点及可延伸的选题：${title}。`,
+      );
+      input.current?.focus({ preventScroll: true });
+    }
+    params.delete("hotspot-analysis");
+    params.delete("news-analysis");
+    const hash = params.toString();
+    navigate(
+      {
+        pathname: location.pathname,
+        search: location.search,
+        hash: hash ? `#${hash}` : "",
+      },
+      { replace: true },
+    );
+  }, [home, location.hash, location.pathname, location.search, navigate]);
+
+  useEffect(() => {
     const textarea = input.current;
     if (!textarea || !home) return;
     textarea.style.height = "auto";

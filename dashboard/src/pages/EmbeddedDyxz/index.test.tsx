@@ -174,6 +174,31 @@ function invalidCredential() {
 }
 
 describe("embedded chat login gate", () => {
+  it("prefills a news analysis request without sending it", async () => {
+    const title = "深圳社区便民服务观察";
+    const query = new URLSearchParams({ "news-analysis": title });
+    render(<EmbeddedDyxz path={`/#${query}`} />);
+
+    expect(
+      await screen.findByRole("textbox", { name: "消息内容" }),
+    ).toHaveValue(
+      `请汇总并分析这条资讯，提炼新闻要点及可延伸的选题：${title}。`,
+    );
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("prefills a hotspot analysis request without sending it", async () => {
+    const title = "城市公共交通调整 & 出行";
+    const query = new URLSearchParams({ "hotspot-analysis": title });
+    render(<EmbeddedDyxz path={`/#${query}`} />);
+
+    expect(
+      await screen.findByRole("textbox", { name: "消息内容" }),
+    ).toHaveValue(`请分析热点事件「${title}」的传播趋势，并提供选题建议。`);
+    expect(mocks.send).not.toHaveBeenCalled();
+    expect(mocks.create).not.toHaveBeenCalled();
+  });
+
   it("opens a published link in the current window without login or a chat turn", async () => {
     const config = structuredClone(starterFixture);
     config.modes[0].capsules[0].h5_url = "https://example.com/business";
