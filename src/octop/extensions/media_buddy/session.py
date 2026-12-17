@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 import string
+import time
 from typing import Any
 
 import httpx
@@ -12,9 +13,10 @@ from cryptography.hazmat.primitives import padding, serialization
 from cryptography.hazmat.primitives.asymmetric import padding as rsa_padding
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from fastapi import HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from octop.api.deps import current_user
 from octop.extensions.media_buddy.gateway import GATEWAY
 
 _CLIENT_ID = "e5cd7e4891bf95d1d19206ce24a7b32e"
@@ -85,6 +87,34 @@ async def login_policy() -> JSONResponse:
     return JSONResponse({"require_login": require_login()}, headers={"Cache-Control": "no-store"})
 
 
+def mount_session_grants(app: FastAPI) -> None:
+    app.state.media_grants = {}
+
+    @app.post(
+        "/api/media-buddy/session-grant",
+        dependencies=[Depends(current_user)],
+        include_in_schema=False,
+    )
+    async def issue_grant(request: Request) -> JSONResponse:
+        headers = {"Cache-Control": "no-store"}
+        if (
+            require_login()
+            or not os.getenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "").strip()
+            or not os.getenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD")
+        ):
+            return JSONResponse({"grant": None}, headers=headers)
+        grants: dict[str, float] = request.app.state.media_grants
+        now = time.monotonic()
+        for key in list(grants):
+            if grants[key] <= now:
+                del grants[key]
+        if len(grants) >= 512:
+            raise HTTPException(429)
+        key = secrets.token_urlsafe(32)
+        grants[key] = now + 60
+        return JSONResponse({"grant": key}, headers=headers)
+
+
 async def local_demo_session(request: Request) -> JSONResponse:
     username = os.environ.get("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "").strip()
     password = os.environ.get("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD", "")
@@ -92,12 +122,18 @@ async def local_demo_session(request: Request) -> JSONResponse:
         require_login()
         or not username
         or not password
-        or request.url.hostname not in _LOOPBACK
-        or not request.client
-        or request.client.host not in _LOOPBACK
         or request.headers.get("origin") != str(request.base_url).rstrip("/")
     ):
         raise HTTPException(status_code=404)
+
+    local = (
+        request.url.hostname in _LOOPBACK and request.client and request.client.host in _LOOPBACK
+    )
+    if not local:
+        grants: dict[str, float] = getattr(request.app.state, "media_grants", {})
+        key = request.headers.get("x-media-grant", "")
+        if grants.pop(key, 0) <= time.monotonic():
+            raise HTTPException(status_code=404)
 
     try:
         data = await login_demo_account(username, password)

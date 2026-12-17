@@ -7,13 +7,18 @@ from fastapi.staticfiles import StaticFiles
 
 from octop.extensions.media_buddy.gateway import media_gateway
 from octop.extensions.media_buddy.references import mount_references
-from octop.extensions.media_buddy.session import local_demo_session, login_policy
+from octop.extensions.media_buddy.session import (
+    local_demo_session,
+    login_policy,
+    mount_session_grants,
+)
 
 
 def mount_media_buddy(app: FastAPI) -> None:
     static_dir = Path(__file__).with_name("static")
     if (static_dir / "index.html").is_file():
         mount_references(app)
+        mount_session_grants(app)
         app.add_api_route(
             "/extensions/media-buddy/login-policy",
             login_policy,

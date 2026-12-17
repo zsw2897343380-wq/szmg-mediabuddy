@@ -91,3 +91,41 @@ def test_extension_mount_keeps_dashboard_and_api_routes_separate(
         assert browser.get("/api/status").json() == "original"
         for path in ("/chat", "/projects", "/library", "/extensions/other"):
             assert browser.get(path).json() == "dashboard"
+
+
+def test_remote_capsule_requires_single_use_octop_grant(monkeypatch: MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from octop.api.deps import current_user
+
+    async def sign_in(username: str, password: str) -> dict[str, Any]:
+        return {"access_token": "media", "username": username}
+
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "demo")
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD", "password")
+    monkeypatch.delenv("OCTOP_MEDIA_BUDDY_REQUIRE_LOGIN", raising=False)
+    monkeypatch.setattr(session, "login_demo_account", sign_in)
+    app = FastAPI()
+    session.mount_session_grants(app)
+    app.post("/session")(session.local_demo_session)
+    app.dependency_overrides[current_user] = lambda: object()
+    grant_path = "/api/media-buddy/session-grant"
+    origin = "https://test.example"
+    with TestClient(app, base_url=origin) as browser:
+        browser.headers["Origin"] = origin
+        assert browser.post("/session").status_code == 404
+        key = browser.post(grant_path).json()["grant"]
+        browser.headers["X-Media-Grant"] = key
+        assert (
+            browser.post("/session", headers={"Origin": "https://other.example"}).status_code == 404
+        )
+        assert browser.post("/session").json()["access_token"] == "media"
+        assert browser.post("/session").status_code == 404
+        browser.headers["X-Media-Grant"] = browser.post(grant_path).json()["grant"]
+        now = session.time.monotonic()
+        monkeypatch.setattr(session, "time", SimpleNamespace(monotonic=lambda: now + 61))
+        assert browser.post("/session").status_code == 404
+        browser.headers["X-Media-Grant"] = browser.post(grant_path).json()["grant"]
+        monkeypatch.setenv("OCTOP_MEDIA_BUDDY_REQUIRE_LOGIN", "true")
+        assert browser.post(grant_path).json()["grant"] is None
+        assert browser.post("/session").status_code == 404
