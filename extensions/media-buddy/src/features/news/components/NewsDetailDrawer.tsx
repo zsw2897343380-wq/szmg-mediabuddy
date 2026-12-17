@@ -1,3 +1,5 @@
+import { ReferenceAction } from "@/components/ui/ReferenceAction";
+import { newsReference } from "../model/reference";
 import { useEffect, useState, type FormEvent } from "react";
 import { EyeOff, Send, Sparkles } from "lucide-react";
 import {
@@ -22,6 +24,7 @@ interface NewsDetailDrawerProps {
   open: boolean;
   selected: NewsItem | null;
   loading: boolean;
+  referenceDetail: NewsItem | null;
   notice: string;
   error: string;
   actionBusy: boolean;
@@ -61,6 +64,7 @@ function readConvertPayload(form: HTMLFormElement): NewsConvertPayload | null {
 export function NewsDetailDrawer({
   open,
   selected,
+  referenceDetail,
   loading,
   notice,
   error,
@@ -89,10 +93,6 @@ export function NewsDetailDrawer({
   const sourceUrl = selected?.sourceUrl?.trim();
   const original =
     sourceUrl && /^https?:\/\//i.test(sourceUrl) ? sourceUrl : undefined;
-  const handoff = title
-    ? `/embed/dyxz/#${new URLSearchParams({ "news-analysis": title.slice(0, 300) })}`
-    : undefined;
-
   return (
     <Drawer
       open={open}
@@ -122,10 +122,14 @@ export function NewsDetailDrawer({
                 查看原文
               </button>
             )}
-            {handoff ? (
-              <a className="media-chat-action" href={handoff}>
+            {title ? (
+              <ReferenceAction
+                key={selected.id}
+                disabled={loading || !referenceDetail}
+                snapshot={newsReference(referenceDetail ?? selected)}
+              >
                 转入 MediaBuddy
-              </a>
+              </ReferenceAction>
             ) : null}
           </div>
         ) : null

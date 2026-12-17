@@ -42,9 +42,13 @@ export default function NewsPage() {
   const sourcesQuery = useNewsSources();
   const detailQuery = useNewsDetail(newsId);
 
+  const detail =
+    detailQuery.data && String(detailQuery.data.id) === newsId
+      ? detailQuery.data
+      : null;
   useEffect(() => {
-    if (detailQuery.data) setSelected(detailQuery.data);
-  }, [detailQuery.data]);
+    if (detail) setSelected(detail);
+  }, [detail]);
 
   useEffect(() => {
     if (newsId) return;
@@ -263,7 +267,8 @@ export default function NewsPage() {
 
       <NewsDetailDrawer
         open={Boolean(newsId)}
-        selected={selected}
+        selected={String(selected?.id) === newsId ? selected : null}
+        referenceDetail={detailQuery.error ? null : detail}
         loading={detailQuery.loading}
         notice={notice}
         error={drawerError}
