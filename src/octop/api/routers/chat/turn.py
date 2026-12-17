@@ -19,7 +19,7 @@ from octop_gateway.models import (
 from octop.api.common.agent import require_agent_row
 from octop.api.common.validators import validate_chat_mcp_servers, validate_chat_skills
 from octop.api.routers.chat.models import ChatTurnBody
-from octop.infra.chat_starters.bindings import prepare_bindings
+from octop.infra.chat_starters.bindings import PreparedBindings, prepare_bindings
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.media.attachment_hints import (
     inbound_attachments_from_parts,
@@ -266,6 +266,19 @@ async def prepare_dashboard_turn(
 ) -> PreparedDashboardTurn:
     """Validate MCP/skills, resolve thread, return data for gateway enqueue."""
     row = require_agent_row(agent_id, user=user, as_user=None, server=server)
+    from octop.infra.agents.managed import is_managed_agent  # noqa: PLC0415
+
+    if turn.reference_only:
+        if is_managed_agent(row) or getattr(row, "bridge", False):
+            raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS)
+        turn = turn.model_copy(
+            update={
+                "mcp_servers": [],
+                "skills": [],
+                "knowledge_base_ids": [],
+                "target_agent_ids": [],
+            }
+        )
     default_model = (row.default_model or "").strip() or None
     mcp_servers = await validate_chat_mcp_servers(server, user_id=user.id, names=turn.mcp_servers)
     skills = await validate_chat_skills(
@@ -274,8 +287,6 @@ async def prepare_dashboard_turn(
         user=user,
         names=turn.skills,
     )
-    from octop.infra.agents.managed import is_managed_agent  # noqa: PLC0415
-
     if mcp_servers and not is_managed_agent(row):
         failed = await server.app_runtime.agent_registry.prepare_chat_mcp(
             agent_id,
@@ -332,12 +343,16 @@ async def prepare_dashboard_turn(
         composer_updates["reasoning_effort"] = turn.reasoning_effort.strip().lower() or None
     if composer_updates:
         thread_registry.update_composer(thread_id, **composer_updates)
-    bindings = await prepare_bindings(
-        server,
-        agent_id=agent_id,
-        user=user,
-        thread_id=thread_id,
-        selected=turn.capsule_id,
+    bindings = (
+        PreparedBindings()
+        if turn.reference_only
+        else await prepare_bindings(
+            server,
+            agent_id=agent_id,
+            user=user,
+            thread_id=thread_id,
+            selected=turn.capsule_id,
+        )
     )
     if bindings.skills:
         await validate_chat_skills(server, agent_id=agent_id, user=user, names=bindings.skills)
@@ -423,9 +438,13 @@ def build_dashboard_inbound(
     client_message_id = client_message_id_from_turn(turn)
     if client_message_id:
         metadata["client_message_id"] = client_message_id
-    merge_turn_target_agents(turn, metadata)
-    if prepared.target_agent_ids:
-        metadata["target_agent_ids"] = prepared.target_agent_ids
+    if turn.reference_only:
+        metadata.update(mcp_servers=[], knowledge_base_ids=[], skills=[])
+        metadata.pop("capsule_id", None)
+    else:
+        merge_turn_target_agents(turn, metadata)
+        if prepared.target_agent_ids:
+            metadata["target_agent_ids"] = prepared.target_agent_ids
 
     return InboundMessage(
         channel_id=WS_CHANNEL_ID,
@@ -434,6 +453,7 @@ def build_dashboard_inbound(
         channel_subject=ChannelSubject(subject_id=str(user_id)),
         channel_session_id=prepared.session_key,
         content=list(prepared.inbound_content),
+        allowed_tools=[] if turn.reference_only else None,
         metadata=metadata,
     )
 

@@ -23,6 +23,10 @@ class HitlSessionPolicyBody(BaseModel):
 class ChatTurnBody(BaseModel):
     """User turn payload — same fields for WebSocket ``user_turn`` and legacy HTTP bodies."""
 
+    reference_only: bool = Field(
+        default=False,
+        description="Analyze supplied reference data without tool calls for this turn only.",
+    )
     messages: list[dict[str, Any]] = Field(
         default_factory=list,
         description="OpenAI-style message list for the turn.",
@@ -103,6 +107,7 @@ class ChatTurnBody(BaseModel):
         model = payload.get("model") or payload.get("default_model")
         return cls(
             messages=messages,
+            reference_only=payload.get("reference_only") is True,
             capsule_id=payload.get("capsule_id"),
             thread_id=str(payload["thread_id"]) if payload.get("thread_id") else None,
             session_key=str(payload["session_key"]) if payload.get("session_key") else None,
