@@ -7,7 +7,6 @@ import {
   PanelRightOpen,
   Plus,
   Settings,
-  Users,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -17,6 +16,7 @@ import { isImeComposing } from "../../utils/ime";
 import { useMediaReference } from "../../components/MediaReference";
 import { referenceSources } from "../../api/modules/referenceSources";
 import LibraryArtifacts from "../Library/LibraryArtifacts";
+import ProjectMembers from "./ProjectMembers";
 import ProjectPlanning from "./ProjectPlanning";
 import ProjectGuide from "./ProjectGuide";
 import styles from "./ProjectWorkbench.module.less";
@@ -44,7 +44,9 @@ export default function ProjectWorkbench({
   onNewTask,
   libraryUserId,
   recentTasks,
+  onMembersChanged,
 }: {
+  onMembersChanged?: () => void;
   libraryUserId?: number;
   recentTasks?: ReactNode;
   project: OctopAgent;
@@ -111,7 +113,8 @@ export default function ProjectWorkbench({
     }
   }
   const submitting = useRef(false);
-  const ready = project.state === "running";
+  const readOnly = project.project_role === "viewer";
+  const ready = project.state === "running" && !readOnly;
   const templateId = project.config?.project_template_id;
   const configure = (field?: ProjectConfigField) => {
     setConfigOpen(false);
@@ -240,15 +243,12 @@ export default function ProjectWorkbench({
           <h1>{project.name}</h1>
         </nav>
         <div className={styles.headerActions}>
-          {canManage && (
-            <Button
-              icon={<Users size={15} />}
-              onClick={() => configure("access")}
-              disabled={busy}
-            >
-              {t("projects.access")}
-            </Button>
-          )}
+          <ProjectMembers
+            project={project}
+            canManage={canManage}
+            onChange={onMembersChanged}
+            onAccess={() => configure("access")}
+          />
           <Button
             className={styles.compactConfigButton}
             icon={<PanelRightOpen size={16} />}
@@ -308,6 +308,7 @@ export default function ProjectWorkbench({
                   <ProjectPlanning
                     projectId={project.agent_id}
                     view="plans"
+                    readOnly={readOnly}
                     onReference={
                       ready && !creating && !reading && libraryUserId
                         ? (plan) =>
@@ -395,69 +396,73 @@ export default function ProjectWorkbench({
               },
             ]}
           />
-          <form
-            className={styles.composer}
-            onSubmit={(event) => {
-              event.preventDefault();
-              void createTask();
-            }}
-          >
-            {notice && (
-              <Alert
-                type={notice.type}
-                message={notice.text}
-                closable
-                onClose={() => setNotice(null)}
-              />
-            )}
-            {reference.card}
-            <Input.TextArea
-              aria-label={t("projectWorkbench.taskPrompt")}
-              placeholder={t("projectWorkbench.taskPlaceholder")}
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              autoSize={{ minRows: 2, maxRows: 5 }}
-              disabled={creating}
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Enter" &&
-                  (event.ctrlKey || event.metaKey) &&
-                  !isImeComposing(event)
-                ) {
-                  event.preventDefault();
-                  void createTask();
-                }
+          {readOnly ? (
+            <p className={styles.viewer}>{t("projectMembers.readOnly")}</p>
+          ) : (
+            <form
+              className={styles.composer}
+              onSubmit={(event) => {
+                event.preventDefault();
+                void createTask();
               }}
-            />
-            <div className={styles.composerFooter}>
-              {libraryUserId && ready ? (
-                reference.picker
-              ) : (
-                <span>
-                  {t(
-                    ready
-                      ? "projectWorkbench.composerHint"
-                      : "projects.stoppedHint",
-                  )}
-                </span>
+            >
+              {notice && (
+                <Alert
+                  type={notice.type}
+                  message={notice.text}
+                  closable
+                  onClose={() => setNotice(null)}
+                />
               )}
-              <Button
-                type="primary"
-                htmlType="submit"
-                icon={<ArrowUp size={16} />}
-                loading={creating}
-                disabled={
-                  busy ||
-                  !ready ||
-                  reading ||
-                  reference.blocked ||
-                  Boolean(reference.card && !draft.trim())
-                }
-              >
-                {t("projects.newTask")}
-              </Button>
-            </div>
-          </form>
+              {reference.card}
+              <Input.TextArea
+                aria-label={t("projectWorkbench.taskPrompt")}
+                placeholder={t("projectWorkbench.taskPlaceholder")}
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                autoSize={{ minRows: 2, maxRows: 5 }}
+                disabled={creating}
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    (event.ctrlKey || event.metaKey) &&
+                    !isImeComposing(event)
+                  ) {
+                    event.preventDefault();
+                    void createTask();
+                  }
+                }}
+              />
+              <div className={styles.composerFooter}>
+                {libraryUserId && ready ? (
+                  reference.picker
+                ) : (
+                  <span>
+                    {t(
+                      ready
+                        ? "projectWorkbench.composerHint"
+                        : "projects.stoppedHint",
+                    )}
+                  </span>
+                )}
+                <Button
+                  type="primary"
+                  htmlType="submit"
+                  icon={<ArrowUp size={16} />}
+                  loading={creating}
+                  disabled={
+                    busy ||
+                    !ready ||
+                    reading ||
+                    reference.blocked ||
+                    Boolean(reference.card && !draft.trim())
+                  }
+                >
+                  {t("projects.newTask")}
+                </Button>
+              </div>
+            </form>
+          )}
         </section>
         {!collapsed && (
           <aside

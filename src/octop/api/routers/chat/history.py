@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse, Response
 
-from octop.api.common.agent import agent_is_shared, require_agent_row
+from octop.api.common.agent import agent_is_shared, require_agent_participant, require_agent_row
 from octop.api.common.agent_workspace import resolve_agent_workspace_dir
 from octop.api.deps import current_user, get_server
 from octop.api.routers.chat.models import ForkThreadBody, RebindSessionBody, RenameThreadBody
@@ -207,7 +207,8 @@ def _require_thread(
     ``write`` is the owner's management actions (rename, delete, fork, contribute).
     A contributed thread stays readable and continuable by anyone who can open the expert.
     """
-    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    check = require_agent_participant if write else require_agent_row
+    check(agent_id, user=user, as_user=as_user, server=server)
     row = server.app_runtime.gateway.thread_registry.get_thread(thread_id)
     if row is None or row.agent_id != agent_id:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"thread {thread_id!r} not found")
@@ -380,7 +381,7 @@ async def create_thread(
     ``rebind=false`` inserts a thread without moving the agent's current
     dashboard session, so an embedded panel can keep its own conversation.
     """
-    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    require_agent_participant(agent_id, user=user, as_user=as_user, server=server)
     effective_uid = as_user if as_user is not None else user.id
     sk = ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=effective_uid)
     registry = server.app_runtime.gateway.thread_registry
@@ -560,6 +561,7 @@ async def thread_execution(
     approval are read from the in-process registry, which is the same state
     the composer uses to block ordinary input.
     """
+    require_agent_participant(agent_id, user=user, as_user=as_user, server=server)
     _require_thread(server, agent_id, thread_id, user, as_user)
     gateway = server.app_runtime.gateway
     snapshot = getattr(getattr(gateway, "session_executions", None), "snapshot", None)
@@ -703,6 +705,8 @@ async def patch_thread(
         "hitl_policy",
     }
     managing = bool(body.model_fields_set)
+    if managing:
+        require_agent_participant(agent_id, user=user, as_user=as_user, server=server)
     if managing and row.user_id != effective_uid:
         raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
     if (
@@ -729,7 +733,10 @@ async def patch_thread(
     if "contributed" in body.model_fields_set:
         if body.contributed:
             agent_row = require_agent_row(agent_id, user=user, as_user=as_user, server=server)
-            if not agent_is_shared(agent_row):
+            if not agent_is_shared(agent_row) and not (
+                getattr(agent_row, "kind", None) == "project"
+                and server.services.repos.project_repo.has_members(agent_id)
+            ):
                 raise OctopError(
                     ErrorCode.THREAD_CONTRIBUTE_REQUIRES_SHARE,
                     "only a shared expert can accept a contributed conversation",

@@ -2155,6 +2155,7 @@ function ChatPageInner() {
               holdSend={membersStillTalking}
               isTeam={isTeamChat}
               disabled={
+                activeAgent?.project_role === "viewer" ||
                 reference.blocked ||
                 (Boolean(reference.card) &&
                   (isStreaming || membersStillTalking)) ||

@@ -25,7 +25,27 @@ export interface ProjectTemplate {
 }
 
 /** Projects use the same access-checked runtime and workspace APIs as agents. */
+export type ProjectRole = "admin" | "editor" | "viewer";
+export interface ProjectMember {
+  user_id: number;
+  username: string;
+  display_name: string | null;
+  role: ProjectRole | "owner";
+}
+const membersPath = (id: string) =>
+  "/projects/" + encodeURIComponent(id) + "/members";
 export const projectsApi = {
+  members: (id: string, signal?: AbortSignal) =>
+    request<ProjectMember[]>(membersPath(id), { signal, cache: "no-store" }),
+  invite: (id: string, username: string, role: ProjectRole) =>
+    request<void>(membersPath(id), {
+      method: "PUT",
+      body: JSON.stringify({ username, role }),
+    }),
+  removeMember: (id: string, username: string) =>
+    request<void>(membersPath(id) + "?" + new URLSearchParams({ username }), {
+      method: "DELETE",
+    }),
   templates: (signal?: AbortSignal) =>
     request<ProjectTemplate[]>("/agents/project-templates", { signal }),
   get: (id: string, signal?: AbortSignal) =>

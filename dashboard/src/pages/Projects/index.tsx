@@ -542,6 +542,10 @@ function ProjectDetail({ id }: { id: string }) {
           setEditing(true);
         }}
         onNewTask={newTask}
+        onMembersChanged={() => {
+          setRevision((v) => v + 1);
+          void refresh({ silent: true, force: true });
+        }}
         libraryUserId={
           canManage && userCan(user, "library") && !project.bridge
             ? user?.id
@@ -675,7 +679,8 @@ function ProjectDetail({ id }: { id: string }) {
                         </span>
                       </div>
                     </div>
-                    {thread.owned === true &&
+                    {project.project_role !== "viewer" &&
+                      thread.owned === true &&
                       (project.is_shared || thread.contributed) && (
                         <Popconfirm
                           title={t(

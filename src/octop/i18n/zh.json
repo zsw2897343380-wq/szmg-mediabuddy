@@ -685,6 +685,7 @@
     "FILE_STORAGE_NOT_FOUND": "文件或存储配置不存在。",
     "FILE_STORAGE_IN_USE": "该配置正在使用，或仍被已有文件引用。",
     "FILE_STORAGE_UNAVAILABLE": "文件存储操作失败，请检查连接和存储桶读写权限。",
+    "PROJECT_MEMBER_INVALID": "请填写其他有效账号，不能更改项目所有者。",
     "LIBRARY_MEMBER_INVALID": "请选择其他有效账号，并设置有效的共享角色。"
   },
   "desktop": {

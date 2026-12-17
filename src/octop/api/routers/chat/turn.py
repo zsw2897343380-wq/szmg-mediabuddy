@@ -16,7 +16,7 @@ from octop_gateway.models import (
     TextContent,
 )
 
-from octop.api.common.agent import require_agent_row
+from octop.api.common.agent import require_agent_participant
 from octop.api.common.validators import validate_chat_mcp_servers, validate_chat_skills
 from octop.api.routers.chat.models import ChatTurnBody
 from octop.infra.chat_starters.bindings import PreparedBindings, prepare_bindings
@@ -265,7 +265,7 @@ async def prepare_dashboard_turn(
     turn: ChatTurnBody,
 ) -> PreparedDashboardTurn:
     """Validate MCP/skills, resolve thread, return data for gateway enqueue."""
-    row = require_agent_row(agent_id, user=user, as_user=None, server=server)
+    row = require_agent_participant(agent_id, user=user, as_user=None, server=server)
     from octop.infra.agents.managed import is_managed_agent  # noqa: PLC0415
 
     if turn.reference_only:

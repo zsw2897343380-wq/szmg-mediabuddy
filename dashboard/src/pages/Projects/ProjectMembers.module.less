@@ -1,0 +1,53 @@
+.invite,
+.list li,
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.invite {
+  margin-top: 20px;
+  flex-wrap: wrap;
+  input {
+    flex: 1;
+    min-width: 132px;
+  }
+}
+.hint,
+.identity small {
+  color: var(--fn-text-secondary);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.list {
+  margin: 8px 0 16px;
+  padding: 0;
+  max-height: 44vh;
+  overflow: auto;
+  li {
+    padding: 10px 0;
+  }
+  li + li {
+    border-top: 1px solid var(--fn-border-secondary);
+  }
+}
+.identity {
+  min-width: 0;
+  flex: 1;
+  strong,
+  small {
+    display: block;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  strong {
+    font-weight: 500;
+  }
+}
+.footer {
+  padding-top: 12px;
+  border-top: 1px solid var(--fn-border-secondary);
+  justify-content: space-between;
+  flex-wrap: wrap;
+}

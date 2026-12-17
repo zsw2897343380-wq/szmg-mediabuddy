@@ -59,6 +59,18 @@ def require_agent_row(
     return row
 
 
+def require_agent_participant(agent_id: str, *, user: Any, as_user: int | None, server: Any) -> Any:
+    row = require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    if (
+        getattr(row, "kind", None) == "project"
+        and not user.is_admin
+        and not user_owns_agent(row, user)
+        and server.services.repos.project_repo.member_role(agent_id, user.id) == "viewer"
+    ):
+        raise OctopError.localized(ErrorCode.FORBIDDEN)
+    return row
+
+
 def require_agent_owner_row(
     agent_id: str,
     *,

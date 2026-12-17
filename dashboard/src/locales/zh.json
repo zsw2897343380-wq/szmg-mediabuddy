@@ -1,4 +1,22 @@
 {
+  "projectMembers": {
+    "title": "项目成员",
+    "invite": "邀请成员",
+    "add": "邀请",
+    "account": "输入成员账号",
+    "role": "成员角色",
+    "owner": "所有者",
+    "admin": "管理员",
+    "editor": "编辑者",
+    "viewer": "查看者",
+    "remove": "移除",
+    "leave": "退出项目",
+    "removeConfirm": "移除 {{name}} 的直接访问权限？",
+    "leaveConfirm": "确定退出项目？",
+    "hint": "查看者可阅读计划和已共享任务。编辑者可创建计划和执行任务。管理员还可管理计划和普通成员。复制链接不会授予权限。",
+    "inherited": "项目还对用户组或所有账号开放。移除成员后，原有范围授权仍有效。",
+    "readOnly": "当前仅可查看计划和共享任务。请联系项目所有者申请编辑权限。"
+  },
   "projects": {
     "more": "更多操作",
     "rename": "重命名",
@@ -38,7 +56,7 @@
     "tasks": "项目任务",
     "newTask": "新建任务",
     "untitledTask": "未命名任务",
-    "noTasks": "还没有可见任务，新建一个任务开始工作。",
+    "noTasks": "暂无可见任务。",
     "privacyHint": "新任务默认仅自己可见。主动共享后，所有有权访问此项目的用户均可查看并继续该任务。任务对话的私密性不代表工作区文件相互隔离。",
     "privateTask": "私密任务",
     "sharedTask": "项目内共享",
@@ -411,6 +429,7 @@
     "FILE_STORAGE_NOT_FOUND": "文件或存储配置不存在。",
     "FILE_STORAGE_IN_USE": "该配置正在使用，或仍被已有文件引用。",
     "FILE_STORAGE_UNAVAILABLE": "文件存储操作失败，请检查连接和存储桶读写权限。",
+    "PROJECT_MEMBER_INVALID": "请填写其他有效账号，不能更改项目所有者。",
     "LIBRARY_MEMBER_INVALID": "请选择其他有效账号，并设置有效的共享角色。"
   },
   "nav": {
@@ -10514,7 +10533,7 @@
   },
   "projectPlanning": {
     "title": "项目工作计划",
-    "sharedHint": "事项和变更动态对有项目访问权限的用户可见。创建者、项目所有者和系统管理员可修改事项；对话内容不会出现在这里。",
+    "sharedHint": "项目成员可查看计划和动态。管理员可管理全部事项，编辑者可修改自己创建的事项。这里不会显示任务对话。",
     "plans": "计划事项",
     "activity": "事项动态",
     "filterStatus": "筛选事项状态",

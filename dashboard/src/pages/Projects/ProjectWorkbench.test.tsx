@@ -13,6 +13,12 @@ vi.mock("../../api/modules/referenceSources", () => ({
 }));
 import ProjectWorkbench from "./ProjectWorkbench";
 
+vi.mock("../../hooks/useCurrentUser", () => ({
+  useCurrentUser: () => ({ id: 91, username: "owner" }),
+}));
+vi.mock("../../api/modules/projects", () => ({
+  projectsApi: { members: async () => [] },
+}));
 vi.mock("../../hooks/useIsMobile", () => ({ useIsMobile: () => false }));
 vi.mock("./ProjectPlanning", () => ({
   default: ({ view }: { view: string }) => <div>{view} content</div>,
@@ -168,10 +174,25 @@ describe("ProjectWorkbench", () => {
     );
     expect(screen.getByText("plans content")).toBeVisible();
   });
+  it("keeps viewer tasks read only", () => {
+    mount({
+      project: { ...project, project_role: "viewer" },
+      canManage: false,
+    });
+    expect(
+      screen.queryByRole("button", { name: "projects.newTask" }),
+    ).toBeNull();
+    expect(screen.getByText("projectMembers.readOnly")).toBeVisible();
+  });
   it("routes access settings and allows restoring the collapsed configuration panel", async () => {
     const user = userEvent.setup();
     mount();
-    await user.click(screen.getByRole("button", { name: "projects.access" }));
+    await user.click(
+      screen.getByRole("button", { name: "projectMembers.invite" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "projects.access" }),
+    );
     expect(configure).toHaveBeenCalledWith("access");
     await user.click(
       screen.getByRole("button", { name: "projectWorkbench.collapseConfig" }),

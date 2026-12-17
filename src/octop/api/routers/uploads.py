@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, File, UploadFile
 
+from octop.api.common.agent import require_agent_participant
 from octop.api.common.attachments import (
     StoredAttachment,
     dashboard_inbound_preview_url,
@@ -65,6 +66,7 @@ async def upload_attachment(
     user: Any = Depends(current_user),
     server: Any = Depends(get_server),
 ) -> dict[str, str]:
+    require_agent_participant(agent_id, user=user, as_user=as_user, server=server)
     ws = await require_running_workspace(agent_id, user=user, as_user=as_user, server=server)
     max_bytes = (
         int(server.services.config.max_upload_bytes) if server.services is not None else None

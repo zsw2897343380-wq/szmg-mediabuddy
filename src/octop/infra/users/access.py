@@ -30,10 +30,8 @@ def user_may_access_agent(row: Any, user: Any, *, repos: Any | None = None) -> b
         return True
     if user_owns_agent(row, user):
         return True
-    if not agent_is_shared(row):
-        return False
     if repos is None:
-        return True
+        return agent_is_shared(row)
     from octop.infra.users.groups import expert_visible_to  # noqa: PLC0415
 
     return bool(expert_visible_to(repos, row, user_id=user.id, is_admin=False))

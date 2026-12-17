@@ -60,6 +60,16 @@ class ProjectActivityList(BaseModel):
     total: int
 
 
+MemberRole = Literal["admin", "editor", "viewer"]
+
+
+class ProjectMember(BaseModel):
+    user_id: int
+    username: str
+    display_name: str | None
+    role: Literal["owner", "admin", "editor", "viewer"]
+
+
 class ProjectService:
     def __init__(self, services: SharedServices) -> None:
         self._services = services
@@ -73,9 +83,56 @@ class ProjectService:
             raise OctopError.localized(ErrorCode.FORBIDDEN)
         return row
 
-    @staticmethod
-    def _can_edit(project: AgentRow, plan: ProjectPlanRow, user: User) -> bool:
-        return user.is_admin or project.user_id == user.id or plan.creator_user_id == user.id
+    def _role(self, project: AgentRow, user: User) -> str:
+        if user.is_admin or project.user_id == user.id:
+            return "owner"
+        return self._repo.member_role(project.agent_id, user.id) or "editor"
+
+    def members(self, project_id: str, user: User) -> list[ProjectMember]:
+        project = self._project(project_id, user)
+        rows = [ProjectMember.model_validate(r) for r in self._repo.members(project_id)]
+        owner = (
+            self._services.user_repo.get(project.user_id) if project.user_id is not None else None
+        )
+        if owner:
+            rows.insert(
+                0,
+                ProjectMember(
+                    user_id=owner.id,
+                    username=owner.username,
+                    display_name=owner.display_name,
+                    role="owner",
+                ),
+            )
+        return rows
+
+    def change_member(
+        self, project_id: str, user: User, username: str, role: MemberRole | None
+    ) -> None:
+        project = self._project(project_id, user)
+        actor = self._role(project, user)
+        leaving = role is None and username == user.username
+        if actor not in ("owner", "admin") and not leaving:
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        target = self._services.user_repo.get_by_username(username.strip())
+        if (
+            target is None
+            or (role is not None and target.disabled)
+            or target.id == project.user_id
+            or (not leaving and target.id == user.id)
+        ):
+            raise OctopError.localized(ErrorCode.PROJECT_MEMBER_INVALID)
+        if (
+            actor != "owner"
+            and not leaving
+            and (role == "admin" or self._repo.member_role(project_id, target.id) == "admin")
+        ):
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        self._repo.set_member(project_id, target.id, role)
+
+    def _can_edit(self, project: AgentRow, plan: ProjectPlanRow, user: User) -> bool:
+        role = self._role(project, user)
+        return role in ("owner", "admin") or (role == "editor" and plan.creator_user_id == user.id)
 
     def _view(self, project: AgentRow, plan: ProjectPlanRow, user: User) -> ProjectPlan:
         return ProjectPlan.model_validate(plan).model_copy(
@@ -100,6 +157,8 @@ class ProjectService:
 
     def create(self, project_id: str, user: User, content: ProjectPlanContent) -> ProjectPlan:
         project = self._project(project_id, user)
+        if self._role(project, user) == "viewer":
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
         plan = self._repo.create(
             project_id,
             user.id,

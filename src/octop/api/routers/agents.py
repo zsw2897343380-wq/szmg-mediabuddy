@@ -291,6 +291,15 @@ def _row_dict(
                 shared=payload["is_shared"],
             )
         )
+        if payload["kind"] == "project" and viewer_user_id is not None:
+            payload["project_role"] = (
+                "owner"
+                if is_owner or viewer_is_admin
+                else repos.project_repo.member_role(row.agent_id, viewer_user_id) or "editor"
+            )
+            payload["is_shared"] = payload["is_shared"] or repos.project_repo.has_members(
+                row.agent_id
+            )
     return payload
 
 

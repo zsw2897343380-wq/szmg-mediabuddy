@@ -39,11 +39,13 @@ export default function ProjectPlanning({
   projectId,
   view,
   active = true,
+  readOnly = false,
   onReference,
 }: {
   projectId: string;
   view?: "plans" | "activity";
   active?: boolean;
+  readOnly?: boolean;
   onReference?: (plan: ProjectPlan) => void;
 }) {
   const { t } = useTranslation();
@@ -203,7 +205,7 @@ export default function ProjectPlanning({
           >
             {t("common.refresh")}
           </Button>
-          {tab === "plans" && (
+          {tab === "plans" && !readOnly && (
             <Button
               type="primary"
               icon={<Plus size={14} />}

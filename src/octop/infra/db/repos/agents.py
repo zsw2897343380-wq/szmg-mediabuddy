@@ -245,14 +245,16 @@ class AgentRepo:
         viewer_user_id: int | None = None,
     ) -> list[AgentRow]:
         """Enabled shared agents. ``viewer_user_id`` applies the group layer."""
-        sql = "SELECT a.* FROM agents a WHERE a.is_shared = 1 AND a.enabled = 1"
+        sql = "SELECT a.* FROM agents a WHERE a.enabled = 1"
         params: list[object] = []
         if exclude_user_id is not None:
             sql += " AND a.user_id != ?"
             params.append(exclude_user_id)
         if viewer_user_id is not None:
-            sql += f" AND {group_visibility_sql(RESOURCE_EXPERT, 'a.agent_id')}"
-            params.append(viewer_user_id)
+            sql += f" AND ((a.is_shared=1 AND ({group_visibility_sql(RESOURCE_EXPERT, 'a.agent_id')})) OR (a.kind='project' AND EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id=a.agent_id AND pm.user_id=?)))"
+            params.extend([viewer_user_id, viewer_user_id])
+        else:
+            sql += " AND a.is_shared=1"
         sql += " ORDER BY a.created_at ASC, a.id ASC"
         with self._db.connect() as conn:
             rows = conn.execute(sql, params).fetchall()

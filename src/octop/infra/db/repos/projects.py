@@ -70,6 +70,51 @@ class ProjectRepo:
     def __init__(self, db: DatabasePool) -> None:
         self._db = db
 
+    def members(self, project_id: str) -> list[dict[str, Any]]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT m.user_id, u.username, u.display_name, m.role FROM project_members m "
+                "JOIN users u ON u.id=m.user_id WHERE m.project_id=? ORDER BY u.username",
+                (project_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def member_role(self, project_id: str, user_id: int) -> str | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT role FROM project_members WHERE project_id=? AND user_id=?",
+                (project_id, user_id),
+            ).fetchone()
+        return str(row["role"]) if row else None
+
+    def has_members(self, project_id: str) -> bool:
+        with self._db.connect() as conn:
+            return (
+                conn.execute(
+                    "SELECT 1 FROM project_members WHERE project_id=? LIMIT 1", (project_id,)
+                ).fetchone()
+                is not None
+            )
+
+    def set_member(self, project_id: str, user_id: int, role: str | None) -> None:
+        with self._db.transaction() as conn:
+            if role is None:
+                conn.execute(
+                    "DELETE FROM project_task_members WHERE user_id=? AND thread_id IN "
+                    "(SELECT thread_id FROM threads WHERE agent_id=?)",
+                    (user_id, project_id),
+                )
+                conn.execute(
+                    "DELETE FROM project_members WHERE project_id=? AND user_id=?",
+                    (project_id, user_id),
+                )
+            else:
+                conn.execute(
+                    "INSERT INTO project_members(project_id,user_id,role) VALUES (?,?,?) "
+                    "ON CONFLICT(project_id,user_id) DO UPDATE SET role=excluded.role",
+                    (project_id, user_id, role),
+                )
+
     def get(self, project_id: str, plan_id: str) -> ProjectPlanRow | None:
         with self._db.connect() as conn:
             row = conn.execute(

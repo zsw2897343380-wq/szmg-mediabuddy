@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from octop.api.common.agent import assert_agent_access
+from octop.api.common.agent import assert_agent_access, require_agent_participant
 from octop.api.deps import current_user, get_server
 from octop.api.routers.chat.models import HitlResumeBody, PolishBody
 from octop.api.routers.chat.sse import format_sse
@@ -242,6 +242,7 @@ async def resume_hitl(
     """Resume a paused human-in-the-loop tool approval and stream subsequent chunks."""
     from octop.api.routers.chat.history import _require_thread  # noqa: PLC0415
 
+    require_agent_participant(agent_id, user=user, as_user=None, server=server)
     thread_row = _require_thread(server, agent_id, body.thread_id, user, None)
     processor = server.app_runtime.gateway.processor
     hitl_coordinator = processor.hitl_coordinator

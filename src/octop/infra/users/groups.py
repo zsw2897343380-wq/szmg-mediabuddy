@@ -253,6 +253,10 @@ def expert_visible_to(
     owner_id = getattr(row, "user_id", None)
     if owner_id is not None and int(owner_id) == int(user_id):
         return True
+    if getattr(row, "kind", None) == "project" and repos.project_repo.member_role(
+        row.agent_id, user_id
+    ):
+        return True
     if int(getattr(row, "is_shared", 0) or 0) != 1:
         return False
     return GroupAccess(repos).allows(

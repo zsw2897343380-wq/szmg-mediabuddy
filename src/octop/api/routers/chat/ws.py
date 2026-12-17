@@ -13,7 +13,7 @@ from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 from starlette.websockets import WebSocketState
 
-from octop.api.common.agent import assert_agent_access
+from octop.api.common.agent import assert_agent_access, require_agent_participant, require_agent_row
 from octop.api.deps import resolve_user_from_token
 from octop.api.routers.chat.models import UserTurnWsFrame
 from octop.api.routers.chat.sse import dumps_ws_frame
@@ -83,7 +83,7 @@ async def dashboard_chat_ws(
         return
 
     try:
-        assert_agent_access(server, agent_id, user)
+        agent_row = require_agent_row(agent_id, user=user, as_user=None, server=server)
     except OctopError as exc:
         from octop.infra.errors import ErrorCode  # noqa: PLC0415
 
@@ -91,12 +91,23 @@ async def dashboard_chat_ws(
         await websocket.close(code=code, reason=str(exc.code.value))
         return
 
+    is_project = getattr(agent_row, "kind", None) == "project"
     connection_id = uuid.uuid4().hex
     await websocket.accept()
 
     async def send_frame(frame: dict[str, Any]) -> None:
         if websocket.application_state != WebSocketState.CONNECTED:
             return
+        # A connection can outlive both a direct invitation and a task share.
+        if is_project and (tid := frame.get("thread_id")):
+            try:
+                assert_agent_access(server, agent_id, user)
+            except OctopError:
+                await websocket.close(code=4003)
+                return
+            if not _ws_thread_visible(gateway.thread_registry.get_thread(tid), agent_id, user.id):
+                hub.unsubscribe_connection(connection_id)
+                return
         payload = await dumps_ws_frame(frame)
         if websocket.application_state != WebSocketState.CONNECTED:
             return
@@ -120,6 +131,15 @@ async def dashboard_chat_ws(
                 await send_frame({"type": "pong"})
                 continue
 
+            if msg_type in ("subscribe", "cancel", "steer_remove"):
+                try:
+                    if msg_type == "subscribe":
+                        assert_agent_access(server, agent_id, user)
+                    else:
+                        require_agent_participant(agent_id, user=user, server=server, as_user=None)
+                except OctopError:
+                    await websocket.close(code=4003)
+                    return
             if msg_type == "subscribe":
                 thread_id = str(payload.get("thread_id") or "").strip()
                 if not thread_id:

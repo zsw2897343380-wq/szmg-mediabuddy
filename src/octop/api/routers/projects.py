@@ -5,12 +5,14 @@ from __future__ import annotations
 import asyncio
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from octop.api.deps import current_user, get_server
 from octop.infra.projects import (
+    MemberRole,
     PlanStatus,
     ProjectActivityList,
+    ProjectMember,
     ProjectPlan,
     ProjectPlanContent,
     ProjectPlanList,
@@ -29,6 +31,57 @@ class ProjectPlanUpdate(ProjectPlanContent):
 def _service(server: OctopServer) -> ProjectService:
     assert server.services is not None
     return ProjectService(server.services)
+
+
+class MemberChange(BaseModel):
+    username: str = Field(min_length=1, max_length=255, description="Local account name.")
+    role: MemberRole
+
+
+@router.get(
+    "/members",
+    response_model=list[ProjectMember],
+    summary="List the project owner and individually invited members",
+)
+async def project_members(
+    project_id: str, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> list[ProjectMember]:
+    return await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).members, project_id, user
+    )
+
+
+@router.put(
+    "/members", status_code=204, summary="Invite a project member or update their project role"
+)
+async def change_member(
+    project_id: str,
+    body: MemberChange,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> Response:
+    await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).change_member, project_id, user, body.username, body.role
+    )
+    return Response(status_code=204)
+
+
+@router.delete(
+    "/members",
+    status_code=204,
+    summary="Remove a direct invitation or leave a project",
+    description="Group and public access remain independent.",
+)
+async def remove_member(
+    project_id: str,
+    username: str = Query(min_length=1, max_length=255),
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> Response:
+    await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).change_member, project_id, user, username, None
+    )
+    return Response(status_code=204)
 
 
 @router.get("/plans", response_model=ProjectPlanList, summary="List project plans")

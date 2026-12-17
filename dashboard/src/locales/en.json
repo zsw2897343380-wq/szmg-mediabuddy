@@ -1,4 +1,22 @@
 {
+  "projectMembers": {
+    "title": "Project members",
+    "invite": "Invite members",
+    "add": "Invite",
+    "account": "Account username",
+    "role": "Member role",
+    "owner": "Owner",
+    "admin": "Manager",
+    "editor": "Editor",
+    "viewer": "Viewer",
+    "remove": "Remove",
+    "leave": "Leave project",
+    "removeConfirm": "Remove direct access for {{name}}?",
+    "leaveConfirm": "Leave this project?",
+    "hint": "Viewers can read plans and shared tasks. Editors can create plans and run tasks. Managers can also manage plans and non-manager members. Links grant no access.",
+    "inherited": "Group or public access remains in effect after removing an invitation.",
+    "readOnly": "You can read plans and shared tasks. Ask the project owner for edit access."
+  },
   "projects": {
     "more": "More actions",
     "rename": "Rename",
@@ -38,7 +56,7 @@
     "tasks": "Project tasks",
     "newTask": "New task",
     "untitledTask": "Untitled task",
-    "noTasks": "No visible tasks yet. Create a task to get started.",
+    "noTasks": "No visible tasks yet.",
     "privacyHint": "New tasks are private. Sharing lets everyone with project access view and continue the task. Private conversations do not isolate workspace files.",
     "privateTask": "Private task",
     "sharedTask": "Shared in project",
@@ -411,6 +429,7 @@
     "FILE_STORAGE_NOT_FOUND": "File or storage configuration not found.",
     "FILE_STORAGE_IN_USE": "This configuration is active or referenced by existing files.",
     "FILE_STORAGE_UNAVAILABLE": "File storage failed. Check the connection and bucket read/write permissions.",
+    "PROJECT_MEMBER_INVALID": "Choose another active account. The project owner cannot be changed.",
     "LIBRARY_MEMBER_INVALID": "Choose another active account and a valid sharing role."
   },
   "nav": {
@@ -10514,7 +10533,7 @@
   },
   "projectPlanning": {
     "title": "Project work plan",
-    "sharedHint": "Plans and their activity are visible to everyone with project access. Creators, project owners and system administrators can edit plans. Conversation content is not included here.",
+    "sharedHint": "Project members can view plans and activity. Admins manage all entries and editors can change their own. Task conversations stay separate.",
     "plans": "Plans",
     "activity": "Plan activity",
     "filterStatus": "Filter plan status",
