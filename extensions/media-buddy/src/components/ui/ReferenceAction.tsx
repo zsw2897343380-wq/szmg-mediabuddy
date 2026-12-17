@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  ReferenceTransferError,
   stageReference,
   type ReferenceSnapshot,
 } from "@/services/mediaReference";
@@ -29,9 +30,9 @@ export function ReferenceAction({
     } catch (err) {
       if (!ctrl.signal.aborted)
         setError(
-          err instanceof Error && err.message.includes("128 KB")
+          err instanceof ReferenceTransferError
             ? err.message
-            : "转入失败，请检查浏览器存储设置后重试",
+            : "转入失败，请检查网络连接后重试。",
         );
     } finally {
       active.current = null;
