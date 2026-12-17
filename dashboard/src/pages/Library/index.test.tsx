@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { LibraryItem } from "../../api/modules/library";
 
 const mocks = vi.hoisted(() => ({
+  projectId: undefined as string | undefined,
   list: vi.fn(),
   createFolder: vi.fn(),
   upload: vi.fn(),
@@ -37,7 +38,10 @@ vi.mock("../../api/modules/upload", () => ({ uploadFile: mocks.uploadChat }));
 vi.mock("../Chat/hooks/chatStore", () => ({
   setPendingPrefillAttachments: mocks.stage,
 }));
-vi.mock("react-router-dom", () => ({ useNavigate: () => mocks.navigate }));
+vi.mock("react-router-dom", () => ({
+  useLocation: () => ({ state: { projectId: mocks.projectId } }),
+  useNavigate: () => mocks.navigate,
+}));
 vi.mock("../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ id: 1 }),
 }));
@@ -48,7 +52,13 @@ vi.mock("../../context/AgentContext", () => ({
   useAgent: () => ({
     setActiveAgent: mocks.active,
     agents: [
-      { agent_id: "mine", name: "My assistant", state: "running", user_id: 1 },
+      {
+        agent_id: "mine",
+        name: "My assistant",
+        kind: "project",
+        state: "running",
+        user_id: 1,
+      },
       {
         agent_id: "other",
         name: "Other assistant",
@@ -148,6 +158,7 @@ const listing = (
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.projectId = undefined;
   mocks.list.mockResolvedValue(listing([folder, file]));
   mocks.createFolder.mockResolvedValue(folder);
   mocks.upload.mockResolvedValue(file);
@@ -286,6 +297,64 @@ describe("personal library", () => {
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("folder"));
   });
 
+  it("keeps selections across folders and stages them in order for an eligible project", async () => {
+    mocks.projectId = "mine";
+    mocks.list
+      .mockResolvedValueOnce(listing([folder, file]))
+      .mockResolvedValue(listing([{ ...file, id: "two", name: "brief.txt" }]));
+    render(<LibraryPage />);
+    fireEvent.click(
+      await screen.findByLabelText("library.selectFile: notes.txt"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Projects" }));
+    fireEvent.click(
+      await screen.findByLabelText("library.selectFile: brief.txt"),
+    );
+    expect(screen.getByLabelText("library.deselect: notes.txt")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "library.addToChat" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("library.chooseAgent")).toHaveValue(
+      "mine",
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "library.addToChat" }),
+    );
+    await waitFor(() => expect(mocks.stage).toHaveBeenCalledTimes(1));
+    expect(mocks.file.mock.calls.map((call) => call[0])).toEqual([
+      "file",
+      "two",
+    ]);
+    expect(mocks.stage.mock.calls[0][0]).toHaveLength(2);
+    expect(mocks.navigate).toHaveBeenCalledWith("/chat/mine", {
+      state: { newChat: true },
+    });
+  });
+  it("does not stage partial results or navigate after a failed upload", async () => {
+    mocks.projectId = "mine";
+    mocks.list.mockResolvedValue(
+      listing([file, { ...file, id: "two", name: "brief.txt" }]),
+    );
+    mocks.uploadChat
+      .mockResolvedValueOnce({
+        filename: "notes.txt",
+        media_type: "text/plain",
+        url: "/notes",
+      })
+      .mockRejectedValueOnce(new Error("second upload failed"));
+    render(<LibraryPage />);
+    fireEvent.click(
+      await screen.findByLabelText("library.selectFile: notes.txt"),
+    );
+    fireEvent.click(screen.getByLabelText("library.selectFile: brief.txt"));
+    fireEvent.click(screen.getByRole("button", { name: "library.addToChat" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "library.addToChat" }),
+    );
+    await within(dialog).findByRole("alert");
+    expect(mocks.stage).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
   it("requires an explicit owned running local assistant and stages the file without sending", async () => {
     render(<LibraryPage />);
     await menu("notes.txt");

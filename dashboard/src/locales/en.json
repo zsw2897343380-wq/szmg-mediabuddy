@@ -1,5 +1,6 @@
 {
   "projects": {
+    "startWithFiles": "Start with library files",
     "pin": "Pin",
     "unpin": "Unpin",
     "pinnedOnly": "Pinned only",
@@ -10281,6 +10282,11 @@
     "bindingHelp": "Select published shared resources. Sending a message installs missing personal copies, mentions the collaborating expert and enables bound skills without overwriting personal content. Manually re-enable disabled skills first."
   },
   "library": {
+    "backToProject": "Back to {{name}}",
+    "selectedCount": "Selected files ({{count}})",
+    "clearSelection": "Clear selection",
+    "deselect": "Deselect {{name}}",
+    "selectFile": "Select {{name}}",
     "title": "Library",
     "subtitle": "Organize personal files, shared resources, and team spaces for your next collaboration.",
     "views": "Library views",

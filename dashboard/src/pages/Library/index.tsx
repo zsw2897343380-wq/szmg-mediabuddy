@@ -19,7 +19,7 @@ import {
   Upload,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import PageShell from "../../layouts/PageShell";
 import {
   libraryApi,
@@ -49,7 +49,11 @@ type Dialog =
   | { action: "folder" }
   | { action: "space" }
   | { action: "document" }
-  | { action: "rename" | "delete" | "chat"; item: LibraryItem };
+  | {
+      action: "rename" | "delete" | "chat";
+      item: LibraryItem;
+      items?: LibraryItem[];
+    };
 const PAGE_SIZE = 50;
 const EMPTY: LibraryListing = {
   items: [],
@@ -67,6 +71,8 @@ function fileSize(bytes: number): string {
 export default function LibraryPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const projectId = useLocation().state?.projectId;
+  const [selected, setSelected] = useState<LibraryItem[]>([]);
   const { agents, setActiveAgent } = useAgent();
   const user = useCurrentUser();
   const timezone = useServerTimezone();
@@ -106,6 +112,9 @@ export default function LibraryPage() {
             (user != null && agent.user_id === user.id)),
       ),
     [agents, user],
+  );
+  const project = eligibleAgents.find(
+    (agent) => agent.kind === "project" && agent.agent_id === projectId,
   );
   const refresh = () => setRevision((value) => value + 1);
   const describeError = (err: unknown) =>
@@ -223,7 +232,7 @@ export default function LibraryPage() {
     setDialogError("");
     setName(next.action === "rename" ? next.item.name : "");
     setDocumentContent("");
-    setAgentId(undefined);
+    setAgentId(next.action === "chat" ? project?.agent_id : undefined);
   };
   const download = async (item: LibraryItem) => {
     try {
@@ -298,38 +307,43 @@ export default function LibraryPage() {
           parentId,
         );
         revealCreated(parentId);
-      } else if (dialog.action === "rename")
+      } else if (dialog.action === "rename") {
         await libraryApi.update(dialog.item.id, { name: name.trim() });
-      else if (dialog.action === "delete")
+        setSelected((old) =>
+          old.map((item) =>
+            item.id === dialog.item.id ? { ...item, name: name.trim() } : item,
+          ),
+        );
+      } else if (dialog.action === "delete") {
         await libraryApi.remove(dialog.item.id);
-      else {
+        setSelected((old) => old.filter((item) => item.id !== dialog.item.id));
+      } else {
         if (
           !agentId ||
           !eligibleAgents.some((agent) => agent.agent_id === agentId)
         )
           return;
-        const blob = await libraryApi.file(dialog.item.id);
-        const uploaded = await uploadFile(
-          agentId,
-          new window.File([blob], dialog.item.name, {
-            type: dialog.item.mime_type,
-          }),
-        );
-        setPendingPrefillAttachments(
-          [
-            {
-              url: uploaded.access_url || uploaded.url,
-              filename: uploaded.filename,
-              mediaType: uploaded.media_type,
-              workspacePath: uploaded.path || uploaded.workspace_path,
-              kind: inferKindFromNameAndMime(
-                uploaded.media_type,
-                uploaded.filename,
-              ),
-            },
-          ],
-          agentId,
-        );
+        const attachments = [];
+        for (const item of dialog.items ?? [dialog.item]) {
+          const blob = await libraryApi.file(item.id);
+          const uploaded = await uploadFile(
+            agentId,
+            new window.File([blob], item.name, {
+              type: item.mime_type,
+            }),
+          );
+          attachments.push({
+            url: uploaded.access_url || uploaded.url,
+            filename: uploaded.filename,
+            mediaType: uploaded.media_type,
+            workspacePath: uploaded.path || uploaded.workspace_path,
+            kind: inferKindFromNameAndMime(
+              uploaded.media_type,
+              uploaded.filename,
+            ),
+          });
+        }
+        setPendingPrefillAttachments(attachments, agentId);
         setActiveAgent(agentId);
         navigate(`/chat/${encodeURIComponent(agentId)}`, {
           state: { newChat: true },
@@ -392,6 +406,65 @@ export default function LibraryPage() {
         </aside>
         <div className={styles.content}>
           <h2 className={styles.sectionHeading}>{viewLabel(view)}</h2>
+          {(selected.length > 0 || project) && (
+            <div className={styles.selection}>
+              {project && (
+                <Button
+                  type="link"
+                  onClick={() =>
+                    navigate(
+                      "/projects/" + encodeURIComponent(project.agent_id),
+                    )
+                  }
+                >
+                  {t("library.backToProject", { name: project.name })}
+                </Button>
+              )}
+              {selected.length > 0 && (
+                <>
+                  <strong aria-live="polite">
+                    {t("library.selectedCount", { count: selected.length })}
+                  </strong>
+                  <Button
+                    type="primary"
+                    size="small"
+                    onClick={() =>
+                      openDialog({
+                        action: "chat",
+                        item: selected[0],
+                        items: selected,
+                      })
+                    }
+                  >
+                    {t("library.addToChat")}
+                  </Button>
+                  <Button
+                    type="text"
+                    size="small"
+                    onClick={() => setSelected([])}
+                  >
+                    {t("library.clearSelection")}
+                  </Button>
+                  <div className={styles.selectedFiles}>
+                    {selected.map((file) => (
+                      <button
+                        type="button"
+                        key={file.id}
+                        aria-label={t("library.deselect", { name: file.name })}
+                        onClick={() =>
+                          setSelected((old) =>
+                            old.filter((entry) => entry.id !== file.id),
+                          )
+                        }
+                      >
+                        {file.name} ×
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          )}
           {view === "artifacts" ? (
             <LibraryArtifacts
               onImported={(item) => {
@@ -582,18 +655,41 @@ export default function LibraryPage() {
                       listing.items.map((item) => (
                         <tr key={item.id}>
                           <th scope="row" className={styles.nameCell}>
-                            <button
-                              type="button"
-                              className={styles.fileName}
-                              onClick={() => openItem(item)}
-                            >
-                              {item.kind === "folder" ? (
-                                <Folder size={20} />
-                              ) : (
-                                <File size={20} />
+                            <div className={styles.entry}>
+                              {item.kind === "file" && (
+                                <input
+                                  type="checkbox"
+                                  aria-label={t("library.selectFile", {
+                                    name: item.name,
+                                  })}
+                                  checked={selected.some(
+                                    (file) => file.id === item.id,
+                                  )}
+                                  onChange={(event) => {
+                                    const checked = event.target.checked;
+                                    setSelected((old) =>
+                                      checked
+                                        ? [...old, item]
+                                        : old.filter(
+                                            (file) => file.id !== item.id,
+                                          ),
+                                    );
+                                  }}
+                                />
                               )}
-                              <span title={item.name}>{item.name}</span>
-                            </button>
+                              <button
+                                type="button"
+                                className={styles.fileName}
+                                onClick={() => openItem(item)}
+                              >
+                                {item.kind === "folder" ? (
+                                  <Folder size={20} />
+                                ) : (
+                                  <File size={20} />
+                                )}
+                                <span title={item.name}>{item.name}</span>
+                              </button>
+                            </div>
                           </th>
                           <td
                             className={styles.ownerColumn}
@@ -899,7 +995,13 @@ export default function LibraryPage() {
         )}
         {dialog?.action === "chat" && (
           <div className={styles.field}>
-            <p>{t("library.chatHint", { name: dialog.item.name })}</p>
+            <p>
+              {t("library.chatHint", {
+                name:
+                  dialog.items?.map((file) => file.name).join("、") ??
+                  dialog.item.name,
+              })}
+            </p>
             <label htmlFor="library-chat-agent">
               {t("library.chooseAgent")}
             </label>

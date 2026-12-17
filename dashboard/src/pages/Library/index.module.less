@@ -109,7 +109,46 @@
 .table .locationColumn {
   width: 120px;
 }
+.entry,
+.selection,
+.selectedFiles {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.entry input {
+  accent-color: var(--fn-primary);
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.selection {
+  flex-wrap: wrap;
+  padding: 12px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  background: var(--fn-bg-secondary);
+}
+.selectedFiles {
+  width: 100%;
+  overflow-x: auto;
+}
+.selectedFiles button {
+  color: var(--fn-text-primary);
+  border: 1px solid var(--fn-border-color);
+  background: var(--fn-bg-elevated);
+  padding: 4px 10px;
+  border-radius: 16px;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
 .fileName {
+  min-width: 0;
   border: 0;
   background: transparent;
   cursor: pointer;

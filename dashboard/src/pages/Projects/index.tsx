@@ -495,6 +495,19 @@ function ProjectDetail({ id }: { id: string }) {
             )}
             <div className={styles.toolbar}>
               <h2 className={styles.sectionTitle}>{t("projects.tasks")}</h2>
+              {project.state === "running" &&
+                !project.bridge &&
+                (project.is_owner || project.user_id === user?.id) &&
+                userCan(user, "library") && (
+                  <Button
+                    icon={<FolderOpen size={15} />}
+                    onClick={() =>
+                      navigate("/library", { state: { projectId: id } })
+                    }
+                  >
+                    {t("projects.startWithFiles")}
+                  </Button>
+                )}
               <Input
                 className={styles.search}
                 aria-label={t("projects.searchTasks")}

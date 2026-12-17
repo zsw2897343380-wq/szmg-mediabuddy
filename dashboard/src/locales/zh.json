@@ -1,5 +1,6 @@
 {
   "projects": {
+    "startWithFiles": "从资料库新建任务",
     "pin": "置顶",
     "unpin": "取消置顶",
     "pinnedOnly": "只看置顶",
@@ -10281,6 +10282,11 @@
     "bindingHelp": "仅可选择已上架共享资源。发送消息时自动安装缺少的个人副本，并召唤协作专家、启用绑定技能；不覆盖已有个人内容。已禁用的技能需手动启用。"
   },
   "library": {
+    "backToProject": "返回项目「{{name}}」",
+    "selectedCount": "已选 {{count}} 份文件",
+    "clearSelection": "清空选择",
+    "deselect": "取消选择 {{name}}",
+    "selectFile": "选择 {{name}}",
     "title": "资料库",
     "subtitle": "整理个人资料、共享文件与团队空间，将成果带入下一次协作。",
     "views": "资料视图",
