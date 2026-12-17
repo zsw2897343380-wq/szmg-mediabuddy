@@ -1,3 +1,5 @@
+import { ReferenceAction } from "@/components/ui/ReferenceAction";
+import { hotspotReference } from "../model/reference";
 import { ExternalLink } from "lucide-react";
 import {
   Badge,
@@ -33,9 +35,6 @@ export function HotspotDetailDrawer({
   onRetry,
 }: HotspotDetailDrawerProps) {
   const title = detail?.title?.trim();
-  const analysisHref = title
-    ? `/embed/dyxz/#${new URLSearchParams({ "hotspot-analysis": title.slice(0, 300) })}`
-    : undefined;
   const heatChange = detail?.heatChange;
   const trendPoints = trends.length ? trends : (detail?.heatTrend ?? []);
 
@@ -46,10 +45,14 @@ export function HotspotDetailDrawer({
       title="热点详情"
       backLabel="返回热点列表"
       footer={
-        analysisHref ? (
-          <a className="media-chat-action" href={analysisHref}>
+        detail && title ? (
+          <ReferenceAction
+            key={detail.eventId}
+            disabled={loading}
+            snapshot={hotspotReference(detail, trendPoints)}
+          >
             交给 MediaBuddy 分析
-          </a>
+          </ReferenceAction>
         ) : null
       }
     >

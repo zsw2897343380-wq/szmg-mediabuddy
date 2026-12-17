@@ -411,7 +411,23 @@ body {
   background: white;
 }
 
+.media-transfer {
+  min-width: 0;
+}
+.media-transfer p {
+  margin: 0 0 6px;
+  color: #b42318;
+  font-size: 12px;
+}
+.media-chat-action:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .media-chat-action {
+  border: none;
+  width: 100%;
+  cursor: pointer;
+  font-size: inherit;
   display: grid;
   min-height: 46px;
   place-items: center;

@@ -14,9 +14,9 @@ export function useHotspotDetail(eventId: string | undefined) {
       if (!eventId) return null;
       const [detailResult, trendResult] = await Promise.all([
         hotspotApi.detail(eventId),
-        hotspotApi.trends(eventId, HOTSPOT_TREND_RANGE),
+        hotspotApi.trends(eventId, HOTSPOT_TREND_RANGE).catch(() => null),
       ]);
-      return { detail: detailResult.data, trends: trendResult.data ?? [] };
+      return { detail: detailResult.data, trends: trendResult?.data ?? [] };
     },
     `hotspot:detail:${eventId ?? ""}`,
     { enabled: Boolean(eventId) },

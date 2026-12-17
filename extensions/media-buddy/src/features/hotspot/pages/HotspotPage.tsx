@@ -80,7 +80,16 @@ export default function HotspotPage() {
 
   const pageList = listQuery.data?.list ?? [];
   const loading = listQuery.loading;
-  const detail = detailQuery.data?.detail ?? null;
+  const currentDetail =
+    String(detailQuery.data?.detail?.eventId) === eventId
+      ? (detailQuery.data?.detail ?? null)
+      : null;
+  const detail = currentDetail && {
+    ...currentDetail,
+    heatChange:
+      currentDetail.heatChange ??
+      pageList.find((item) => String(item.eventId) === eventId)?.heatChange,
+  };
   const trends = detailQuery.data?.trends ?? [];
   // 列表页与详情抽屉各自展示对应错误，避免关闭详情后错误提示闪现到列表页
   const pageError = listQuery.error;
