@@ -34,3 +34,36 @@ def test_snapshot_needs_tab_proof_and_binds_first_chat_user(monkeypatch: MonkeyP
         now = references.time.monotonic()
         monkeypatch.setattr(references, "time", SimpleNamespace(monotonic=lambda: now + 601))
         assert client.post(path).status_code == 404
+
+
+def test_proxy_origin_and_cross_site_rejection() -> None:
+    app = FastAPI()
+    references.mount_references(app)
+    route = "/extensions/media-buddy/references"
+    data = {"kind": "hotspot", "title": "topic", "fields": {"heat": "5728"}}
+    origin = "https://media.example"
+    with TestClient(app, base_url="http://octop:8088") as client:
+
+        def stage(**headers: str) -> int:
+            return client.post(route, headers={"Origin": origin, **headers}, json=data).status_code
+
+        assert stage() == 403
+        assert (
+            stage(
+                **{
+                    "X-Forwarded-Host": "media.example",
+                    "X-Forwarded-Proto": "https",
+                    "X-Forwarded-Port": "443",
+                }
+            )
+            == 200
+        )
+        assert stage(Host="media.example") == 403
+        assert stage(Host="media.example", **{"Sec-Fetch-Site": "same-origin"}) == 200
+        assert stage(Host="media.example:8080", **{"Sec-Fetch-Site": "same-origin"}) == 403
+        assert stage(Host="other.example", **{"Sec-Fetch-Site": "same-origin"}) == 403
+        app.state.octop_server = SimpleNamespace(config=SimpleNamespace(public_base_url=origin))
+        assert stage() == 200
+        assert stage(**{"X-Forwarded-Proto": "http"}) == 200
+        assert stage(**{"Sec-Fetch-Site": "cross-site"}) == 403
+        assert stage(Origin="https://media.example.evil.test") == 403

@@ -22,7 +22,7 @@ Octop 内的扩展默认通过同源路由转发到 Hotspot-Workshop 使用的�
 默认值为 `false`，允许自动登录内置扩展。主站登录方式保持不变。
 
 - 本机回环访问可直接打开扩展。测试域名或局域网访问时，先登录 Octop，再正常点击同源胶囊。页面在当前标签页打开，PC 入口返回 PC 聊天，嵌入式入口返回 H5 聊天。
-- 远程访问通过 `POST /api/media-buddy/session-grant` 领取 60 秒内有效的一次性凭证，再经 `POST /extensions/media-buddy/session` 登录。多进程部署需让两个请求到达同一进程。反向代理需保留外部 Host、协议和 Origin。
+- 远程访问通过 `POST /api/media-buddy/session-grant` 领取 60 秒内有效的一次性凭证，再经 `POST /extensions/media-buddy/session` 登录。多进程部署需让两个请求到达同一进程。反向代理需保留浏览器的 Origin，覆盖客户端传入的 `X-Forwarded-Host` 和 `X-Forwarded-Proto`，并传递真实外部域名与协议。多层代理无法还原外部地址时，设置 `OCTOP_PUBLIC_BASE_URL=https://media.example.com`（替换为实际访问地址，含非默认端口），重启后生效。
 - 远程直接打开链接、未登录 Octop、未配置业务账号、凭证失效或业务登录失败时，若没有可用会话，页面会提示手动登录。
 
 ## 配置聊天胶囊

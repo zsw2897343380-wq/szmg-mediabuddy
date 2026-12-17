@@ -119,6 +119,9 @@ def test_remote_capsule_requires_single_use_octop_grant(monkeypatch: MonkeyPatch
         assert (
             browser.post("/session", headers={"Origin": "https://other.example"}).status_code == 404
         )
+        browser.headers.update(
+            {"Host": "octop:8088", "X-Forwarded-Host": "test.example", "X-Forwarded-Proto": "https"}
+        )
         assert browser.post("/session").json()["access_token"] == "media"
         assert browser.post("/session").status_code == 404
         browser.headers["X-Media-Grant"] = browser.post(grant_path).json()["grant"]

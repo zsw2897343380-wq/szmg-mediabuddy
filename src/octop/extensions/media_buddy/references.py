@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from octop.api.deps import current_user
+from octop.extensions.media_buddy.origin import same_origin
 
 
 class Snapshot(BaseModel):
@@ -38,7 +39,7 @@ def mount_references(app: FastAPI) -> None:
 
     @app.post("/extensions/media-buddy/references", include_in_schema=False)
     async def stage(request: Request) -> JSONResponse:
-        if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        if not same_origin(request):
             raise HTTPException(403)
         body = bytearray()
         async for chunk in request.stream():

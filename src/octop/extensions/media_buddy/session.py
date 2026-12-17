@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 
 from octop.api.deps import current_user
 from octop.extensions.media_buddy.gateway import GATEWAY
+from octop.extensions.media_buddy.origin import same_origin
 from octop.infra.utils.paths import PathLayout
 
 _CLIENT_ID = "e5cd7e4891bf95d1d19206ce24a7b32e"
@@ -127,14 +128,19 @@ def mount_session_grants(app: FastAPI) -> None:
 
 
 async def local_demo_session(request: Request) -> JSONResponse:
-    if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+    if not same_origin(request):
         raise HTTPException(status_code=404)
     credentials = demo_credentials()
     if not credentials:
         raise HTTPException(status_code=404)
 
     local = (
-        request.url.hostname in _LOOPBACK and request.client and request.client.host in _LOOPBACK
+        request.url.hostname in _LOOPBACK
+        and request.client
+        and request.client.host in _LOOPBACK
+        and request.headers.get("origin") == str(request.base_url).rstrip("/")
+        and not request.headers.get("x-forwarded-host")
+        and not request.headers.get("x-forwarded-for")
     )
     if not local:
         grants: dict[str, float] = getattr(request.app.state, "media_grants", {})
