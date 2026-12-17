@@ -1,3 +1,4 @@
+import { prepareMediaSession } from "../api/modules/mediaReferences";
 import { ArrowUpRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { StarterCapsule } from "../api/modules/chatStarters";
@@ -50,6 +51,34 @@ export default function StarterCapsuleTrigger({
     return (
       <a
         href={href}
+        onClick={
+          mediaBuddy &&
+          !["127.0.0.1", "localhost", "[::1]"].includes(
+            window.location.hostname,
+          )
+            ? async (event) => {
+                if (
+                  event.ctrlKey ||
+                  event.metaKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
+                const link = event.currentTarget;
+                if (link.getAttribute("aria-busy") === "true") return;
+                link.setAttribute("aria-busy", "true");
+                try {
+                  await prepareMediaSession();
+                } catch {
+                  // Manual sign-in remains available when the grant cannot be issued.
+                } finally {
+                  link.removeAttribute("aria-busy");
+                }
+                if (link.isConnected) window.location.assign(href);
+              }
+            : undefined
+        }
         target={sameTab ? "_self" : "_blank"}
         rel="noopener noreferrer"
         className={className}

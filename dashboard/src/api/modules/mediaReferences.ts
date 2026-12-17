@@ -19,3 +19,13 @@ export function claimMediaReference(id: string, signal: AbortSignal) {
     },
   );
 }
+
+export async function prepareMediaSession() {
+  const key = "mediabuddy.session-grant";
+  sessionStorage.removeItem(key);
+  const { grant } = await request<{ grant: string | null }>(
+    "/media-buddy/session-grant",
+    { method: "POST", cache: "no-store" },
+  );
+  if (grant) sessionStorage.setItem(key, grant);
+}

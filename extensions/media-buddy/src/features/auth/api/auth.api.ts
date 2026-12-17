@@ -93,20 +93,30 @@ export async function initialSession(
     // A missing policy must not allow a cached demo session.
   }
   signal.throwIfAborted();
+  let grant: string | null = null;
+  try {
+    const key = "mediabuddy.session-grant";
+    grant = window.sessionStorage?.getItem(key) ?? null;
+    window.sessionStorage?.removeItem(key);
+  } catch {
+    // Storage may be disabled in the WebView.
+  }
+  if (required || grant) requireFreshSession();
   if (required) {
-    requireFreshSession();
     return current();
   }
   const cached = current();
   if (cached.authenticated) return cached;
-  return (await loginLocalDemo(signal)) ?? current();
+  return (await loginLocalDemo(signal, grant)) ?? current();
 }
 
 async function loginLocalDemo(
   signal: AbortSignal,
+  grant: string | null,
 ): Promise<SessionInfo | null> {
   const response = await fetch("/extensions/media-buddy/session", {
     method: "POST",
+    headers: grant ? { "X-Media-Grant": grant } : undefined,
     cache: "no-store",
     signal,
   });

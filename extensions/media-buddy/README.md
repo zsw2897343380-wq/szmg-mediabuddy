@@ -13,13 +13,17 @@ npm --prefix extensions/media-buddy run dev
 
 Octop 内的扩展默认通过同源路由转发到 Hotspot-Workshop 使用的业务网关。独立部署时可用 `VITE_API_BASE_URL` 指定 API 地址，该地址须允许 H5 的来源或由部署网关提供同源转发。Octop 的身份令牌不会发送给业务接口。
 
-本地演示可设置 `OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME` 和 `OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD`。仅从本机回环地址打开扩展时使用演示账号，凭据留在 Octop 服务端。未配置或自动登录失败时会显示登录表单。
+在目标环境的 Octop 服务端设置 `OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME` 和 `OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD` 后重启。请使用专用低权限业务账号。所有已登录的 Octop 用户都能通过胶囊以该共享账号访问业务数据和执行操作。密码仅保存在服务端。使用仓库的 Docker Compose 部署时，在 Compose 环境文件中设置这三个变量后重新创建容器，或在挂载的 Octop 数据目录的 `env` 文件中设置并重启。
 
 ### 登录开关
 
 在 Octop 服务端环境或本机 Octop 的 `env` 文件中设置 `OCTOP_MEDIA_BUDDY_REQUIRE_LOGIN=true` 后重启服务。四个胶囊重新打开时都会进入登录页，手动登录仅在当前页面有效，页面内切换功能和查看详情无需重复登录。此时服务端停止发放演示令牌。已由上游签发的令牌仍按上游规则过期。
 
-默认值为 `false`，保留本机自动登录行为。未配置演示凭据或非本机访问时仍需手动登录。该配置只控制 Octop 内置扩展，不改变 Octop 主站的登录方式。
+默认值为 `false`，允许自动登录内置扩展。主站登录方式保持不变。
+
+- 本机回环访问可直接打开扩展。测试域名或局域网访问时，先登录 Octop，再正常点击同源胶囊。页面在当前标签页打开，PC 入口返回 PC 聊天，嵌入式入口返回 H5 聊天。
+- 远程访问通过 `POST /api/media-buddy/session-grant` 领取 60 秒内有效的一次性凭证，再经 `POST /extensions/media-buddy/session` 登录。多进程部署需让两个请求到达同一进程。反向代理需保留外部 Host、协议和 Origin。
+- 远程直接打开链接、未登录 Octop、未配置业务账号、凭证失效或业务登录失败时，若没有可用会话，页面会提示手动登录。
 
 ## 配置聊天胶囊
 

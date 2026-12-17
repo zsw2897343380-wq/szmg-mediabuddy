@@ -26,7 +26,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const nextSession = await initialSession(controller.signal);
         if (nextSession && !controller.signal.aborted) setSession(nextSession);
       } catch {
-        // If the demo gateway is unavailable, the regular login form remains usable.
+        if (!controller.signal.aborted)
+          setSession(getSessionInfo(env.apiBaseUrl, env.clientId));
       } finally {
         if (!controller.signal.aborted) setIsAutoLoggingIn(false);
       }

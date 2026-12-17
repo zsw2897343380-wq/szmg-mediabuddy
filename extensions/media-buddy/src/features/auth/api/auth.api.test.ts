@@ -60,3 +60,35 @@ it.each([true, null])(
     expect(window.localStorage.getItem("hotspot_workshop_token")).toBeNull();
   },
 );
+
+it.each([false, true])(
+  "consumes remote grants only for automatic sessions (required=%s)",
+  async (required) => {
+    const { initialSession } = await import("./auth.api");
+    const { getStoredToken, saveSession } =
+      await import("@/services/auth/session");
+    const storage = new Map([["mediabuddy.session-grant", "once"]]);
+    Object.assign(window, {
+      sessionStorage: {
+        getItem: (k: string) => storage.get(k),
+        removeItem: (k: string) => storage.delete(k),
+      },
+    });
+    saveSession("previous", "old", 3600);
+    request
+      .mockResolvedValueOnce(Response.json({ require_login: required }))
+      .mockResolvedValueOnce(
+        Response.json({ access_token: "remote", username: "demo" }),
+      );
+    const result = await initialSession(new AbortController().signal);
+    expect(storage.size).toBe(0);
+    expect(result.authenticated).toBe(!required);
+    expect(request).toHaveBeenCalledTimes(required ? 1 : 2);
+    if (!required)
+      expect(request.mock.calls[1][1].headers).toEqual({
+        "X-Media-Grant": "once",
+      });
+    expect(getStoredToken()).toBe(required ? "" : "remote");
+    expect(window.localStorage.getItem("hotspot_workshop_token")).toBeNull();
+  },
+);
