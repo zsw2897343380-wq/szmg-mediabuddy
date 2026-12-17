@@ -26,6 +26,25 @@ function starters(): ChatStarters {
   };
 }
 describe("published chat starters", () => {
+  it.each(["", "/", "/index.html"])(
+    "marks PC media links and keeps the same tab (%s)",
+    (suffix) => {
+      const data = starters();
+      data.displayMode = structuredClone(data.displayMode!);
+      data.displayMode.capsules[0].h5_url =
+        "/extensions/media-buddy" + suffix + "?chat=embedded#/news";
+      render(<WelcomeComposerHeader starters={data} />);
+      const link = screen.getByRole("link", {
+        name: new RegExp(data.displayMode.capsules[0].name),
+      });
+      expect(link).toHaveAttribute(
+        "href",
+        window.location.origin +
+          "/extensions/media-buddy/?chat=dashboard#/news",
+      );
+      expect(link).toHaveAttribute("target", "_self");
+    },
+  );
   it("opens link capsules in a new tab without changing the chat selection", () => {
     const data = starters();
     data.displayMode = structuredClone(data.displayMode!);

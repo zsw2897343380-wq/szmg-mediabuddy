@@ -32,20 +32,25 @@ export default function StarterCapsuleTrigger({
     } catch {
       // Leave other capsule links unchanged.
     }
-    if (
-      extension?.origin === window.location.origin &&
-      extension.pathname === "/extensions/media-buddy/"
-    ) {
+    const mediaBuddy =
+      extension &&
+      extension.origin === window.location.origin &&
+      /^\/extensions\/media-buddy(?:\/index\.html|\/)?$/.test(
+        extension.pathname,
+      );
+    if (mediaBuddy && extension) {
+      extension.pathname = "/extensions/media-buddy/";
       extension.searchParams.set("chat", embedded ? "embedded" : "dashboard");
       href = extension.href;
     }
+    const sameTab = embedded || mediaBuddy;
     const hint = t(
-      embedded ? "chatStarters.openPage" : "chatStarters.openPageNewTab",
+      sameTab ? "chatStarters.openPage" : "chatStarters.openPageNewTab",
     );
     return (
       <a
         href={href}
-        target={embedded ? "_self" : "_blank"}
+        target={sameTab ? "_self" : "_blank"}
         rel="noopener noreferrer"
         className={className}
         title={hint}

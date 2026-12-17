@@ -48,3 +48,9 @@ it.each(["embedded", "dashboard"])(
     );
   },
 );
+
+it("returns an unmarked PC link to dashboard even in a narrow window", async () => {
+  vi.stubGlobal("window", { location: { search: "" }, innerWidth: 480 });
+  const { chatHome } = await import("@/services/mediaReference");
+  expect(chatHome()).toBe("/chat");
+});

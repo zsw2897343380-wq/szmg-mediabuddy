@@ -22,8 +22,7 @@ export function referenceFields(fields: Record<string, unknown>) {
 
 export function chatHome() {
   const mode = new URLSearchParams(window.location.search).get("chat");
-  const embedded = mode === "embedded" || (!mode && window.innerWidth < 900);
-  return embedded ? "/embed/dyxz/" : "/chat";
+  return mode === "embedded" ? "/embed/dyxz/" : "/chat";
 }
 
 export async function stageReference(
