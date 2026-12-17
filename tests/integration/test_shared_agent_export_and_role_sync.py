@@ -32,6 +32,7 @@ def _zip_bytes(entries: dict[str, bytes]) -> bytes:
 
 
 async def test_shared_agent_blocks_skill_and_asset_download_for_non_owner(
+    file_symlinks_available: bool,
     env_with_agent: Any,
 ) -> None:
     c, srv, admin_auth, aid = env_with_agent
@@ -74,7 +75,8 @@ async def test_shared_agent_blocks_skill_and_asset_download_for_non_owner(
 
     ws_dir = Path(agent.workspace.workspace_dir)
     symlink_path = ws_dir / "outbound" / "soul-symlink.txt"
-    symlink_path.symlink_to(ws_dir / "SOUL.md")
+    if file_symlinks_available:
+        symlink_path.symlink_to(ws_dir / "SOUL.md")
 
     srv.services.agent_repo.set_shared(aid, True)
     await srv.app_runtime.agent_registry.update(aid, system_prompt="TOP SECRET SYSTEM PROMPT")
@@ -112,7 +114,7 @@ async def test_shared_agent_blocks_skill_and_asset_download_for_non_owner(
         "SOUL.md",
         "config.json",
         ".octop/skills/secret-skill/SKILL.md",
-        "outbound/soul-symlink.txt",
+        *(["outbound/soul-symlink.txt"] if file_symlinks_available else []),
     ):
         r_read = await c.get(
             f"/api/agents/{aid}/workspace/file",

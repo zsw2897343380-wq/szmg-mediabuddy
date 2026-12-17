@@ -87,7 +87,7 @@ describe("ChatInputActionsRow plus menu", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByLabelText("Model"));
+    fireEvent.click(screen.getByLabelText("选择模型"));
     fireEvent.click(await screen.findByLabelText("models.setAsPreferred"));
 
     await waitFor(() => {
@@ -105,7 +105,7 @@ describe("ChatInputActionsRow plus menu", () => {
     );
 
     expect(screen.queryByTestId("composer-plus")).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Model")).toBeInTheDocument();
+    expect(screen.getByLabelText("选择模型")).toBeInTheDocument();
     expect(
       screen.getByLabelText("chat.conversationMode.picker"),
     ).toBeInTheDocument();
@@ -237,7 +237,7 @@ describe("ChatInputActionsRow plus menu", () => {
 
     expect(screen.getByLabelText("connectors.chatPicker")).toBeInTheDocument();
     expect(screen.getByLabelText("chat.knowledgePicker")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Model")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("选择模型")).not.toBeInTheDocument();
   });
 
   it("keeps the expert picker for a managed expert", () => {
@@ -400,6 +400,8 @@ describe("ChatInputActionsRow plus menu", () => {
       <MemoryRouter>
         <ChatInputActionsRow
           {...baseProps}
+          availableSkills={[]}
+          onInsertSkillCommand={vi.fn()}
           availableConnectors={[]}
           onConnectorsChange={vi.fn()}
         />
@@ -411,14 +413,13 @@ describe("ChatInputActionsRow plus menu", () => {
     await waitFor(() => {
       expect(document.querySelector(".ant-popover")).toBeInTheDocument();
     });
-    expect(screen.getByText("Model")).toBeInTheDocument();
+    expect(screen.getByText("chat.skillPicker")).toBeInTheDocument();
     expect(screen.queryByTestId("composer-plus-panel")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("Model"));
+    fireEvent.click(screen.getByText("chat.skillPicker"));
 
     const panel = await screen.findByTestId("composer-plus-panel");
     expect(panel.getAttribute("data-align")).toMatch(/^(top|bottom)$/);
-    expect(panel.querySelector("img")).not.toBeNull();
     const menu = document.querySelector("[class*='plusFlyoutMenu']");
     if (menu && menu.getBoundingClientRect().height > 0) {
       expect(
@@ -427,11 +428,11 @@ describe("ChatInputActionsRow plus menu", () => {
     }
     expect(document.querySelector(".ant-drawer-content")).toBeNull();
     expect(document.querySelector(".ant-popover")).toBeInTheDocument();
-    expect(screen.getByText("Model")).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Search models")).toBeInTheDocument();
+    expect(screen.getByText("chat.skillPicker")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Search skills")).toBeInTheDocument();
   });
 
-  it("filters models from the plus-menu search box", async () => {
+  it("filters models from the toolbar model picker", async () => {
     const extraModels: ResolvedModel[] = [
       ...models,
       {
@@ -454,11 +455,9 @@ describe("ChatInputActionsRow plus menu", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByTestId("composer-plus"));
-    fireEvent.click(await screen.findByText("Model"));
-    expect(
-      await screen.findByText("Provider / Compact Model"),
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("选择模型"));
+    const option = await screen.findByText("Provider / Compact Model");
+    expect(option.closest("button")?.querySelector("img")).toBeInTheDocument();
     expect(screen.getByText("Other / Other Model")).toBeInTheDocument();
 
     fireEvent.change(screen.getByPlaceholderText("Search models"), {
@@ -487,8 +486,7 @@ describe("ChatInputActionsRow plus menu", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByTestId("composer-plus"));
-    fireEvent.click(await screen.findByText("chat.skillPicker"));
+    fireEvent.click(screen.getByLabelText("chat.skillPicker"));
     expect(
       await screen.findByPlaceholderText("Search skills"),
     ).toBeInTheDocument();

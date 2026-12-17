@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import httpx
 import pytest
@@ -16,15 +14,14 @@ from octop.infra.utils import user_downloads
 
 
 @pytest.fixture
-def isolated_download_dir(repo_root: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
-    scratch = repo_root / ".pytest_cache"
-    scratch.mkdir(exist_ok=True)
-    with TemporaryDirectory(prefix="local-download-", dir=scratch) as directory:
-        destination = Path(directory)
-        monkeypatch.setattr(user_downloads, "downloads_dir", lambda *, home=None: destination)
-        # The router holds its own reference to the function that opens the file manager.
-        monkeypatch.setattr(settings, "reveal_download", lambda _path: None)
-        yield destination
+def isolated_download_dir(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> Path:
+    destination = tmp_path_factory.mktemp("local-download")
+    monkeypatch.setattr(user_downloads, "downloads_dir", lambda *, home=None: destination)
+    # The router holds its own reference to the function that opens the file manager.
+    monkeypatch.setattr(settings, "reveal_download", lambda _path: None)
+    return destination
 
 
 @pytest.fixture

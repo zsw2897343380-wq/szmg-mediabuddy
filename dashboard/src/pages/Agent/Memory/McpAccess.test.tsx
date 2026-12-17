@@ -205,7 +205,9 @@ describe("<McpAccess />", () => {
     await user.click(
       await screen.findByRole("button", { name: "Codex 提取模型" }),
     );
-    await waitFor(() => expect(screen.getByText("lab / Review")).toBeVisible());
+    await waitFor(() =>
+      expect(screen.getByTitle("lab / Review")).toBeVisible(),
+    );
     await user.click(screen.getByRole("combobox", { name: "记忆提取模型" }));
     await user.click(await screen.findByTitle("lab / Small"));
     await user.click(screen.getByRole("button", { name: "应用到终端" }));

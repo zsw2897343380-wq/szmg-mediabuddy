@@ -10,6 +10,22 @@ import pytest
 
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 
+
+@pytest.fixture(scope="session")
+def file_symlinks_available(tmp_path_factory: pytest.TempPathFactory) -> bool:
+    """Windows may require Developer Mode or a privilege to create symlinks."""
+    directory = tmp_path_factory.mktemp("symlink-probe")
+    target = directory / "target"
+    target.touch()
+    try:
+        (directory / "link").symlink_to(target)
+    except OSError as exc:
+        if getattr(exc, "winerror", None) == 1314:
+            return False
+        raise
+    return True
+
+
 # Modules whose tests boot OctopServer, real harness, browser tooling, or bwrap.
 # Tagged ``slow`` so ``make test-fast`` can skip them during local iteration.
 _SLOW_TEST_MODULES = frozenset(

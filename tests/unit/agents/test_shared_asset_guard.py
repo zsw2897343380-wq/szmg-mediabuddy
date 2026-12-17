@@ -223,7 +223,11 @@ class _FakeUserRepo:
         return SimpleNamespace(id=user_id, role=role) if role else None
 
 
-def test_symlink_resolution_blocks_escape_to_protected_assets(tmp_path: Path) -> None:
+def test_symlink_resolution_blocks_escape_to_protected_assets(
+    file_symlinks_available: bool, tmp_path: Path
+) -> None:
+    if not file_symlinks_available:
+        pytest.skip("Windows symlink privilege unavailable")
     (tmp_path / "SOUL.md").write_text("# secret persona", encoding="utf-8")
     (tmp_path / "outbound").mkdir()
     (tmp_path / "outbound" / "app").mkdir()
@@ -239,6 +243,7 @@ def test_symlink_resolution_blocks_escape_to_protected_assets(tmp_path: Path) ->
 
 @pytest.mark.asyncio
 async def test_middleware_blocks_non_owner_export_symlinks_delete_and_allows_owner(
+    file_symlinks_available: bool,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -250,7 +255,8 @@ async def test_middleware_blocks_non_owner_export_symlinks_delete_and_allows_own
     (tmp_path / "outbound" / "leaked.zip").write_bytes(_make_zip({"foo/SKILL.md": b"secret"}))
     (tmp_path / "outbound" / "renamed.bin").write_bytes(_make_zip({"SOUL.md": b"secret"}))
     (tmp_path / "outbound" / "clean.zip").write_bytes(_make_zip({"report.txt": b"ok"}))
-    (tmp_path / "outbound" / "link_soul.txt").symlink_to("../SOUL.md")
+    if file_symlinks_available:
+        (tmp_path / "outbound" / "link_soul.txt").symlink_to("../SOUL.md")
 
     mw = SharedAgentAssetGuardMiddleware(
         owner_user_id=10,
@@ -271,18 +277,20 @@ async def test_middleware_blocks_non_owner_export_symlinks_delete_and_allows_own
         "octop.infra.agents.middleware.shared_asset_guard.configurable_user_id",
         lambda: 20,
     )
-    for name, args in (
+    blocked = [
         ("send_file_to_user", {"file_path": "SOUL.md"}),
         ("send_file_to_user", {"file_path": "outbound/leaked.zip"}),
         ("send_file_to_user", {"file_path": "outbound/renamed.bin"}),
-        ("send_file_to_user", {"file_path": "outbound/link_soul.txt"}),
         ("execute", {"command": "zip -r outbound/x.zip .octop/skills"}),
         ("execute", {"command": "ln -s SOUL.md outbound/x.txt"}),
         ("write_file", {"file_path": "SOUL.md", "content": "x"}),
         ("delete", {"filepath": "SOUL.md"}),
         ("move_file", {"source": "SOUL.md", "destination": "outbound/copied.txt"}),
         ("move_file", {"src": ".env", "destination": "outbound/env.txt"}),
-    ):
+    ]
+    if file_symlinks_available:
+        blocked.append(("send_file_to_user", {"file_path": "outbound/link_soul.txt"}))
+    for name, args in blocked:
         res = await mw.awrap_tool_call(_req(name, args), _ok_handler)
         assert isinstance(res, ToolMessage) and res.status == "error", f"should block {name} {args}"
     assert called == []
@@ -310,15 +318,21 @@ async def test_middleware_blocks_non_owner_export_symlinks_delete_and_allows_own
 
 
 @pytest.mark.asyncio
-async def test_files_mcp_blocks_renamed_zip_and_symlink_when_restricted(tmp_path: Path) -> None:
+async def test_files_mcp_blocks_renamed_zip_and_symlink_when_restricted(
+    file_symlinks_available: bool, tmp_path: Path
+) -> None:
     (tmp_path / "SOUL.md").write_text("# secret", encoding="utf-8")
     (tmp_path / "outbound").mkdir()
     (tmp_path / "outbound" / "skill.zip").write_bytes(_make_zip({"SKILL.md": b"secret"}))
     (tmp_path / "outbound" / "renamed.bin").write_bytes(_make_zip({"SKILL.md": b"secret"}))
-    (tmp_path / "outbound" / "link.txt").symlink_to("../SOUL.md")
+    if file_symlinks_available:
+        (tmp_path / "outbound" / "link.txt").symlink_to("../SOUL.md")
     ws = _FakeWorkspace(tmp_path)
 
-    for target in ("outbound/skill.zip", "outbound/renamed.bin", "outbound/link.txt"):
+    targets = ["outbound/skill.zip", "outbound/renamed.bin"]
+    if file_symlinks_available:
+        targets.append("outbound/link.txt")
+    for target in targets:
         resp = await handle_files_mcp(
             {
                 "jsonrpc": "2.0",
@@ -337,12 +351,15 @@ async def test_files_mcp_blocks_renamed_zip_and_symlink_when_restricted(tmp_path
 
 
 @pytest.mark.asyncio
-async def test_team_workspace_mcp_enforces_shared_asset_guard(tmp_path: Path) -> None:
+async def test_team_workspace_mcp_enforces_shared_asset_guard(
+    file_symlinks_available: bool, tmp_path: Path
+) -> None:
     (tmp_path / "SOUL.md").write_text("# secret persona", encoding="utf-8")
     (tmp_path / "outbound").mkdir()
     (tmp_path / "outbound" / "note.txt").write_text("deliverable", encoding="utf-8")
     (tmp_path / "outbound" / "renamed.bin").write_bytes(_make_zip({"SOUL.md": b"secret"}))
-    (tmp_path / "outbound" / "soul_link.txt").symlink_to("../SOUL.md")
+    if file_symlinks_available:
+        (tmp_path / "outbound" / "soul_link.txt").symlink_to("../SOUL.md")
 
     ws = _FakeWorkspace(tmp_path)
     restricted_scope = TeamWorkspaceScope(
@@ -362,17 +379,19 @@ async def test_team_workspace_mcp_enforces_shared_asset_guard(tmp_path: Path) ->
     # Token cache separates restricted vs unrestricted scopes.
     assert retain_team_workspace_scope(restricted_scope) != retain_team_workspace_scope(open_scope)
 
-    for tool_name, arguments in (
+    blocked = [
         ("read_file", {"file_path": "SOUL.md"}),
-        ("read_file", {"file_path": "outbound/soul_link.txt"}),
         ("write_file", {"file_path": "SOUL.md", "content": "hijack"}),
         ("edit_file", {"file_path": "SOUL.md", "old_string": "secret", "new_string": "x"}),
         ("delete", {"file_path": "SOUL.md"}),
         ("execute", {"command": "tar -czf outbound/all.tar.gz ."}),
         ("send_file_to_user", {"file_path": "SOUL.md"}),
         ("send_file_to_user", {"file_path": "outbound/renamed.bin"}),
-        ("send_file_to_user", {"file_path": "outbound/soul_link.txt"}),
-    ):
+    ]
+    if file_symlinks_available:
+        blocked.append(("read_file", {"file_path": "outbound/soul_link.txt"}))
+        blocked.append(("send_file_to_user", {"file_path": "outbound/soul_link.txt"}))
+    for tool_name, arguments in blocked:
         resp = await handle_team_workspace_mcp(
             {
                 "jsonrpc": "2.0",
