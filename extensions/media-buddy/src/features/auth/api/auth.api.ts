@@ -1,6 +1,10 @@
 import { env } from "@/config/env";
 import { encryptLoginPayload } from "@/services/auth/crypto";
-import { getSessionInfo, saveSession } from "@/services/auth/session";
+import {
+  getSessionInfo,
+  requireFreshSession,
+  saveSession,
+} from "@/services/auth/session";
 import type { SessionInfo } from "@/services/auth/types";
 import { ApiError } from "@/services/http/errors";
 
@@ -73,11 +77,34 @@ export async function loginWithPassword(
   return getSessionInfo(env.apiBaseUrl, env.clientId);
 }
 
-export async function loginLocalDemo(
+export async function initialSession(
+  signal: AbortSignal,
+): Promise<SessionInfo> {
+  const current = () => getSessionInfo(env.apiBaseUrl, env.clientId);
+  if (!env.useLocalDemo) return current();
+  let required = true;
+  try {
+    const response = await fetch("/extensions/media-buddy/login-policy", {
+      cache: "no-store",
+      signal,
+    });
+    if (response.ok) required = (await response.json()).require_login !== false;
+  } catch {
+    // A missing policy must not allow a cached demo session.
+  }
+  signal.throwIfAborted();
+  if (required) {
+    requireFreshSession();
+    return current();
+  }
+  const cached = current();
+  if (cached.authenticated) return cached;
+  return (await loginLocalDemo(signal)) ?? current();
+}
+
+async function loginLocalDemo(
   signal: AbortSignal,
 ): Promise<SessionInfo | null> {
-  if (!env.useLocalDemo) return null;
-
   const response = await fetch("/extensions/media-buddy/session", {
     method: "POST",
     cache: "no-store",

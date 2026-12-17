@@ -8,7 +8,7 @@ import {
 import { env } from "@/config/env";
 import { clearSession, getSessionInfo } from "@/services/auth/session";
 import { AUTH_REQUIRED_EVENT } from "@/services/http";
-import { loginLocalDemo, loginWithPassword } from "../api/auth.api";
+import { initialSession, loginWithPassword } from "../api/auth.api";
 import { AuthContext, type AuthContextValue } from "./AuthContext";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -16,16 +16,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     getSessionInfo(env.apiBaseUrl, env.clientId),
   );
 
-  const [isAutoLoggingIn, setIsAutoLoggingIn] = useState(
-    !session.authenticated,
-  );
+  const [isAutoLoggingIn, setIsAutoLoggingIn] = useState(env.useLocalDemo);
 
   useEffect(() => {
     if (!isAutoLoggingIn) return;
     const controller = new AbortController();
     const run = async () => {
       try {
-        const nextSession = await loginLocalDemo(controller.signal);
+        const nextSession = await initialSession(controller.signal);
         if (nextSession && !controller.signal.aborted) setSession(nextSession);
       } catch {
         // If the demo gateway is unavailable, the regular login form remains usable.
@@ -42,13 +40,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (isAutoLoggingIn) return;
     window.addEventListener(AUTH_REQUIRED_EVENT, refreshSession);
     window.addEventListener("storage", refreshSession);
     return () => {
       window.removeEventListener(AUTH_REQUIRED_EVENT, refreshSession);
       window.removeEventListener("storage", refreshSession);
     };
-  }, [refreshSession]);
+  }, [refreshSession, isAutoLoggingIn]);
 
   const login = useCallback(async (username: string, password: string) => {
     const nextSession = await loginWithPassword(username, password);

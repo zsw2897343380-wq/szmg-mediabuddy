@@ -10,12 +10,12 @@ export default function App() {
 
   return (
     <AppErrorBoundary>
-      {isAuthenticated ? (
+      {isAutoLoggingIn ? (
+        <RouteFallback />
+      ) : isAuthenticated ? (
         <Suspense fallback={<RouteFallback />}>
           <AppRouter />
         </Suspense>
-      ) : isAutoLoggingIn ? (
-        <RouteFallback />
       ) : (
         <LoginPage />
       )}

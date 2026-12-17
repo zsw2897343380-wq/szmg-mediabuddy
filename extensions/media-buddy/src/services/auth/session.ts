@@ -6,7 +6,15 @@ const SESSION_KEYS = {
   expireAt: "hotspot_workshop_expire",
 } as const;
 
+let inMemory: Map<string, string> | null = null;
+
+export function requireFreshSession() {
+  clearSession();
+  inMemory = new Map();
+}
+
 function readStorage(key: string): string {
+  if (inMemory) return inMemory.get(key) ?? "";
   try {
     return window.localStorage.getItem(key) ?? "";
   } catch {
@@ -16,6 +24,10 @@ function readStorage(key: string): string {
 
 function writeStorage(key: string, value: string): void {
   try {
+    if (inMemory) {
+      inMemory.set(key, value);
+      return;
+    }
     window.localStorage.setItem(key, value);
   } catch {
     // 无痕模式或存储受限时静默降级，登录态仅在当前页面生命周期内有效。
@@ -24,6 +36,10 @@ function writeStorage(key: string, value: string): void {
 
 function removeStorage(key: string): void {
   try {
+    if (inMemory) {
+      inMemory.delete(key);
+      return;
+    }
     window.localStorage.removeItem(key);
   } catch {
     // ignore
@@ -36,7 +52,11 @@ export function clearSession(): void {
   removeStorage(SESSION_KEYS.expireAt);
 }
 
-export function saveSession(token: string, username: string, expireInSeconds: number): void {
+export function saveSession(
+  token: string,
+  username: string,
+  expireInSeconds: number,
+): void {
   const expireAt = Date.now() + Math.max(expireInSeconds - 60, 30) * 1000;
   writeStorage(SESSION_KEYS.token, token);
   writeStorage(SESSION_KEYS.user, username);
@@ -54,7 +74,10 @@ export function getStoredToken(): string {
   return token;
 }
 
-export function getSessionInfo(apiBaseUrl: string, clientId: string): SessionInfo {
+export function getSessionInfo(
+  apiBaseUrl: string,
+  clientId: string,
+): SessionInfo {
   const authenticated = Boolean(getStoredToken());
   return {
     authenticated,

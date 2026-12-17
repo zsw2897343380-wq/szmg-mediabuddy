@@ -1,5 +1,6 @@
 """MediaBuddy gateway and loopback demo session boundaries."""
 
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -7,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
+from octop.extensions import media_buddy
 from octop.extensions.media_buddy import gateway, session
 
 
@@ -15,11 +17,13 @@ def test_demo_session_only_accepts_same_origin_loopback(monkeypatch: MonkeyPatch
         assert (username, password) == ("local-demo", "local-password")
         return {"access_token": "demo-token", "expire_in": 60, "username": username}
 
+    monkeypatch.delenv("OCTOP_MEDIA_BUDDY_REQUIRE_LOGIN", raising=False)
     monkeypatch.setenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "local-demo")
     monkeypatch.setenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD", "local-password")
     monkeypatch.setattr(session, "login_demo_account", sign_in)
 
     app = FastAPI()
+    app.get("/policy")(session.login_policy)
     app.post("/session")(session.local_demo_session)
     origin = "http://127.0.0.1:18765"
     with TestClient(app, base_url=origin, client=("127.0.0.1", 12345)) as browser:
@@ -30,6 +34,13 @@ def test_demo_session_only_accepts_same_origin_loopback(monkeypatch: MonkeyPatch
         assert authorized.headers["Cache-Control"] == "no-store"
         assert authorized.json()["access_token"] == "demo-token"
         assert "local-password" not in authorized.text
+        assert browser.get("/policy").json() == {"require_login": False}
+        monkeypatch.setenv("OCTOP_MEDIA_BUDDY_REQUIRE_LOGIN", "true")
+        policy = browser.get("/policy")
+        assert policy.json() == {"require_login": True}
+        assert policy.headers["Cache-Control"] == "no-store"
+        assert browser.post("/session", headers={"Origin": origin}).status_code == 404
+        monkeypatch.setenv("OCTOP_MEDIA_BUDDY_REQUIRE_LOGIN", "false")
 
     with TestClient(app, base_url=origin, client=("192.0.2.4", 12345)) as remote:
         assert remote.post("/session", headers={"Origin": origin}).status_code == 404
@@ -59,3 +70,24 @@ def test_gateway_forwards_only_supported_media_requests(monkeypatch: MonkeyPatch
         assert result.json() == {"rows": [], "total": 0}
         assert browser.get("/gateway/admin/system/users").status_code == 404
         assert browser.post("/gateway/admin/ns/news/list").status_code == 404
+
+
+def test_extension_mount_keeps_dashboard_and_api_routes_separate(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setattr(media_buddy, "__file__", str(tmp_path / "__init__.py"))
+    missing = FastAPI()
+    media_buddy.mount_media_buddy(missing)
+    assert TestClient(missing).get("/extensions/media-buddy/login-policy").status_code == 404
+    static = tmp_path / "static"
+    static.mkdir()
+    (static / "index.html").write_text("MediaBuddy", encoding="utf-8")
+    app = FastAPI()
+    app.get("/api/status")(lambda: "original")
+    media_buddy.mount_media_buddy(app)
+    app.get("/{path:path}")(lambda path: "dashboard")
+    with TestClient(app) as browser:
+        assert browser.get("/extensions/media-buddy/").text == "MediaBuddy"
+        assert browser.get("/api/status").json() == "original"
+        for path in ("/chat", "/projects", "/library", "/extensions/other"):
+            assert browser.get(path).json() == "dashboard"

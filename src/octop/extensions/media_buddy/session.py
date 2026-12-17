@@ -71,11 +71,26 @@ async def login_demo_account(username: str, password: str) -> dict[str, Any]:
     }
 
 
+def require_login() -> bool:
+    return os.getenv("OCTOP_MEDIA_BUDDY_REQUIRE_LOGIN", "false").strip().lower() not in {
+        "0",
+        "false",
+        "no",
+        "off",
+        "",
+    }
+
+
+async def login_policy() -> JSONResponse:
+    return JSONResponse({"require_login": require_login()}, headers={"Cache-Control": "no-store"})
+
+
 async def local_demo_session(request: Request) -> JSONResponse:
     username = os.environ.get("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "").strip()
     password = os.environ.get("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD", "")
     if (
-        not username
+        require_login()
+        or not username
         or not password
         or request.url.hostname not in _LOOPBACK
         or not request.client
