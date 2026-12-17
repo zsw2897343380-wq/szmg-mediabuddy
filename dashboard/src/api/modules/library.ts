@@ -29,6 +29,8 @@ export type LibraryFileType =
   | "video"
   | "other";
 export interface LibraryShare {
+  source_id: string;
+  source_name: string;
   user_id: number;
   username: string;
   display_name: string | null;

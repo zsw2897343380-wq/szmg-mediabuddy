@@ -29,6 +29,13 @@
     "save": "Save",
     "everyone": "Entire project"
   },
+  "libraryAccess": {
+    "inherited": "Inherited from “{{name}}”",
+    "role": "Change access for {{name}}",
+    "confirm": "Remove direct access for {{name}}?",
+    "hint": "The highest permission applies. Change inherited access on the parent folder or space.",
+    "owner": "Owner"
+  },
   "projects": {
     "more": "More actions",
     "rename": "Rename",

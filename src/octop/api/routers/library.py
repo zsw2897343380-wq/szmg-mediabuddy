@@ -63,6 +63,10 @@ class LibraryUsage(BaseModel):
 
 
 class LibraryShare(BaseModel):
+    source_id: str = Field(
+        description="Item granting access. A different ID indicates inherited access."
+    )
+    source_name: str
     user_id: int
     username: str
     display_name: str

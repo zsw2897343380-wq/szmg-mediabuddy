@@ -371,9 +371,17 @@ class LibraryRepo:
             if not current.can_manage:
                 raise PermissionError("library owner required")
             rows = conn.execute(
-                "SELECT u.id AS user_id, u.username, COALESCE(u.display_name, u.username) AS display_name, s.permission "
-                "FROM library_shares s JOIN users u ON u.id = s.user_id WHERE s.library_item_id = ? ORDER BY u.username",
-                (item_id,),
+                """WITH RECURSIVE sources(item_id, parent_id, name) AS (
+                    SELECT library_item_id, parent_id, name FROM library_items WHERE library_item_id = ?
+                    UNION SELECT p.library_item_id, p.parent_id, p.name FROM library_items p
+                    JOIN sources child ON child.parent_id = p.library_item_id WHERE p.owner_user_id = ?
+                )
+                SELECT u.id AS user_id, u.username, COALESCE(u.display_name, u.username) AS display_name,
+                    s.permission, sources.item_id AS source_id, sources.name AS source_name
+                FROM sources JOIN library_shares s ON s.library_item_id = sources.item_id
+                JOIN users u ON u.id = s.user_id
+                ORDER BY u.username, sources.item_id""",
+                (item_id, user_id),
             ).fetchall()
         return [dict(row) for row in rows]
 

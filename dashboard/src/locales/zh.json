@@ -29,6 +29,13 @@
     "save": "保存",
     "everyone": "整个项目"
   },
+  "libraryAccess": {
+    "inherited": "继承自「{{name}}」",
+    "role": "调整 {{name}} 的权限",
+    "confirm": "移除 {{name}} 的直接授权？",
+    "hint": "多处授权时，以最高权限为准。继承的权限需在上级文件夹或空间调整。",
+    "owner": "所有者"
+  },
   "projects": {
     "more": "更多操作",
     "rename": "重命名",

@@ -175,7 +175,14 @@ beforeEach(() => {
   mocks.createSpace.mockResolvedValue({ ...folder, is_space: true });
   mocks.shares.mockResolvedValue([]);
   mocks.share.mockResolvedValue([
-    { user_id: 2, username: "bob", display_name: null, permission: "viewer" },
+    {
+      source_id: "file",
+      source_name: "brief",
+      user_id: 2,
+      username: "bob",
+      display_name: null,
+      permission: "viewer",
+    },
   ]);
   mocks.unshare.mockResolvedValue(undefined);
   mocks.move.mockResolvedValue(file);
@@ -501,10 +508,21 @@ describe("personal library", () => {
     await waitFor(() =>
       expect(mocks.share).toHaveBeenCalledWith("file", "bob", "viewer"),
     );
+    fireEvent.change(
+      await within(dialog).findByLabelText("libraryAccess.role: bob"),
+      { target: { value: "editor" } },
+    );
+    await waitFor(() =>
+      expect(mocks.share).toHaveBeenCalledWith("file", "bob", "editor"),
+    );
     fireEvent.click(
       await within(dialog).findByRole("button", {
         name: "library.revokeMember: bob",
       }),
+    );
+    expect(mocks.unshare).not.toHaveBeenCalled();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "library.revoke" }),
     );
     await waitFor(() => expect(mocks.unshare).toHaveBeenCalledWith("file", 2));
     expect(

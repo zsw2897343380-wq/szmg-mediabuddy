@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Input, Modal, Select, Spin } from "antd";
+import { Alert, Button, Input, Modal, Popconfirm, Select, Spin } from "antd";
 import { useTranslation } from "react-i18next";
 import {
   libraryApi,
@@ -44,13 +44,21 @@ export default function LibraryShareDialog({
     return () => controller.abort();
   }, [item.id, revision, t]);
 
-  async function grant() {
-    if (busy || !username.trim()) return;
+  const options = [
+    { value: "viewer", label: t("library.viewer") },
+    { value: "editor", label: t("library.editor") },
+  ];
+  async function grant(
+    account = username.trim(),
+    role = permission,
+    invite = true,
+  ) {
+    if (busy || !account) return;
     setBusy(true);
     setError("");
     try {
-      setShares(await libraryApi.share(item.id, username.trim(), permission));
-      setUsername("");
+      setShares(await libraryApi.share(item.id, account, role));
+      if (invite) setUsername("");
     } catch (err) {
       setError(apiErrorMessage(err, t("library.actionFailed"), t));
     } finally {
@@ -63,7 +71,11 @@ export default function LibraryShareDialog({
     setError("");
     try {
       await libraryApi.unshare(item.id, userId);
-      setShares((rows) => rows.filter((row) => row.user_id !== userId));
+      setShares((rows) =>
+        rows.filter(
+          (row) => row.user_id !== userId || row.source_id !== item.id,
+        ),
+      );
     } catch (err) {
       setError(apiErrorMessage(err, t("library.actionFailed"), t));
     } finally {
@@ -131,10 +143,7 @@ export default function LibraryShareDialog({
               value={permission}
               disabled={busy || loading}
               onChange={setPermission}
-              options={[
-                { value: "viewer", label: t("library.viewer") },
-                { value: "editor", label: t("library.editor") },
-              ]}
+              options={options}
             />
           </div>
           <Button
@@ -147,6 +156,7 @@ export default function LibraryShareDialog({
           </Button>
         </div>
       </form>
+      <p>{t("libraryAccess.hint")}</p>
       {loading ? (
         <Spin />
       ) : (
@@ -154,22 +164,60 @@ export default function LibraryShareDialog({
           className={styles.shareList}
           aria-label={t("library.sharedMembers")}
         >
+          <li>
+            <div>
+              <strong>{item.owner_name}</strong>
+            </div>
+            <span>{t("libraryAccess.owner")}</span>
+          </li>
           {shares.map((share) => (
-            <li key={share.user_id}>
+            <li key={share.source_id + ":" + share.user_id}>
               <div>
                 <strong>{share.display_name || share.username}</strong>
-                <span>
-                  {share.username} · {t(`library.${share.permission}`)}
-                </span>
+                {share.display_name &&
+                  share.display_name !== share.username && (
+                    <span>{share.username}</span>
+                  )}
+                {share.source_id !== item.id && (
+                  <span>
+                    {t("libraryAccess.inherited", { name: share.source_name })}
+                  </span>
+                )}
               </div>
-              <Button
-                danger
-                disabled={busy}
-                onClick={() => void revoke(share.user_id)}
-                aria-label={t("library.revokeMember", { name: share.username })}
-              >
-                {t("library.revoke")}
-              </Button>
+              {share.source_id !== item.id ? (
+                <span>{t("library." + share.permission)}</span>
+              ) : (
+                <>
+                  <Select
+                    aria-label={t("libraryAccess.role", {
+                      name: share.username,
+                    })}
+                    disabled={busy}
+                    value={share.permission}
+                    options={options}
+                    onChange={(value) =>
+                      void grant(share.username, value, false)
+                    }
+                  />
+                  <Popconfirm
+                    title={t("libraryAccess.confirm", { name: share.username })}
+                    okText={t("library.revoke")}
+                    cancelText={t("common.cancel")}
+                    onConfirm={() => revoke(share.user_id)}
+                  >
+                    <Button
+                      type="text"
+                      danger
+                      disabled={busy}
+                      aria-label={t("library.revokeMember", {
+                        name: share.username,
+                      })}
+                    >
+                      {t("library.revoke")}
+                    </Button>
+                  </Popconfirm>
+                </>
+              )}
             </li>
           ))}
           {!shares.length && <li>{t("library.noShares")}</li>}

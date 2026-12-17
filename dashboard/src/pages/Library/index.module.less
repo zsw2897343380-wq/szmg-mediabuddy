@@ -441,14 +441,16 @@
   padding: 14px 0;
   border-top: 1px solid var(--fn-border-secondary);
 }
-.shareList li > div {
+.shareList li > div:first-child {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
   overflow-wrap: anywhere;
   gap: 4px;
 }
-.shareList li span {
+.shareList li > div:first-child span,
+.shareList li > span {
   color: var(--fn-text-secondary);
   font-size: 12px;
 }

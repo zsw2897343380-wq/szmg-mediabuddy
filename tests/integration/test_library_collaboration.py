@@ -63,6 +63,21 @@ async def test_team_space_viewer_editor_and_revocation(env) -> None:
     assert (await client.get(file_url, headers=alice)).content == b"draft"
     assert (await client.delete(f"/api/library/items/{space_id}", headers=bob)).status_code == 403
     member_id = await resolve_user_id(client, admin, "library-member")
+    item = f"/api/library/items/{file['id']}"
+    direct = item + "/shares"
+    grant = {"username": "library-member", "permission": "viewer"}
+    sources = (await client.put(direct, headers=alice, json=grant)).json()
+    assert {(r["source_id"], r["permission"]) for r in sources} == {
+        (space_id, "editor"),
+        (file["id"], "viewer"),
+    }
+    assert (await client.patch(item, headers=bob, json={"name": "edit.txt"})).status_code == 200
+    assert (await client.delete(f"{direct}/{member_id}", headers=alice)).status_code == 204
+    assert (await client.get(direct, headers=alice)).json()[0]["source_name"] == "Team"
+    assert (await client.put(shares_url, headers=alice, json=grant)).status_code == 200
+    assert (await client.patch(item, headers=bob, json={"name": "blocked.txt"})).status_code == 403
+    assert (await client.delete(item, headers=bob)).status_code == 403
+    assert (await client.get(ref_url, headers=bob)).json()["title"] == "edit.txt"
     assert (await client.delete(f"{shares_url}/{member_id}", headers=alice)).status_code == 204
     assert (await client.get(ref_url, headers=bob)).status_code == 404
     assert (await client.get(file_url, headers=bob)).status_code == 404
