@@ -96,6 +96,24 @@ class ProjectRepo:
                 is not None
             )
 
+    def share_task(
+        self, project_id: str, thread_id: str, author: int, recipients: set[int]
+    ) -> bool:
+        with self._db.transaction() as conn:
+            changed = conn.execute(
+                "UPDATE threads SET contributed=0 WHERE thread_id=? AND agent_id=? AND user_id=?",
+                (thread_id, project_id, author),
+            )
+            if changed.rowcount != 1:
+                return False
+            conn.execute("DELETE FROM project_task_members WHERE thread_id=?", (thread_id,))
+            for recipient in recipients:
+                conn.execute(
+                    "INSERT INTO project_task_members(thread_id,user_id) VALUES (?,?)",
+                    (thread_id, recipient),
+                )
+            return True
+
     def set_member(self, project_id: str, user_id: int, role: str | None) -> None:
         with self._db.transaction() as conn:
             if role is None:

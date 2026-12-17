@@ -33,6 +33,30 @@ def _service(server: OctopServer) -> ProjectService:
     return ProjectService(server.services)
 
 
+class TaskAudience(BaseModel):
+    user_ids: list[int] = Field(
+        min_length=1, max_length=100, description="Invited members or owner."
+    )
+
+
+@router.put(
+    "/tasks/{thread_id}/members",
+    status_code=204,
+    summary="Share your task with selected members",
+    description="Replaces the current audience. Use the thread contributed flag to switch back to private or project-wide.",
+)
+async def share_task(
+    project_id: str,
+    thread_id: str,
+    body: TaskAudience,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).share_task, project_id, user, thread_id, body.user_ids
+    )
+
+
 class MemberChange(BaseModel):
     username: str = Field(min_length=1, max_length=255, description="Local account name.")
     role: MemberRole

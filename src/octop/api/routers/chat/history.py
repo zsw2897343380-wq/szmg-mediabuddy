@@ -279,6 +279,9 @@ async def list_threads(
             "pinned": r.pinned,
             "unread_count": int(unread.get(r.thread_id, 0)),
             "contributed": bool(r.contributed),
+            "recipient_ids": list(getattr(r, "recipient_ids", ()))
+            if r.user_id == effective_uid
+            else [],
             "owned": r.user_id == effective_uid,
             "model_ref": r.model_ref,
             "reasoning_mode": r.reasoning_mode,

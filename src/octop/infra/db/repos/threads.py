@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import (
@@ -54,6 +55,7 @@ class ThreadRow:
     pending_plan_path: str | None = None
     hitl_policy: str | None = None
     contributed: bool = False
+    recipient_ids: tuple[int, ...] = ()
 
     @classmethod
     def from_row(cls, r: DbRow) -> ThreadRow:
@@ -200,7 +202,27 @@ class ThreadRepo:
     def get(self, thread_id: str) -> ThreadRow | None:
         with self._db.connect() as conn:
             r = conn.execute("SELECT * FROM threads WHERE thread_id = ?", (thread_id,)).fetchone()
-        return ThreadRow.from_row(r) if r else None
+            if not r:
+                return None
+            return self._with_recipients(conn, [ThreadRow.from_row(r)])[0]
+
+    @staticmethod
+    def _with_recipients(conn: Any, rows: list[ThreadRow]) -> list[ThreadRow]:
+        ids = [r.thread_id for r in rows if not r.contributed]
+        if not ids:
+            return rows
+        recipients: dict[str, list[int]] = {}
+        for item in conn.execute(
+            f"SELECT thread_id,user_id FROM project_task_members WHERE thread_id IN ({sql_in_placeholders(len(ids))}) ORDER BY user_id",
+            ids,
+        ).fetchall():
+            recipients.setdefault(item["thread_id"], []).append(int(item["user_id"]))
+        return [
+            replace(r, contributed=True, recipient_ids=tuple(recipients[r.thread_id]))
+            if r.thread_id in recipients
+            else r
+            for r in rows
+        ]
 
     def list_ids_for_agent(self, agent_id: str) -> set[str]:
         """Every thread id stored for ``agent_id``, with no row cap."""
@@ -286,16 +308,23 @@ class ThreadRepo:
         with self._db.connect() as conn:
             rows = conn.execute(
                 "SELECT * FROM threads WHERE agent_id = ? "
-                "AND (user_id = ? OR contributed = 1) "
+                "AND (user_id = ? OR contributed = 1 OR EXISTS (SELECT 1 FROM project_task_members pm WHERE pm.thread_id=threads.thread_id AND pm.user_id=?)) "
                 "ORDER BY pinned DESC, "
                 "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
                 "thread_id DESC LIMIT ?",
-                (agent_id, user_id, limit),
+                (agent_id, user_id, user_id, limit),
             ).fetchall()
-        return map_rows(rows, ThreadRow)
+            result = self._with_recipients(conn, map_rows(rows, ThreadRow))
+            return [
+                r
+                for r in result
+                if r.user_id == user_id
+                or (r.contributed and (not r.recipient_ids or user_id in r.recipient_ids))
+            ]
 
     def set_contributed(self, thread_id: str, contributed: bool) -> None:
         with self._db.transaction() as conn:
+            conn.execute("DELETE FROM project_task_members WHERE thread_id=?", (thread_id,))
             conn.execute(
                 "UPDATE threads SET contributed = ? WHERE thread_id = ?",
                 (bool_int(contributed), thread_id),

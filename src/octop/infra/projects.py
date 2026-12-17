@@ -130,6 +130,17 @@ class ProjectService:
             raise OctopError.localized(ErrorCode.FORBIDDEN)
         self._repo.set_member(project_id, target.id, role)
 
+    def share_task(self, project_id: str, user: User, thread_id: str, user_ids: list[int]) -> None:
+        project = self._project(project_id, user)
+        if self._role(project, user) == "viewer":
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        recipients = set(user_ids)
+        eligible = {r.user_id for r in self.members(project_id, user)} - {user.id}
+        if not recipients or not recipients <= eligible:
+            raise OctopError.localized(ErrorCode.PROJECT_MEMBER_INVALID)
+        if not self._repo.share_task(project_id, thread_id, user.id, recipients):
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+
     def _can_edit(self, project: AgentRow, plan: ProjectPlanRow, user: User) -> bool:
         role = self._role(project, user)
         return role in ("owner", "admin") or (role == "editor" and plan.creator_user_id == user.id)

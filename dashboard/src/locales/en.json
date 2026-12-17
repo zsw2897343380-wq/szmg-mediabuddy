@@ -17,6 +17,18 @@
     "inherited": "Group or public access remains in effect after removing an invitation.",
     "readOnly": "You can read plans and shared tasks. Ask the project owner for edit access."
   },
+  "projectSharing": {
+    "title": "Share task",
+    "scope": "Who can access",
+    "private": "Only me",
+    "selected": "Selected members",
+    "all": "Entire project",
+    "pick": "Select project members",
+    "hint": "Members can read task history. Editors and admins can continue the chat. Copying a link does not grant access.",
+    "count": "Shared with {{count}}",
+    "save": "Save",
+    "everyone": "Entire project"
+  },
   "projects": {
     "more": "More actions",
     "rename": "Rename",
@@ -57,9 +69,9 @@
     "newTask": "New task",
     "untitledTask": "Untitled task",
     "noTasks": "No visible tasks yet.",
-    "privacyHint": "New tasks are private. Sharing lets everyone with project access view and continue the task. Private conversations do not isolate workspace files.",
+    "privacyHint": "Tasks start private. Share with selected members or the entire project. Viewers have read-only access. Workspace files are not isolated per task.",
     "privateTask": "Private task",
-    "sharedTask": "Shared in project",
+    "sharedTask": "Shared",
     "share": "Share task",
     "shareRequiresAccess": "To share tasks, first allow other users to access this project in its settings.",
     "unshare": "Stop sharing",

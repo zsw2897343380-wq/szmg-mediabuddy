@@ -35,6 +35,15 @@ export interface ProjectMember {
 const membersPath = (id: string) =>
   "/projects/" + encodeURIComponent(id) + "/members";
 export const projectsApi = {
+  shareTask: (id: string, threadId: string, user_ids: number[]) =>
+    request<void>(
+      "/projects/" +
+        encodeURIComponent(id) +
+        "/tasks/" +
+        encodeURIComponent(threadId) +
+        "/members",
+      { method: "PUT", body: JSON.stringify({ user_ids }) },
+    ),
   members: (id: string, signal?: AbortSignal) =>
     request<ProjectMember[]>(membersPath(id), { signal, cache: "no-store" }),
   invite: (id: string, username: string, role: ProjectRole) =>

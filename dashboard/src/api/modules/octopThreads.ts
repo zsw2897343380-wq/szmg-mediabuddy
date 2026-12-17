@@ -70,6 +70,7 @@ export interface OctopThread {
   awaiting_user?: boolean;
   /** Shared with other users who can open this expert. */
   contributed?: boolean;
+  recipient_ids?: number[];
   /** False when the thread was contributed by someone else. */
   owned?: boolean;
 }

@@ -542,7 +542,10 @@ def thread_visible_to(row: ThreadRow, user_id: int) -> bool:
     Rows that predate the column, and test fakes, have no ``contributed`` flag.
     Those stay private to the owner.
     """
-    return row.user_id == user_id or bool(getattr(row, "contributed", False))
+    recipients = getattr(row, "recipient_ids", ())
+    return row.user_id == user_id or (
+        bool(getattr(row, "contributed", False)) and (not recipients or user_id in recipients)
+    )
 
 
 def thread_row_has_messages(row: ThreadRow) -> bool:

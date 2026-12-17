@@ -1,3 +1,4 @@
+import ProjectTaskShare from "./ProjectTaskShare";
 import { useEffect, useState } from "react";
 import {
   Alert,
@@ -479,26 +480,6 @@ function ProjectDetail({ id }: { id: string }) {
     }
   }
 
-  async function shareTask(thread: OctopThread) {
-    setBusy(thread.thread_id);
-    try {
-      await octopThreadsApi.patch(id, thread.thread_id, {
-        contributed: !thread.contributed,
-      });
-      setThreads((rows) =>
-        rows.map((row) =>
-          row.thread_id === thread.thread_id
-            ? { ...row, contributed: !thread.contributed }
-            : row,
-        ),
-      );
-    } catch (err) {
-      message.error(apiErrorMessage(err, t("projects.operationFailed"), t));
-    } finally {
-      setBusy("");
-    }
-  }
-
   async function remove() {
     setBusy("delete");
     try {
@@ -670,7 +651,9 @@ function ProjectDetail({ id }: { id: string }) {
                         <span>
                           {t(
                             thread.contributed
-                              ? "projects.sharedTask"
+                              ? thread.owned && !thread.recipient_ids?.length
+                                ? "projectSharing.everyone"
+                                : "projects.sharedTask"
                               : "projects.privateTask",
                           )}
                         </span>
@@ -682,29 +665,20 @@ function ProjectDetail({ id }: { id: string }) {
                     {project.project_role !== "viewer" &&
                       thread.owned === true &&
                       (project.is_shared || thread.contributed) && (
-                        <Popconfirm
-                          title={t(
-                            thread.contributed
-                              ? "projects.unshareConfirm"
-                              : "projects.shareConfirm",
-                          )}
-                          onConfirm={() => shareTask(thread)}
-                          okText={t("common.confirm")}
-                          cancelText={t("common.cancel")}
-                        >
-                          <Button
-                            className={styles.taskAction}
-                            size="small"
-                            disabled={Boolean(busy)}
-                            loading={busy === thread.thread_id}
-                          >
-                            {t(
-                              thread.contributed
-                                ? "projects.unshare"
-                                : "projects.share",
-                            )}
-                          </Button>
-                        </Popconfirm>
+                        <ProjectTaskShare
+                          projectId={id}
+                          thread={thread}
+                          disabled={Boolean(busy)}
+                          onChange={(contributed, recipient_ids) =>
+                            setThreads((rows) =>
+                              rows.map((row) =>
+                                row.thread_id === thread.thread_id
+                                  ? { ...row, contributed, recipient_ids }
+                                  : row,
+                              ),
+                            )
+                          }
+                        />
                       )}
                   </li>
                 ))}
