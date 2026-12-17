@@ -9907,6 +9907,18 @@
     "lifecycleHint": "Published skills are available to all users. Unpublishing preserves installed personal copies and built-in agent capabilities.",
     "archiveContentHint": "Read-only preview from the ZIP. Replace the original ZIP to update this skill; files are extracted when a user installs it."
   },
+  "mediaReference": {
+    "hotspot": "Hotspot",
+    "news": "News",
+    "remove": "Remove reference",
+    "details": "View snapshot",
+    "web": "Allow web research",
+    "expired": "Reference unavailable or expired. Reopen the source to try again.",
+    "login": "Sign in to load the reference",
+    "loading": "Loading reference…",
+    "hotspotPrompt": "Analyze trends for “{{title}}” and suggest story angles.",
+    "newsPrompt": "Summarize “{{title}}” and suggest follow-up stories."
+  },
   "embedded": {
     "suggestions": {
       "task": {

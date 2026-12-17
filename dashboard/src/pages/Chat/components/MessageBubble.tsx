@@ -1,3 +1,5 @@
+import { ReferenceCard } from "../../../components/MediaReference";
+import { readReference, withReference } from "../../../utils/mediaReference";
 import { memo, useMemo, useState, useCallback, useRef, useEffect } from "react";
 import { Image, Tooltip } from "antd";
 import { message as antMessage } from "@/utils/antdMessage";
@@ -656,6 +658,11 @@ function MessageBubble({
     : speakerId || shareFace?.name;
   const userName = authorName || accountDisplayName(user);
 
+  const reference = useMemo(
+    () =>
+      message.role === "user" ? readReference(message.content || "") : null,
+    [message.content, message.role],
+  );
   const [isEditing, setIsEditing] = useState(false);
   const [editText, setEditText] = useState(message.content);
   const editTextareaRef = useRef<HTMLTextAreaElement>(null);
@@ -664,10 +671,19 @@ function MessageBubble({
 
   const handleEditSubmit = useCallback(() => {
     if (onEditUserMessage && editText.trim()) {
-      onEditUserMessage(message.id, editText.trim());
+      onEditUserMessage(
+        message.id,
+        reference
+          ? withReference(
+              editText.trim(),
+              reference.snapshot,
+              reference.allowWeb,
+            )
+          : editText.trim(),
+      );
     }
     setIsEditing(false);
-  }, [onEditUserMessage, message.id, editText]);
+  }, [onEditUserMessage, message.id, editText, reference]);
 
   const handleEditCancel = useCallback(() => {
     setEditText(message.content);
@@ -970,7 +986,10 @@ function MessageBubble({
                       agentId={agentId}
                     />
                   )}
-                  {message.content && <div>{message.content}</div>}
+                  {reference && <ReferenceCard snapshot={reference.snapshot} />}
+                  {message.content && (
+                    <div>{reference?.prompt ?? message.content}</div>
+                  )}
                 </div>
               )}
             </div>
@@ -1123,7 +1142,7 @@ function MessageBubble({
                   message.steerPending) && (
                   <div className={styles.userMsgActions} role="group">
                     {message.content ? (
-                      <CopyButton text={message.content} />
+                      <CopyButton text={reference?.prompt ?? message.content} />
                     ) : null}
                     {onWithdrawSteer && message.steerPending ? (
                       <button
@@ -1140,7 +1159,7 @@ function MessageBubble({
                       <button
                         className={styles.msgActionBtn}
                         onClick={() => {
-                          setEditText(message.content);
+                          setEditText(reference?.prompt ?? message.content);
                           setIsEditing(true);
                         }}
                         title={t("common.edit")}

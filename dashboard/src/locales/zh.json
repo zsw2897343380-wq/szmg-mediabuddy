@@ -9907,6 +9907,18 @@
     "lifecycleHint": "上架技能供所有用户浏览和安装。下架不删除已安装的个人副本，也不改变机器人内置能力。",
     "archiveContentHint": "此内容来自 ZIP，仅供预览。更新技能请替换 ZIP 原包，用户安装时才会解压。"
   },
+  "mediaReference": {
+    "hotspot": "热点助手",
+    "news": "资讯汇聚",
+    "remove": "移除引用",
+    "details": "查看引用详情",
+    "web": "允许联网补充或核实",
+    "expired": "引用已过期或无法读取，请返回详情页重新转入。",
+    "login": "登录并加载引用",
+    "loading": "正在加载引用…",
+    "hotspotPrompt": "请分析热点事件「{{title}}」的传播趋势，并提供选题建议。",
+    "newsPrompt": "请汇总并分析这条资讯，提炼新闻要点及可延伸的选题：{{title}}。"
+  },
   "embedded": {
     "suggestions": {
       "task": {

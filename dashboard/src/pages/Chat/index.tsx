@@ -32,6 +32,7 @@ import { formatRunUsage, assistantTurnsFromEnd } from "./utils/chatMessages";
 import { useChatSidebarState } from "./hooks/useChatSidebarState";
 import { useChatHistoryRail } from "./hooks/useChatHistoryRail";
 import { useChatDockPanel } from "./hooks/useChatDockPanel";
+import { useMediaReference } from "../../components/MediaReference";
 import { useChatSend, type ChatSendOverrides } from "./hooks/useChatSend";
 import {
   useChatMessageQueue,
@@ -189,6 +190,11 @@ function ChatPageInner() {
   );
   // Imperative handle to push a new prefill into the already-mounted ChatInput.
   const chatInputRef = useRef<ChatInputHandle | null>(null);
+  const prefillReference = useCallback((text: string) => {
+    prefillInputRef.current = text;
+    chatInputRef.current?.setPrefillText(text);
+  }, []);
+  const reference = useMediaReference(user?.id, prefillReference);
   const starters = useChatStarters(
     `${routeAgentId ?? ""}/${threadId ?? location.key}`,
   );
@@ -971,7 +977,7 @@ function ChatPageInner() {
         antMessage.warning(t("chat.hitl.finishPendingFirst"));
         return;
       }
-      handleSend(text, attachments, overrides);
+      return handleSend(text, attachments, overrides);
     },
     [
       interceptUserMessage,
@@ -2088,6 +2094,7 @@ function ChatPageInner() {
               showCard={!hasPendingHitlPause}
               onDecision={handleHitlDecision}
             />
+            {reference.card}
             <ChatInput
               ref={chatInputRef}
               leading={
@@ -2107,7 +2114,21 @@ function ChatPageInner() {
                   />
                 ) : null
               }
-              onSend={wrappedHandleSend}
+              onSend={
+                !reference.card
+                  ? wrappedHandleSend
+                  : (text, attachments) => {
+                      if (reference.blocked) return;
+                      if (
+                        wrappedHandleSend(reference.format(text), attachments)
+                      ) {
+                        prefillInputRef.current = "";
+                        // A new chat already navigated to its pending thread.
+                        if (threadId) reference.remove();
+                        else reference.clearProof();
+                      }
+                    }
+              }
               onQueue={enqueueUnlessSharedBusy}
               queuedItems={displayQueuedItems}
               onRemoveQueued={removeQueued}
@@ -2119,6 +2140,7 @@ function ChatPageInner() {
               holdSend={membersStillTalking}
               isTeam={isTeamChat}
               disabled={
+                reference.blocked ||
                 !agentChatReady ||
                 noAgents ||
                 memoryMaintBlocking ||

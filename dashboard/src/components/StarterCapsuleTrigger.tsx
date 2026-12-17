@@ -25,12 +25,26 @@ export default function StarterCapsuleTrigger({
     </>
   );
   if (capsule.h5_url) {
+    let href = capsule.h5_url;
+    let extension: URL | undefined;
+    try {
+      extension = new URL(href, window.location.href);
+    } catch {
+      // Leave other capsule links unchanged.
+    }
+    if (
+      extension?.origin === window.location.origin &&
+      extension.pathname === "/extensions/media-buddy/"
+    ) {
+      extension.searchParams.set("chat", embedded ? "embedded" : "dashboard");
+      href = extension.href;
+    }
     const hint = t(
       embedded ? "chatStarters.openPage" : "chatStarters.openPageNewTab",
     );
     return (
       <a
-        href={capsule.h5_url}
+        href={href}
         target={embedded ? "_self" : "_blank"}
         rel="noopener noreferrer"
         className={className}

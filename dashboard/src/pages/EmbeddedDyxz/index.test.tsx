@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Link } from "react-router-dom";
 import zh from "../../locales/zh.json";
 const mocks = vi.hoisted(() => ({
+  claim: vi.fn(),
   native: vi.fn(),
   silent: vi.fn(),
   exchange: vi.fn(),
@@ -54,6 +55,9 @@ vi.mock("./nativeLogin", async (original) => ({
   ...(await original<typeof import("./nativeLogin")>()),
   nativeCredential: (signal: AbortSignal, options: { silent?: boolean }) =>
     (options.silent ? mocks.silent : mocks.native)(signal, options),
+}));
+vi.mock("../../api/modules/mediaReferences", () => ({
+  claimMediaReference: mocks.claim,
 }));
 vi.mock("../../api/modules/dyxz", () => ({
   dyxzApi: { exchange: mocks.exchange },
@@ -174,6 +178,47 @@ function invalidCredential() {
 }
 
 describe("embedded chat login gate", () => {
+  it.each(["news", "hotspot"])(
+    "loads %s data into an editable, offline-by-default reference",
+    async (kind) => {
+      mocks.silent.mockResolvedValueOnce({
+        uid: "member-1",
+        token: "native-1",
+      });
+      mocks.claim.mockResolvedValueOnce({
+        kind,
+        title: "本地资料",
+        fields: { 正文: "完整正文", 热度: "5795" },
+      });
+      render(<EmbeddedDyxz path="/#media-reference=abc" />);
+      expect(await screen.findByText("本地资料")).toBeVisible();
+      expect(
+        screen.getByRole("checkbox", { name: "允许联网补充或核实" }),
+      ).not.toBeChecked();
+      expect(mocks.send).not.toHaveBeenCalled();
+      compose("提炼要点");
+      send();
+      await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+      const sent = mocks.send.mock.calls[0][0];
+      expect(sent).toContain("提炼要点");
+      expect(sent).toContain("完整正文");
+      expect(sent).toContain("5795");
+      expect(sent).toContain('"allowWeb":false');
+      expect(screen.queryByText("本地资料")).toBeNull();
+    },
+  );
+  it("blocks sending an expired reference until it is removed", async () => {
+    mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
+    mocks.claim.mockRejectedValueOnce(new Error("expired"));
+    render(<EmbeddedDyxz path="/#media-reference=expired" />);
+    await screen.findByText(/引用已过期/);
+    compose("普通消息");
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
+    fireEvent.click(screen.getByText("移除引用"));
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+    expect(mocks.send.mock.calls[0][0]).toBe("普通消息");
+  });
   it("prefills a news analysis request without sending it", async () => {
     const title = "深圳社区便民服务观察";
     const query = new URLSearchParams({ "news-analysis": title });

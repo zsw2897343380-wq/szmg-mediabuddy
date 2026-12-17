@@ -44,7 +44,9 @@ export function useChatNavigation({
   const navigate = useNavigate();
   const location = useLocation();
   // One-shot blank-chat intent from minimal nav "+" on non-chat routes.
-  const preferEmptyChatRef = useRef(false);
+  const preferEmptyChatRef = useRef(
+    new URLSearchParams(location.hash?.slice(1)).has("media-reference"),
+  );
 
   useLayoutEffect(() => {
     if (!(location.state as { newChat?: boolean } | null)?.newChat) return;

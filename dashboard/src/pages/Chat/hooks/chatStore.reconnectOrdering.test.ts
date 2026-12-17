@@ -1,3 +1,4 @@
+import { withReference } from "../../../utils/mediaReference";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as store from "./chatStore";
 import { clearInflightTail } from "../utils/inflightTranscriptCache";
@@ -280,3 +281,34 @@ it("reconnects by subscribing without resending the user message", async () => {
   );
   expect(store.getSnapshot(session).isStreaming).toBe(false);
 });
+
+it.each([false, true])(
+  "sends the reference snapshot and scopes the tool restriction (allowWeb=%s)",
+  async (allowWeb) => {
+    const text = withReference(
+      "分析",
+      { kind: "hotspot", title: "事件", fields: { 热度: "536" } },
+      allowWeb,
+    );
+    const send = store.sendTurn(
+      session,
+      text,
+      "agent",
+      "",
+      undefined,
+      undefined,
+      null,
+      session,
+    );
+    await Promise.resolve();
+    const socket = Socket.instances[0];
+    const turn = socket.sent
+      .map((frame) => JSON.parse(frame))
+      .find((frame) => frame.type === "user_turn");
+    expect(turn.reference_only).toBe(allowWeb ? undefined : true);
+    expect(JSON.stringify(turn)).toContain("536");
+    socket.frame({ type: "turn.end" });
+    store.removeSession(session);
+    await send;
+  },
+);

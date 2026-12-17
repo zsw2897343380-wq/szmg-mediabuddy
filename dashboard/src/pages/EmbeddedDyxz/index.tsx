@@ -1,3 +1,4 @@
+import { useMediaReference } from "../../components/MediaReference";
 import { useChatStarters } from "../../hooks/useChatStarters";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Drawer } from "antd";
@@ -76,6 +77,12 @@ export default function EmbeddedDyxz() {
   const stickToBottom = useRef(true);
   const chat = useChat(threadId, agentId);
   const { loadHistory } = chat;
+  const reference = useMediaReference(
+    user?.id,
+    setDraft,
+    busy,
+    () => void withIdentity(async () => {}),
+  );
   useEffect(() => {
     if (!home || !location.hash) return;
     const params = new URLSearchParams(location.hash.slice(1));
@@ -338,8 +345,13 @@ export default function EmbeddedDyxz() {
 
   function send() {
     const text = draft.trim();
-    if (!text && !files.length) return;
+    if (reference.blocked || (!text && !files.length)) return;
     void withIdentity(async (signal, changed) => {
+      if (changed && reference.card) {
+        reference.remove();
+        setDraft("");
+        return;
+      }
       const agent = await resolveAgent(signal, changed);
       const attachments: ChatAttachment[] = [];
       for (const file of files) {
@@ -366,7 +378,7 @@ export default function EmbeddedDyxz() {
       setThreadId(target);
       stickToBottom.current = true;
       chat.sendMessage(
-        text,
+        reference.format(text),
         "",
         agent,
         attachments,
@@ -383,6 +395,7 @@ export default function EmbeddedDyxz() {
         undefined,
         !threadId || changed ? selected?.id ?? "" : starters.capsuleId,
       );
+      reference.remove();
       setDraft("");
       setFiles([]);
     });
@@ -426,6 +439,10 @@ export default function EmbeddedDyxz() {
           return;
         }
         assertActive(signal);
+        if (reference.card) {
+          reference.remove();
+          setDraft("");
+        }
         ownedSessions.current.add(id);
         setThreadId(id);
         setSheet(null);
@@ -685,6 +702,7 @@ export default function EmbeddedDyxz() {
                 send();
               }}
             >
+              {reference.card}
               {files.length > 0 && (
                 <div className={styles.files}>
                   {files.map((file, i) => (
@@ -778,7 +796,11 @@ export default function EmbeddedDyxz() {
                     type="submit"
                     className={styles.send}
                     aria-label={t("embedded.send")}
-                    disabled={busy || (!draft.trim() && !files.length)}
+                    disabled={
+                      busy ||
+                      reference.blocked ||
+                      (!draft.trim() && !files.length)
+                    }
                   >
                     <ArrowUp size={22} />
                   </button>

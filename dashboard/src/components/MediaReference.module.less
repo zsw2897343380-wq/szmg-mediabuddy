@@ -1,0 +1,66 @@
+.card {
+  margin: 6px 0 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--fn-bg-secondary, #f6f7f9);
+  color: var(--fn-text-primary, #222);
+  border: 1px solid var(--fn-border-color, #e7e8ea);
+  font-size: 13px;
+  line-height: 1.55;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  button,
+  summary,
+  label {
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+  }
+  button {
+    border: 0;
+    background: transparent;
+    padding: 3px 6px;
+  }
+  strong {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    font-size: 14px;
+  }
+  summary,
+  .meta {
+    color: var(--fn-text-secondary, #676b72);
+    margin-top: 4px;
+  }
+  label,
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  label {
+    margin-top: 7px;
+  }
+  dl {
+    max-height: 28vh;
+    overflow: auto;
+    margin: 6px 0 0;
+  }
+  dt {
+    font-weight: 600;
+  }
+  dd {
+    margin: 0 0 8px;
+    white-space: pre-wrap;
+  }
+}
+.head {
+  color: var(--fn-text-secondary, #676b72);
+  margin-bottom: 5px;
+}
+.head button {
+  margin-left: auto;
+  display: flex;
+}

@@ -1,3 +1,4 @@
+import { readReference } from "../../../utils/mediaReference";
 /**
  * Module-level chat store that survives React component unmount/remount cycles.
  *
@@ -3390,6 +3391,8 @@ async function sendTurnWebSocket(
           },
         ],
       };
+      const reference = readReference(text);
+      if (reference && !reference.allowWeb) payload.reference_only = true;
       if (threadId) payload.thread_id = threadId;
       if (modelRef) payload.model = modelRef;
       // Always send the array (including []) so the server can honor Dashboard

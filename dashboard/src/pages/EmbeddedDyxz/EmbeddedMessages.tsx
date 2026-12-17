@@ -1,3 +1,5 @@
+import { ReferenceCard } from "../../components/MediaReference";
+import { readReference } from "../../utils/mediaReference";
 import { useTranslation } from "react-i18next";
 import Markdown from "../../components/Markdown/LazyMarkdown";
 import {
@@ -74,6 +76,8 @@ export default function EmbeddedMessages({
             </div>
           );
         if (!message.content && !message.attachments?.length) return null;
+        const reference =
+          message.role === "user" ? readReference(message.content || "") : null;
         return (
           <article
             key={message.id}
@@ -81,11 +85,12 @@ export default function EmbeddedMessages({
               message.role === "user" ? styles.user : ""
             }`}
           >
+            {reference && <ReferenceCard snapshot={reference.snapshot} />}
             {message.status === "error" ? (
               <p role="alert">{formatChatStreamError(message.content, t)}</p>
             ) : (
               <Markdown
-                content={message.content}
+                content={reference?.prompt ?? message.content}
                 isStreaming={message.status === "streaming"}
               />
             )}
