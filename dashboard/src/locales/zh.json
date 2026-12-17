@@ -1,5 +1,8 @@
 {
   "projects": {
+    "pin": "置顶",
+    "unpin": "取消置顶",
+    "pinnedOnly": "只看置顶",
     "title": "项目",
     "subtitle": "在项目中组织任务、指令和资源。",
     "create": "创建项目",

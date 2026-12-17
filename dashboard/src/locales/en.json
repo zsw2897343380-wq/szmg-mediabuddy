@@ -1,5 +1,8 @@
 {
   "projects": {
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "pinnedOnly": "Pinned only",
     "title": "Projects",
     "subtitle": "Organize tasks, instructions, and resources in a project.",
     "create": "Create project",

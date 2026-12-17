@@ -1,6 +1,13 @@
 import { useEffect, useState } from "react";
 import { Alert, App, Button, Empty, Input, Popconfirm, Spin, Tag } from "antd";
-import { FolderOpen, LockKeyhole, Plus, RefreshCw } from "lucide-react";
+import {
+  FolderOpen,
+  LockKeyhole,
+  Pin,
+  PinOff,
+  Plus,
+  RefreshCw,
+} from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useAgent, type OctopAgent } from "../../context/AgentContext";
@@ -21,6 +28,7 @@ import {
   OctopCard,
   OctopCardGrid,
   OctopCardHeader,
+  OctopCardHeaderActions,
   OctopCardIcon,
   OctopCardTitleBlock,
   OctopCardNameRow,
@@ -55,6 +63,11 @@ function RuntimeState({ project }: { project: OctopAgent }) {
 }
 
 function ProjectList() {
+  const account = useCurrentUser();
+  return <ProjectCatalog key={account?.id} />;
+}
+
+function ProjectCatalog() {
   const { t } = useTranslation();
   const { agents, loading, error, refresh } = useAgent();
   const user = useCurrentUser();
@@ -62,14 +75,45 @@ function ProjectList() {
   const [creating, setCreating] = useState(false);
   const [template, setTemplate] = useState<ProjectTemplate | null>(null);
   const [query, setQuery] = useState("");
+  const pinKey = user ? `octop.projects.pinned.${user.id}` : null;
+  const [pinned, setPinned] = useState<string[]>(() => {
+    try {
+      const ids = pinKey && JSON.parse(localStorage.getItem(pinKey) || "[]");
+      return Array.isArray(ids)
+        ? ids.filter((id) => typeof id === "string")
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  const [onlyPinned, setOnlyPinned] = useState(false);
+  function togglePin(id: string) {
+    const next = pinned.includes(id)
+      ? pinned.filter((value) => value !== id)
+      : [id, ...pinned];
+    setPinned(next);
+    try {
+      if (pinKey) localStorage.setItem(pinKey, JSON.stringify(next));
+    } catch {
+      // Keep pins usable in this tab when browser storage is disabled.
+    }
+  }
   const projects = agents.filter(
     (agent) => agent.kind === "project" && !agent.bridge,
   );
-  const visible = projects.filter((project) =>
-    `${project.name} ${project.description ?? ""}`
-      .toLocaleLowerCase()
-      .includes(query.trim().toLocaleLowerCase()),
-  );
+  const visible = projects
+    .filter(
+      (project) =>
+        (!onlyPinned || pinned.includes(project.agent_id)) &&
+        `${project.name} ${project.description ?? ""}`
+          .toLocaleLowerCase()
+          .includes(query.trim().toLocaleLowerCase()),
+    )
+    .sort(
+      (a, b) =>
+        Number(pinned.includes(b.agent_id)) -
+        Number(pinned.includes(a.agent_id)),
+    );
   return (
     <PageShell
       title={t("projects.title")}
@@ -99,13 +143,23 @@ function ProjectList() {
           onChange={(event) => setQuery(event.target.value)}
           allowClear
         />
-        <Button
-          icon={<RefreshCw size={14} />}
-          loading={loading}
-          onClick={() => void refresh({ force: true })}
-        >
-          {t("common.refresh")}
-        </Button>
+        <div className={styles.actions}>
+          <Button
+            icon={<Pin size={14} />}
+            aria-pressed={onlyPinned}
+            type={onlyPinned ? "primary" : "default"}
+            onClick={() => setOnlyPinned(!onlyPinned)}
+          >
+            {t("projects.pinnedOnly")}
+          </Button>
+          <Button
+            icon={<RefreshCw size={14} />}
+            loading={loading}
+            onClick={() => void refresh({ force: true })}
+          >
+            {t("common.refresh")}
+          </Button>
+        </div>
       </div>
       {error ? (
         <Alert type="error" showIcon message={error} />
@@ -139,6 +193,35 @@ function ProjectList() {
                   </OctopCardNameRow>
                   <OctopCardId value={project.agent_id} />
                 </OctopCardTitleBlock>
+                <OctopCardHeaderActions>
+                  <Button
+                    type="text"
+                    size="small"
+                    aria-pressed={pinned.includes(project.agent_id)}
+                    title={t(
+                      pinned.includes(project.agent_id)
+                        ? "projects.unpin"
+                        : "projects.pin",
+                    )}
+                    aria-label={
+                      t(
+                        pinned.includes(project.agent_id)
+                          ? "projects.unpin"
+                          : "projects.pin",
+                      ) +
+                      " " +
+                      project.name
+                    }
+                    onClick={() => togglePin(project.agent_id)}
+                    icon={
+                      pinned.includes(project.agent_id) ? (
+                        <Pin size={16} fill="currentColor" />
+                      ) : (
+                        <PinOff size={16} />
+                      )
+                    }
+                  />
+                </OctopCardHeaderActions>
               </OctopCardHeader>
               <OctopCardDesc>
                 {project.description || t("projects.noDescription")}
