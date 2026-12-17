@@ -31,6 +31,24 @@ export function VoiceEditor({
 
   return (
     <>
+      <section className="desktop-script voice-form">
+        <input
+          value={draft.name}
+          onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+          maxLength={60}
+          placeholder="稿件标题（选填）"
+          aria-label="稿件标题"
+        />
+        <textarea
+          value={draft.script}
+          onChange={(event) => {
+            setDraft({ ...draft, script: event.target.value });
+            setExcluded([]);
+          }}
+          placeholder="输入或粘贴需要配音的文稿，换行分段"
+          aria-label="配音稿件"
+        />
+      </section>
       <button
         type="button"
         className="module-picker"
@@ -46,43 +64,47 @@ export function VoiceEditor({
         <em>{draft.script ? "编辑稿件" : "输入文稿"}</em>
         <ChevronRight size={16} />
       </button>
-      <div className="voice-body-head">
-        <h2>配音正文</h2>
-        <label>
-          <input
-            type="checkbox"
-            checked={!!paragraphs.length && !excluded.length}
-            disabled={!paragraphs.length}
-            onChange={(event) =>
-              setExcluded(
-                event.target.checked ? [] : paragraphs.map((_, index) => index),
-              )
-            }
-          />
-          全选正文
-        </label>
+      <div className="voice-selection">
+        <div className="voice-body-head">
+          <h2>配音正文</h2>
+          <label>
+            <input
+              type="checkbox"
+              checked={!!paragraphs.length && !excluded.length}
+              disabled={!paragraphs.length}
+              onChange={(event) =>
+                setExcluded(
+                  event.target.checked
+                    ? []
+                    : paragraphs.map((_, index) => index),
+                )
+              }
+            />
+            全选正文
+          </label>
+        </div>
+        {!paragraphs.length && (
+          <p className="module-description">
+            输入或粘贴文稿后，可选择需要配音的段落。
+          </p>
+        )}
+        {paragraphs.map((paragraph, index) => (
+          <label className="voice-paragraph" key={index}>
+            <input
+              type="checkbox"
+              checked={!excluded.includes(index)}
+              onChange={(event) =>
+                setExcluded((current) =>
+                  event.target.checked
+                    ? current.filter((item) => item !== index)
+                    : [...current, index],
+                )
+              }
+            />
+            <span>{paragraph}</span>
+          </label>
+        ))}
       </div>
-      {!paragraphs.length && (
-        <p className="module-description">
-          输入或粘贴文稿后，可选择需要配音的段落。
-        </p>
-      )}
-      {paragraphs.map((paragraph, index) => (
-        <label className="voice-paragraph" key={index}>
-          <input
-            type="checkbox"
-            checked={!excluded.includes(index)}
-            onChange={(event) =>
-              setExcluded((current) =>
-                event.target.checked
-                  ? current.filter((item) => item !== index)
-                  : [...current, index],
-              )
-            }
-          />
-          <span>{paragraph}</span>
-        </label>
-      ))}
       <footer className="voice-footer">
         <button
           type="button"

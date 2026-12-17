@@ -141,8 +141,18 @@ export default function NewsPage() {
     sources?.categories.find((item) => item.code === filters.category)?.name ??
     filters.category;
 
+  const sourcePanel = (
+    <SourcePanel
+      id="news-source-panel"
+      sources={sourcesQuery.data}
+      filters={filters}
+      sourceKeyword={sourceKeyword}
+      onSourceKeywordChange={setSourceKeyword}
+      onPatchFilter={patchFilter}
+    />
+  );
   return (
-    <div className="page-stack">
+    <div className="page-stack news-page">
       <MobileHeader
         title="资讯汇聚"
         action={
@@ -184,20 +194,21 @@ export default function NewsPage() {
       />
 
       <div className="news-layout">
+        {!sourceOpen && (
+          <aside className="desktop-sources">
+            <div className="module-list-title">
+              官方信源资源库 <span>{sourcesQuery.data?.sourceTotalCount}</span>
+            </div>
+            {sourcePanel}
+          </aside>
+        )}
         <Drawer
           open={sourceOpen}
           title="官方信源资源库"
           onClose={() => setSourceOpen(false)}
           sheet
         >
-          <SourcePanel
-            id="news-source-panel"
-            sources={sourcesQuery.data}
-            filters={filters}
-            sourceKeyword={sourceKeyword}
-            onSourceKeywordChange={setSourceKeyword}
-            onPatchFilter={patchFilter}
-          />
+          {sourcePanel}
         </Drawer>
 
         <div className="stack-16">
