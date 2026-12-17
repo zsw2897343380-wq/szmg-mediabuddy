@@ -129,3 +129,23 @@ def test_remote_capsule_requires_single_use_octop_grant(monkeypatch: MonkeyPatch
         monkeypatch.setenv("OCTOP_MEDIA_BUDDY_REQUIRE_LOGIN", "true")
         assert browser.post(grant_path).json()["grant"] is None
         assert browser.post("/session").status_code == 404
+
+
+def test_media_default_password_is_private_and_account_scoped(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path))
+    for suffix in ("AUTO_LOGIN_USERNAME", "AUTO_LOGIN_PASSWORD", "REQUIRE_LOGIN"):
+        monkeypatch.delenv("OCTOP_MEDIA_BUDDY_" + suffix, raising=False)
+    assert session.demo_credentials() is None
+    (tmp_path / "media-buddy-ceshi.secret").write_text("private-default\n", encoding="utf-8")
+    assert session.demo_credentials() == ("ceshi", "private-default")
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD", "explicit")
+    assert session.demo_credentials() == ("ceshi", "explicit")
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD", "")
+    assert session.demo_credentials() == ("ceshi", "private-default")
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "other")
+    assert session.demo_credentials() is None
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "ceshi")
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_REQUIRE_LOGIN", "true")
+    assert session.demo_credentials() is None

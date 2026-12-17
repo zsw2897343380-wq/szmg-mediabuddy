@@ -13,7 +13,7 @@ npm --prefix extensions/media-buddy run dev
 
 Octop 内的扩展默认通过同源路由转发到 Hotspot-Workshop 使用的业务网关。独立部署时可用 `VITE_API_BASE_URL` 指定 API 地址，该地址须允许 H5 的来源或由部署网关提供同源转发。Octop 的身份令牌不会发送给业务接口。
 
-在目标环境的 Octop 服务端设置 `OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME` 和 `OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD` 后重启。请使用专用低权限业务账号。所有已登录的 Octop 用户都能通过胶囊以该共享账号访问业务数据和执行操作。密码仅保存在服务端。使用仓库的 Docker Compose 部署时，在 Compose 环境文件中设置这三个变量后重新创建容器，或在挂载的 Octop 数据目录的 `env` 文件中设置并重启。
+默认业务账号为 `ceshi`。可在 Octop 服务端设置 `OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME` 和 `OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD` 覆盖默认凭据。密码未设置或为空时，仅 `ceshi` 会使用服务端数据目录下的 `media-buddy-ceshi.secret`。文件内容为单行 UTF-8 密码，仅服务账号可读。新环境需安全挂载该文件或显式配置密码，仓库和镜像不包含真实密码。显式密码错误时不会改用默认密码。请使用专用低权限业务账号。所有已登录的 Octop 用户都能通过胶囊以该共享账号访问业务数据和执行操作。密码仅保存在服务端。使用仓库的 Docker Compose 部署时，在 Compose 环境文件中设置这三个变量后重新创建容器，或在挂载的 Octop 数据目录的 `env` 文件中设置并重启。
 
 ### 登录开关
 

@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 
 from octop.api.deps import current_user
 from octop.extensions.media_buddy.gateway import GATEWAY
+from octop.infra.utils.paths import PathLayout
 
 _CLIENT_ID = "e5cd7e4891bf95d1d19206ce24a7b32e"
 _PUBLIC_KEY = (
@@ -73,6 +74,20 @@ async def login_demo_account(username: str, password: str) -> dict[str, Any]:
     }
 
 
+def demo_credentials() -> tuple[str, str] | None:
+    if require_login():
+        return None
+    username = os.getenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "").strip() or "ceshi"
+    password = os.getenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD", "")
+    if not password.strip() and username == "ceshi":
+        default_file = PathLayout.from_env().root / "media-buddy-ceshi.secret"
+        try:
+            password = default_file.read_text(encoding="utf-8").rstrip("\r\n")
+        except (OSError, UnicodeError):
+            return None
+    return (username, password) if password.strip() else None
+
+
 def require_login() -> bool:
     return os.getenv("OCTOP_MEDIA_BUDDY_REQUIRE_LOGIN", "false").strip().lower() not in {
         "0",
@@ -97,11 +112,7 @@ def mount_session_grants(app: FastAPI) -> None:
     )
     async def issue_grant(request: Request) -> JSONResponse:
         headers = {"Cache-Control": "no-store"}
-        if (
-            require_login()
-            or not os.getenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "").strip()
-            or not os.getenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD")
-        ):
+        if not demo_credentials():
             return JSONResponse({"grant": None}, headers=headers)
         grants: dict[str, float] = request.app.state.media_grants
         now = time.monotonic()
@@ -116,14 +127,10 @@ def mount_session_grants(app: FastAPI) -> None:
 
 
 async def local_demo_session(request: Request) -> JSONResponse:
-    username = os.environ.get("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "").strip()
-    password = os.environ.get("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD", "")
-    if (
-        require_login()
-        or not username
-        or not password
-        or request.headers.get("origin") != str(request.base_url).rstrip("/")
-    ):
+    if request.headers.get("origin") != str(request.base_url).rstrip("/"):
+        raise HTTPException(status_code=404)
+    credentials = demo_credentials()
+    if not credentials:
         raise HTTPException(status_code=404)
 
     local = (
@@ -136,7 +143,7 @@ async def local_demo_session(request: Request) -> JSONResponse:
             raise HTTPException(status_code=404)
 
     try:
-        data = await login_demo_account(username, password)
+        data = await login_demo_account(*credentials)
     except (httpx.HTTPError, ValueError) as exc:
         raise HTTPException(status_code=502) from exc
     return JSONResponse(data, headers={"Cache-Control": "no-store"})
