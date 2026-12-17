@@ -1,8 +1,11 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import ProjectsPage from "./index";
 
+const update = vi.hoisted(() => vi.fn());
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("../../api/modules/projects", () => ({ projectsApi: { update } }));
 const account = vi.hoisted(() => ({ id: 91, role: "admin" }));
 vi.mock("../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => account,
@@ -20,6 +23,7 @@ vi.mock("./ProjectForm", () => ({ default: () => null }));
 vi.mock("./ProjectWorkbench", () => ({ default: () => null }));
 vi.mock("../../context/AgentContext", () => ({
   useAgent: () => ({
+    refresh,
     agents: ["Alpha", "Beta"].map((name) => ({
       agent_id: name,
       kind: "project",
@@ -28,6 +32,23 @@ vi.mock("../../context/AgentContext", () => ({
     })),
   }),
 }));
+it("renames from the project menu without overwriting configuration", async () => {
+  render(
+    <MemoryRouter>
+      <ProjectsPage />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "projects.more Alpha" }));
+  fireEvent.click(await screen.findByText("projects.rename"));
+  fireEvent.change(await screen.findByLabelText("projects.name"), {
+    target: { value: "  Example  " },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  await waitFor(() =>
+    expect(update).toHaveBeenCalledWith("Alpha", { name: "Example" }),
+  );
+  await waitFor(() => expect(refresh).toHaveBeenCalled());
+});
 it("keeps pinned projects first for the current user only", () => {
   const page = () => (
     <MemoryRouter>

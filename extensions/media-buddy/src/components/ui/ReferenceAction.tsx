@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ReferenceTransferError,
   stageReference,
+  inReferencePicker,
   type ReferenceSnapshot,
 } from "@/services/mediaReference";
 
@@ -26,7 +27,16 @@ export function ReferenceAction({
     setError("");
     try {
       const destination = await stageReference(snapshot, ctrl.signal);
-      if (!ctrl.signal.aborted) window.location.assign(destination);
+      if (ctrl.signal.aborted) return;
+      if (inReferencePicker()) {
+        const id = new URLSearchParams(destination.split("#")[1]).get(
+          "media-reference",
+        );
+        window.parent.postMessage(
+          { type: "octop.reference", id },
+          window.location.origin,
+        );
+      } else window.location.assign(destination);
     } catch (err) {
       if (!ctrl.signal.aborted)
         setError(
@@ -48,7 +58,7 @@ export function ReferenceAction({
         disabled={disabled || busy}
         onClick={transfer}
       >
-        {busy ? "正在转入…" : children}
+        {busy ? "正在转入…" : inReferencePicker() ? "添加引用" : children}
       </button>
     </div>
   );

@@ -1,3 +1,4 @@
+import { DubbingReference } from "./DubbingReference";
 import { useEffect, useState } from "react";
 import {
   Drawer,
@@ -9,7 +10,12 @@ import {
 } from "@/components/ui";
 import { PROGRESS_LABELS } from "../model/constants";
 import { fields } from "../model/studio.utils";
-import type { Progress, StudioAction, StudioQuery } from "../model/types";
+import type {
+  AudioInput,
+  Progress,
+  StudioAction,
+  StudioQuery,
+} from "../model/types";
 import { StudioInputs } from "./StudioInputs";
 
 const SCOPE_OPTIONS: SelectOption[] = [
@@ -23,6 +29,7 @@ const SOURCE_TYPE_OPTIONS: SelectOption[] = [
 ];
 
 type StudioResultDrawerProps = {
+  submitted?: AudioInput;
   video: boolean;
   open: boolean;
   busy: boolean;
@@ -43,6 +50,7 @@ type StudioResultDrawerProps = {
 };
 
 export function StudioResultDrawer({
+  submitted,
   video,
   open,
   busy,
@@ -104,6 +112,9 @@ export function StudioResultDrawer({
               ) : (
                 <audio controls src={progress.mediaUrl} />
               ))}
+            {submitted && progress.status === "SUCCESS" && (
+              <DubbingReference busy={busy} input={submitted} taskId={taskId} />
+            )}
             {taskId && !busy && (
               <div className="studio-line">
                 <button

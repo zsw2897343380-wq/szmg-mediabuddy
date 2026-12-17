@@ -85,7 +85,9 @@ export default function EmbeddedMessages({
               message.role === "user" ? styles.user : ""
             }`}
           >
-            {reference && <ReferenceCard snapshot={reference.snapshot} />}
+            {reference?.snapshots.map((snapshot, index) => (
+              <ReferenceCard key={index} snapshot={snapshot} />
+            ))}
             {message.status === "error" ? (
               <p role="alert">{formatChatStreamError(message.content, t)}</p>
             ) : (

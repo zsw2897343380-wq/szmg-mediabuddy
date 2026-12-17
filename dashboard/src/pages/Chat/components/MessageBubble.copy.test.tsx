@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import MessageBubble from "./MessageBubble";
 import type { ChatMessage } from "../hooks/useChat";
@@ -16,7 +16,7 @@ vi.mock("../../../hooks/useServerTimezone", () => ({
 }));
 
 vi.mock("../../../hooks/useCurrentUser", () => ({
-  useCurrentUser: () => ({ username: "ada", display_name: "Ada" }),
+  useCurrentUser: () => account,
 }));
 
 vi.mock("../../../context/VoiceOutputContext", () => ({
@@ -25,11 +25,27 @@ vi.mock("../../../context/VoiceOutputContext", () => ({
 
 vi.mock("../../../context/AgentContext", () => ({
   useAgent: () => ({
-    activeAgent: { agent_id: "a1", name: "Helper", icon_name: "bot" },
+    activeAgent: current,
     agents: [{ agent_id: "a1", name: "Helper", icon_name: "bot" }],
   }),
 }));
 
+const upload = vi.hoisted(() => vi.fn());
+vi.mock("../../../api/modules/library", () => ({ libraryApi: { upload } }));
+vi.mock("../../../utils/antdMessage", () => ({
+  message: { success: vi.fn() },
+}));
+const account = vi.hoisted(() => ({
+  role: "admin",
+  username: "ada",
+  display_name: "Ada",
+}));
+const current = vi.hoisted(() => ({
+  agent_id: "a1",
+  name: "Helper",
+  icon_name: "bot",
+  kind: "project",
+}));
 function reply(content: string): ChatMessage {
   return {
     id: "m1",
@@ -41,6 +57,43 @@ function reply(content: string): ChatMessage {
 }
 
 describe("MessageBubble copy action on assistant replies", () => {
+  it("saves only the visible project reply as Markdown in My files", async () => {
+    upload.mockResolvedValue({ name: "Brief.md" });
+    render(
+      <MessageBubble
+        message={reply("<think>private</think>Public brief")}
+        agentId="a1"
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "library.importToLibrary" }),
+    );
+    fireEvent.change(await screen.findByLabelText("library.name"), {
+      target: { value: "Brief.md" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "library.save" }));
+    await waitFor(() =>
+      expect(upload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Brief.md",
+          size: 12,
+          type: "text/markdown",
+        }),
+        null,
+      ),
+    );
+  });
+  it("does not save partial project replies", () => {
+    render(
+      <MessageBubble
+        message={{ ...reply("Partial"), status: "streaming" }}
+        agentId="a1"
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "library.importToLibrary" }),
+    ).toBeNull();
+  });
   it("offers Copy on a reply that has nothing to read aloud", () => {
     render(
       <MessageBubble message={reply("```sh\nls -la\n```")} agentId="a1" />,

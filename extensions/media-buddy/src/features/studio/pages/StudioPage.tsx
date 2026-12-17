@@ -21,6 +21,10 @@ import type {
 } from "../model/types";
 
 export default function StudioPage() {
+  const [submitted, setSubmitted] = useState<{
+    id: string;
+    input: AudioInput;
+  }>();
   const [historyOpen, setHistoryOpen] = useState(false);
   const [retry, setRetry] = useState(0);
   const [page, setPage] = useState(1);
@@ -102,6 +106,7 @@ export default function StudioPage() {
     void run(async () => {
       const result = await studioApi.create(input);
       if (!result.taskId) throw new Error("未返回任务 ID，请先检查生成记录");
+      setSubmitted({ id: result.taskId, input });
       open(result.taskId);
     });
   }
@@ -171,6 +176,9 @@ export default function StudioPage() {
         />
       </Drawer>
       <StudioResultDrawer
+        submitted={
+          submitted && submitted.id === taskId ? submitted.input : undefined
+        }
         video={false}
         open={busy || !!progress || !!error}
         busy={busy}

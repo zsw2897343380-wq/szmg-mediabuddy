@@ -1,10 +1,24 @@
 import { useEffect, useState } from "react";
-import { Alert, App, Button, Empty, Input, Popconfirm, Spin, Tag } from "antd";
+import {
+  Alert,
+  App,
+  Button,
+  Dropdown,
+  Modal,
+  Empty,
+  Input,
+  Popconfirm,
+  Spin,
+  Tag,
+} from "antd";
 import {
   FolderOpen,
   LockKeyhole,
   Pin,
-  PinOff,
+  MoreHorizontal,
+  Search,
+  ChevronDown,
+  ChevronUp,
   Plus,
   RefreshCw,
 } from "lucide-react";
@@ -33,11 +47,6 @@ import {
   OctopCardTitleBlock,
   OctopCardNameRow,
   OctopCardName,
-  OctopCardId,
-  OctopCardDesc,
-  OctopCardFooter,
-  OctopCardFooterStart,
-  OctopCardFooterRight,
 } from "../../components/OctopCard";
 import ProjectForm from "./ProjectForm";
 import ProjectTemplates from "./ProjectTemplates";
@@ -75,6 +84,33 @@ function ProjectCatalog() {
   const [creating, setCreating] = useState(false);
   const [template, setTemplate] = useState<ProjectTemplate | null>(null);
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState(false);
+  const [action, setAction] = useState<{
+    project: OctopAgent;
+    kind: "rename" | "delete";
+  } | null>(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  async function submit() {
+    if (!action || busy) return;
+    setBusy(true);
+    try {
+      const id = action.project.agent_id;
+      if (action.kind === "rename")
+        await projectsApi.update(id, { name: name.trim() });
+      else {
+        await octopAgentsApi.remove(id);
+        if (pinned.includes(id)) togglePin(id);
+      }
+      setAction(null);
+      await refresh({ force: true, silent: true });
+    } catch (err) {
+      setFailure(apiErrorMessage(err, t("projects.operationFailed"), t));
+    } finally {
+      setBusy(false);
+    }
+  }
   const pinKey = user ? `octop.projects.pinned.${user.id}` : null;
   const [pinned, setPinned] = useState<string[]>(() => {
     try {
@@ -133,9 +169,10 @@ function ProjectCatalog() {
         )
       }
     >
-      <h2 className={styles.sectionTitle}>{t("projects.myProjects")}</h2>
       <div className={styles.toolbar}>
+        <h2 className={styles.catalogTitle}>{t("projects.myProjects")}</h2>
         <Input
+          prefix={<Search size={15} />}
           className={styles.search}
           aria-label={t("projects.search")}
           placeholder={t("projects.search")}
@@ -172,81 +209,149 @@ function ProjectCatalog() {
           )}
         />
       ) : (
-        <OctopCardGrid>
-          {visible.map((project) => (
-            <OctopCard key={project.agent_id}>
-              <OctopCardHeader>
-                <OctopCardIcon className={styles.projectIcon}>
-                  <FolderOpen size={22} />
-                </OctopCardIcon>
-                <OctopCardTitleBlock>
-                  <OctopCardNameRow>
-                    <OctopCardName>
-                      <Link
-                        className={styles.projectName}
-                        to={`/projects/${project.agent_id}`}
-                      >
-                        {project.name}
-                      </Link>
-                    </OctopCardName>
-                    <RuntimeState project={project} />
-                  </OctopCardNameRow>
-                  <OctopCardId value={project.agent_id} />
-                </OctopCardTitleBlock>
-                <OctopCardHeaderActions>
-                  <Button
-                    type="text"
-                    size="small"
-                    aria-pressed={pinned.includes(project.agent_id)}
-                    title={t(
-                      pinned.includes(project.agent_id)
-                        ? "projects.unpin"
-                        : "projects.pin",
-                    )}
-                    aria-label={
-                      t(
+        <OctopCardGrid className={styles.catalog}>
+          {(expanded || query.trim() ? visible : visible.slice(0, 6)).map(
+            (project) => (
+              <OctopCard className={styles.catalogItem} key={project.agent_id}>
+                <OctopCardHeader className={styles.catalogHeader}>
+                  <OctopCardIcon className={styles.projectIcon}>
+                    <FolderOpen size={22} />
+                  </OctopCardIcon>
+                  <OctopCardTitleBlock>
+                    <OctopCardNameRow>
+                      <OctopCardName>
+                        <Link
+                          className={styles.projectName}
+                          to={`/projects/${project.agent_id}`}
+                        >
+                          {project.name}
+                        </Link>
+                      </OctopCardName>
+                      {project.is_shared && (
+                        <Tag>{t("projects.sharedAccess")}</Tag>
+                      )}
+                    </OctopCardNameRow>
+                    <span
+                      className={styles.summary}
+                      title={project.description || undefined}
+                    >
+                      {project.description || t("projects.noDescription")}
+                    </span>
+                  </OctopCardTitleBlock>
+                  <OctopCardHeaderActions>
+                    <Button
+                      type="text"
+                      size="small"
+                      aria-pressed={pinned.includes(project.agent_id)}
+                      title={t(
                         pinned.includes(project.agent_id)
                           ? "projects.unpin"
                           : "projects.pin",
-                      ) +
-                      " " +
-                      project.name
-                    }
-                    onClick={() => togglePin(project.agent_id)}
-                    icon={
-                      pinned.includes(project.agent_id) ? (
-                        <Pin size={16} fill="currentColor" />
-                      ) : (
-                        <PinOff size={16} />
-                      )
-                    }
-                  />
-                </OctopCardHeaderActions>
-              </OctopCardHeader>
-              <OctopCardDesc>
-                {project.description || t("projects.noDescription")}
-              </OctopCardDesc>
-              <OctopCardFooter>
-                <OctopCardFooterStart>
-                  <span className={styles.muted}>
-                    {t(
-                      project.visibility === "groups"
-                        ? "projects.groupAccess"
-                        : project.is_shared
-                        ? "projects.sharedAccess"
-                        : "projects.privateAccess",
-                    )}
-                  </span>
-                </OctopCardFooterStart>
-                <OctopCardFooterRight>
-                  <Link to={`/projects/${project.agent_id}`}>
-                    {t("projects.open")}
-                  </Link>
-                </OctopCardFooterRight>
-              </OctopCardFooter>
-            </OctopCard>
-          ))}
+                      )}
+                      aria-label={
+                        t(
+                          pinned.includes(project.agent_id)
+                            ? "projects.unpin"
+                            : "projects.pin",
+                        ) +
+                        " " +
+                        project.name
+                      }
+                      onClick={() => togglePin(project.agent_id)}
+                      icon={
+                        pinned.includes(project.agent_id) ? (
+                          <Pin size={16} fill="currentColor" />
+                        ) : (
+                          <Pin size={16} />
+                        )
+                      }
+                    />
+                    {canManageExpert(project, user) &&
+                      userCan(user, "experts") && (
+                        <Dropdown
+                          trigger={["click"]}
+                          menu={{
+                            items: (["rename", "delete"] as const).map(
+                              (kind) => ({
+                                key: kind,
+                                label: t("projects." + kind),
+                                danger: kind === "delete",
+                                onClick: () => {
+                                  setAction({ project, kind });
+                                  setName(project.name);
+                                  setFailure("");
+                                },
+                              }),
+                            ),
+                          }}
+                        >
+                          <Button
+                            type="text"
+                            size="small"
+                            aria-label={t("projects.more") + " " + project.name}
+                            icon={<MoreHorizontal size={17} />}
+                          />
+                        </Dropdown>
+                      )}
+                  </OctopCardHeaderActions>
+                </OctopCardHeader>
+              </OctopCard>
+            ),
+          )}
         </OctopCardGrid>
+      )}
+      {visible.length > 6 && !query.trim() && !loading && !error && (
+        <div className={styles.expand}>
+          <Button
+            type="text"
+            aria-expanded={expanded}
+            icon={
+              expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />
+            }
+            onClick={() => setExpanded(!expanded)}
+          >
+            {t(expanded ? "projects.collapseAll" : "projects.expandAll")}
+          </Button>
+        </div>
+      )}
+      {action && (
+        <Modal
+          open
+          title={t("projects." + action.kind)}
+          onCancel={() => {
+            if (!busy) setAction(null);
+          }}
+          onOk={() => void submit()}
+          confirmLoading={busy}
+          okText={t(action.kind === "delete" ? "common.delete" : "common.save")}
+          cancelText={t("common.cancel")}
+          okButtonProps={{
+            danger: action.kind === "delete",
+            disabled:
+              action.kind === "rename" &&
+              (!name.trim() || name.trim() === action.project.name),
+          }}
+        >
+          {action.kind === "delete" ? (
+            <>
+              <strong>{action.project.name}</strong>
+              <p>{t("projects.deleteConfirm")}</p>
+            </>
+          ) : (
+            <>
+              <p>
+                {t("projects.originalName")} · {action.project.name}
+              </p>
+              <Input
+                autoFocus
+                aria-label={t("projects.name")}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </>
+          )}
+          {failure && <Alert type="error" message={failure} />}
+        </Modal>
       )}
       <ProjectTemplates
         onCreate={
@@ -437,6 +542,30 @@ function ProjectDetail({ id }: { id: string }) {
           setEditing(true);
         }}
         onNewTask={newTask}
+        libraryUserId={
+          canManage && userCan(user, "library") && !project.bridge
+            ? user?.id
+            : undefined
+        }
+        recentTasks={
+          threads.length > 0 && (
+            <section className={styles.recentTasks}>
+              <h2>{t("projectWorkbench.recentTasks")}</h2>
+              {threads.slice(0, 3).map((thread) => (
+                <Link
+                  key={thread.thread_id}
+                  to={`/chat/${id}/${thread.thread_id}`}
+                >
+                  <span>{thread.title || t("projects.untitledTask")}</span>
+                  <small>
+                    {t(`projects.taskState.${projectTaskState(thread)}`)} ·{" "}
+                    {formatServerDateTime(thread.last_active, timeZone)}
+                  </small>
+                </Link>
+              ))}
+            </section>
+          )
+        }
         runtime={
           <>
             <RuntimeState project={project} />
@@ -495,19 +624,7 @@ function ProjectDetail({ id }: { id: string }) {
             )}
             <div className={styles.toolbar}>
               <h2 className={styles.sectionTitle}>{t("projects.tasks")}</h2>
-              {project.state === "running" &&
-                !project.bridge &&
-                (project.is_owner || project.user_id === user?.id) &&
-                userCan(user, "library") && (
-                  <Button
-                    icon={<FolderOpen size={15} />}
-                    onClick={() =>
-                      navigate("/library", { state: { projectId: id } })
-                    }
-                  >
-                    {t("projects.startWithFiles")}
-                  </Button>
-                )}
+
               <Input
                 className={styles.search}
                 aria-label={t("projects.searchTasks")}

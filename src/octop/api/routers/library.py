@@ -17,6 +17,7 @@ from octop.api.deps import current_user, get_server
 from octop.api.routers import workspace as workspace_routes
 from octop.infra.library.artifacts import artifact_path
 from octop.infra.library.service import LibraryService
+from octop.infra.references import DocumentReference, document_reference
 from octop.infra.server import OctopServer
 from octop.infra.users.identity import User
 
@@ -102,6 +103,10 @@ class FolderBody(BaseModel):
     parent_id: str | None = None
 
 
+class DocumentBody(FolderBody):
+    extension: Literal["docx", "xlsx", "pptx"]
+
+
 class UpdateBody(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=255)
     favorite: bool | None = None
@@ -110,6 +115,23 @@ class UpdateBody(BaseModel):
 def _service(server: OctopServer) -> LibraryService:
     assert server.services is not None
     return LibraryService(server.services)
+
+
+@router.post(
+    "/documents",
+    response_model=LibraryItem,
+    status_code=201,
+    summary="Create an empty Office file in a writable library folder",
+)
+async def create_document(
+    body: DocumentBody,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> LibraryItem:
+    row = await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).create_document, user.id, body.name, body.parent_id, body.extension
+    )
+    return LibraryItem.model_validate(row)
 
 
 @router.get(
@@ -141,6 +163,50 @@ async def artifacts(
             if artifact_path(str(row["path"]), strict=False) is not None
         ],
     )
+
+
+@router.get(
+    "/items/{item_id}/reference",
+    summary="Extract a chat reference from an accessible library document",
+    description="Checks current sharing permissions. Returns up to 20,000 characters of document text.",
+)
+async def library_reference(
+    item_id: str,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> DocumentReference:
+    response.headers["Cache-Control"] = "no-store"
+    loop = asyncio.get_running_loop()
+    row, content = await loop.run_in_executor(None, _service(server).download, user.id, item_id)
+    return await loop.run_in_executor(None, document_reference, row.name, content)
+
+
+@router.get(
+    "/artifacts/reference",
+    summary="Extract a chat reference from a workspace document",
+    description="Requires a running workspace and owner permissions and excludes internal files. Returns up to 20,000 characters.",
+)
+async def artifact_reference(
+    agent_id: str,
+    path: str,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> DocumentReference:
+    response.headers["Cache-Control"] = "no-store"
+    await require_running_workspace(
+        agent_id, user=user, as_user=None, server=server, owner_only=True
+    )
+    name, content = await workspace_routes.read_workspace_original(
+        agent_id,
+        artifact_path(workspace_api_path(path)),
+        from_workspace=True,
+        as_user=None,
+        user=user,
+        server=server,
+    )
+    return await asyncio.get_running_loop().run_in_executor(None, document_reference, name, content)
 
 
 @router.post(

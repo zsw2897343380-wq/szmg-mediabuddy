@@ -12,6 +12,19 @@ import {
 } from "antd";
 import {
   File,
+  MessageSquarePlus,
+  Clock3,
+  Search,
+  Plus,
+  PanelLeft,
+  ListChecks,
+  Users,
+  FolderClosed,
+  FileText,
+  Sheet,
+  Presentation,
+  CodeXml,
+  Link2,
   Folder,
   FolderPlus,
   MoreHorizontal,
@@ -48,7 +61,10 @@ import styles from "./index.module.less";
 type Dialog =
   | { action: "folder" }
   | { action: "space" }
-  | { action: "document" }
+  | {
+      action: "document";
+      format: "docx" | "pptx" | "xlsx" | "md" | "html" | "link";
+    }
   | {
       action: "rename" | "delete" | "chat";
       item: LibraryItem;
@@ -80,6 +96,9 @@ export default function LibraryPage() {
   const [view, setView] = useState<LibraryView | "artifacts">("recent");
   const [fileType, setFileType] = useState<LibraryFileType>("all");
   const [sort, setSort] = useState<"name" | "updated" | "accessed">("accessed");
+  const [collapsed, setCollapsed] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const recent = ["recent", "favorites", "shared"].includes(view);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -208,6 +227,7 @@ export default function LibraryPage() {
     setPage(1);
   };
   const switchView = (next: LibraryView | "artifacts") => {
+    setSearching(false);
     setView(next);
     setFileType("all");
     setSort(next === "recent" ? "accessed" : "name");
@@ -297,15 +317,36 @@ export default function LibraryPage() {
         setFileType("all");
         browse(space.id);
       } else if (dialog.action === "document") {
-        const filename = /\.(md|txt)$/i.test(name.trim())
-          ? name.trim()
-          : `${name.trim()}.md`;
-        await libraryApi.upload(
-          new window.File([documentContent], filename, {
-            type: "text/markdown",
-          }),
-          parentId,
-        );
+        const { format } = dialog;
+        if (format === "md" || format === "html" || format === "link") {
+          const link = documentContent.trim();
+          if (
+            format === "link" &&
+            (!URL.canParse(link) ||
+              !["http:", "https:"].includes(new URL(link).protocol))
+          ) {
+            setDialogError(t("library.invalidLink"));
+            return;
+          }
+          const suffix = format === "html" ? ".html" : ".md";
+          const filename =
+            name.trim().toLowerCase().endsWith(suffix) ||
+            (format === "md" && /\.txt$/i.test(name.trim()))
+              ? name.trim()
+              : name.trim() + suffix;
+          await libraryApi.upload(
+            new window.File(
+              [
+                format === "link"
+                  ? "<" + new URL(link).href + ">"
+                  : documentContent,
+              ],
+              filename,
+              { type: format === "html" ? "text/html" : "text/markdown" },
+            ),
+            parentId,
+          );
+        } else await libraryApi.createDocument(name.trim(), parentId, format);
         revealCreated(parentId);
       } else if (dialog.action === "rename") {
         await libraryApi.update(dialog.item.id, { name: name.trim() });
@@ -359,53 +400,228 @@ export default function LibraryPage() {
   };
 
   return (
-    <PageShell title={t("library.title")} subtitle={t("library.subtitle")}>
-      <div className={styles.layout}>
-        <aside className={styles.sidebar} aria-label={t("library.views")}>
-          <nav className={styles.navigation}>
-            {(
-              [
-                "recent",
-                "shared",
-                "favorites",
-                "artifacts",
-                "mine",
-                "spaces",
-              ] as const
-            ).map((key) => (
-              <button
-                type="button"
-                key={key}
-                aria-current={view === key ? "page" : undefined}
-                onClick={() => switchView(key)}
-              >
-                {viewLabel(key)}
-              </button>
-            ))}
-          </nav>
-          <div className={styles.usage} aria-live="polite">
-            <strong>{t("library.storageUsage")}</strong>
-            {usageError ? (
-              <Button type="link" onClick={refresh}>
-                {t("library.retryUsage")}
-              </Button>
-            ) : usage ? (
-              <>
-                <span>{fileSize(usage.used_bytes)}</span>
-                <small>
-                  {t("library.storageCount", {
-                    files: usage.file_count,
-                    folders: usage.folder_count,
-                  })}
-                </small>
-              </>
-            ) : (
-              <span>{t("library.loading")}</span>
+    <PageShell title={t("library.title")} embedded fill>
+      <div className={styles.layout} data-collapsed={collapsed}>
+        {!collapsed && (
+          <aside className={styles.sidebar} aria-label={t("library.views")}>
+            <div className={styles.sideTitle}>
+              {t("library.title")}
+              <Button
+                type="text"
+                aria-label={t("library.search")}
+                icon={<Search size={17} />}
+                onClick={() => {
+                  if (view === "artifacts") switchView("recent");
+                  setSearching(!searching);
+                  if (searching) setQuery("");
+                }}
+              />
+            </div>
+            <nav className={styles.navigation}>
+              {(
+                [
+                  ["recent", Clock3],
+                  ["artifacts", ListChecks],
+                  ["mine", FolderClosed],
+                  ["spaces", Users],
+                ] as const
+              ).map(([key, Icon]) => (
+                <button
+                  type="button"
+                  key={key}
+                  aria-current={
+                    (key === "recent" ? recent : view === key)
+                      ? "page"
+                      : undefined
+                  }
+                  onClick={() => switchView(key)}
+                >
+                  <Icon size={17} />
+                  {key === "recent" ? t("library.home") : viewLabel(key)}
+                </button>
+              ))}
+            </nav>
+            <div className={styles.usage} aria-live="polite">
+              <strong>{t("library.storageUsage")}</strong>
+              {usageError ? (
+                <Button type="link" onClick={refresh}>
+                  {t("library.retryUsage")}
+                </Button>
+              ) : usage ? (
+                <>
+                  <span>{fileSize(usage.used_bytes)}</span>
+                  <small>
+                    {t("library.storageCount", {
+                      files: usage.file_count,
+                      folders: usage.folder_count,
+                    })}
+                  </small>
+                </>
+              ) : (
+                <span>{t("library.loading")}</span>
+              )}
+            </div>
+          </aside>
+        )}
+        <div
+          className={styles.content}
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            if (canCreate) void upload(e.dataTransfer.files);
+          }}
+        >
+          <div className={styles.toolbar}>
+            <Button
+              type="text"
+              aria-label={t("library.toggleSidebar")}
+              aria-expanded={!collapsed}
+              icon={<PanelLeft size={18} />}
+              onClick={() => setCollapsed(!collapsed)}
+            />
+            <h2 className={styles.sectionHeading}>
+              {recent ? t("library.home") : viewLabel(view)}
+            </h2>
+            {view !== "artifacts" && (
+              <div className={styles.controls}>
+                {searching && (
+                  <Input.Search
+                    autoFocus
+                    className={styles.search}
+                    allowClear
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder={t("library.search")}
+                    aria-label={t("library.search")}
+                    onSearch={() => {
+                      setSearch(query.trim());
+                      setPage(1);
+                    }}
+                  />
+                )}
+                <Select
+                  aria-label={t("library.fileType")}
+                  className={styles.filter}
+                  value={fileType}
+                  onChange={(value) => {
+                    setFileType(value);
+                    setPage(1);
+                  }}
+                  options={(
+                    [
+                      "all",
+                      "folder",
+                      "document",
+                      "image",
+                      "audio",
+                      "video",
+                      "other",
+                    ] as const
+                  ).map((value) => ({
+                    value,
+                    label: t(`library.type_${value}`),
+                  }))}
+                />
+                <Select
+                  aria-label={t("library.sort")}
+                  className={styles.filter}
+                  value={sort}
+                  onChange={(value) => {
+                    setSort(value);
+                    setPage(1);
+                  }}
+                  options={(["name", "updated", "accessed"] as const).map(
+                    (value) => ({ value, label: t(`library.sort_${value}`) }),
+                  )}
+                />
+                <div className={styles.toolbarActions}>
+                  {view === "spaces" && !parentId ? (
+                    <Button
+                      type="primary"
+                      icon={<Plus size={16} />}
+                      onClick={() => openDialog({ action: "space" })}
+                    >
+                      {t("library.newSpace")}
+                    </Button>
+                  ) : (
+                    <Dropdown
+                      trigger={["click"]}
+                      disabled={!canCreate || uploadProgress !== null}
+                      menu={{
+                        items: [
+                          ...(
+                            [
+                              ["docx", FileText, "#4478cc"],
+                              ["xlsx", Sheet, "#299068"],
+                              ["pptx", Presentation, "#d46745"],
+                              ["md", File, "#6685ae"],
+                              ["html", CodeXml, "#dc8b47"],
+                            ] as const
+                          ).map(([format, Icon, color]) => ({
+                            key: format,
+                            label: t("library." + format),
+                            icon: <Icon size={16} color={color} />,
+                            onClick: () =>
+                              openDialog({ action: "document", format }),
+                          })),
+                          { type: "divider" },
+                          {
+                            key: "upload",
+                            icon: <Upload size={16} />,
+                            label: t("library.importFiles"),
+                            onClick: () => input.current?.click(),
+                          },
+                          {
+                            key: "link",
+                            icon: <Link2 size={16} />,
+                            label: t("library.link"),
+                            onClick: () =>
+                              openDialog({
+                                action: "document",
+                                format: "link",
+                              }),
+                          },
+                          { type: "divider" },
+                          {
+                            key: "folder",
+                            icon: <FolderPlus size={16} />,
+                            label: t("library.newFolder"),
+                            onClick: () => openDialog({ action: "folder" }),
+                          },
+                          {
+                            key: "space",
+                            icon: <Users size={16} />,
+                            label: t("library.newSpace"),
+                            onClick: () => openDialog({ action: "space" }),
+                          },
+                        ],
+                      }}
+                    >
+                      <Button
+                        type="primary"
+                        disabled={!canCreate}
+                        loading={uploadProgress !== null}
+                        icon={<Plus size={16} />}
+                      >
+                        {t("library.create")}
+                      </Button>
+                    </Dropdown>
+                  )}
+                  <input
+                    disabled={!canCreate}
+                    ref={input}
+                    type="file"
+                    multiple
+                    hidden
+                    aria-label={t("library.upload")}
+                    onChange={(event) => void upload(event.target.files)}
+                  />
+                </div>
+              </div>
             )}
           </div>
-        </aside>
-        <div className={styles.content}>
-          <h2 className={styles.sectionHeading}>{viewLabel(view)}</h2>
           {(selected.length > 0 || project) && (
             <div className={styles.selection}>
               {project && (
@@ -467,6 +683,7 @@ export default function LibraryPage() {
           )}
           {view === "artifacts" ? (
             <LibraryArtifacts
+              initialAgentId={project?.agent_id}
               onImported={(item) => {
                 switchView("mine");
                 refresh();
@@ -475,127 +692,54 @@ export default function LibraryPage() {
             />
           ) : (
             <>
-              <div className={styles.toolbar}>
-                <Input.Search
-                  className={styles.search}
-                  allowClear
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder={t("library.search")}
-                  aria-label={t("library.search")}
-                  onSearch={() => {
-                    setSearch(query.trim());
-                    setPage(1);
-                  }}
-                />
-                <Select
-                  aria-label={t("library.fileType")}
-                  className={styles.filter}
-                  value={fileType}
-                  onChange={(value) => {
-                    setFileType(value);
-                    setPage(1);
-                  }}
-                  options={(
-                    [
-                      "all",
-                      "folder",
-                      "document",
-                      "image",
-                      "audio",
-                      "video",
-                      "other",
-                    ] as const
-                  ).map((value) => ({
-                    value,
-                    label: t(`library.type_${value}`),
-                  }))}
-                />
-                <Select
-                  aria-label={t("library.sort")}
-                  className={styles.filter}
-                  value={sort}
-                  onChange={(value) => {
-                    setSort(value);
-                    setPage(1);
-                  }}
-                  options={(["name", "updated", "accessed"] as const).map(
-                    (value) => ({ value, label: t(`library.sort_${value}`) }),
-                  )}
-                />
-                <div className={styles.toolbarActions}>
-                  {view === "spaces" && !parentId && (
-                    <Button
-                      type="primary"
-                      onClick={() => openDialog({ action: "space" })}
+              {recent && !parentId && (
+                <div className={styles.views}>
+                  {(["recent", "shared", "favorites"] as const).map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={key === view}
+                      onClick={() => switchView(key)}
                     >
-                      {t("library.newSpace")}
-                    </Button>
-                  )}
-                  <Button
-                    icon={<FolderPlus size={16} />}
-                    disabled={!canCreate || uploadProgress !== null}
-                    onClick={() => openDialog({ action: "folder" })}
-                  >
-                    {t("library.newFolder")}
-                  </Button>
-                  <Button
-                    disabled={!canCreate || uploadProgress !== null}
-                    onClick={() => openDialog({ action: "document" })}
-                  >
-                    {t("library.newDocument")}
-                  </Button>
-                  <Button
-                    type="primary"
-                    icon={<Upload size={16} />}
-                    loading={uploadProgress !== null}
-                    disabled={!canCreate}
-                    onClick={() => input.current?.click()}
-                  >
-                    {t("library.upload")}
-                  </Button>
-                  <input
-                    ref={input}
-                    type="file"
-                    multiple
-                    hidden
-                    aria-label={t("library.upload")}
-                    onChange={(event) => void upload(event.target.files)}
-                  />
+                      {viewLabel(key)}
+                    </button>
+                  ))}
                 </div>
-              </div>
+              )}
               {uploadProgress !== null && (
                 <div className={styles.uploadProgress} role="status">
                   <span>{t("library.uploading")}</span>
                   <Progress percent={uploadProgress} size="small" />
                 </div>
               )}
-              <nav
-                className={styles.breadcrumbs}
-                aria-label={t("library.location")}
-              >
-                <button type="button" onClick={() => browse(null)}>
-                  {viewLabel(view)}
-                </button>
-                {search ? (
-                  <span>/ {t("library.searchResults")}</span>
-                ) : (
-                  listing.breadcrumbs.map((crumb) => (
-                    <span key={crumb.id}>
-                      /{" "}
-                      <button
-                        type="button"
-                        onClick={() => browse(crumb.id)}
-                        aria-current={
-                          crumb.id === parentId ? "page" : undefined
-                        }
-                      >
-                        {crumb.name}
-                      </button>
-                    </span>
-                  ))
-                )}
-              </nav>
+              {(parentId || search) && (
+                <nav
+                  className={styles.breadcrumbs}
+                  aria-label={t("library.location")}
+                >
+                  <button type="button" onClick={() => browse(null)}>
+                    {viewLabel(view)}
+                  </button>
+                  {search ? (
+                    <span>/ {t("library.searchResults")}</span>
+                  ) : (
+                    listing.breadcrumbs.map((crumb) => (
+                      <span key={crumb.id}>
+                        /{" "}
+                        <button
+                          type="button"
+                          onClick={() => browse(crumb.id)}
+                          aria-current={
+                            crumb.id === parentId ? "page" : undefined
+                          }
+                        >
+                          {crumb.name}
+                        </button>
+                      </span>
+                    ))
+                  )}
+                </nav>
+              )}
               {(error || listError) && (
                 <Alert
                   type="error"
@@ -683,12 +827,35 @@ export default function LibraryPage() {
                                 onClick={() => openItem(item)}
                               >
                                 {item.kind === "folder" ? (
-                                  <Folder size={20} />
+                                  <Folder
+                                    size={20}
+                                    color="#daa345"
+                                    fill="#f6c86b"
+                                  />
+                                ) : /\.xlsx?$/i.test(item.name) ? (
+                                  <Sheet size={20} stroke="#299068" />
+                                ) : /\.pptx?$/i.test(item.name) ? (
+                                  <Presentation size={20} stroke="#d46745" />
                                 ) : (
-                                  <File size={20} />
+                                  <FileText size={20} stroke="#4478cc" />
                                 )}
                                 <span title={item.name}>{item.name}</span>
                               </button>
+                              {item.kind === "file" && (
+                                <button
+                                  type="button"
+                                  className={styles.quickChat}
+                                  title={t("library.addToChat")}
+                                  aria-label={
+                                    t("library.addToChat") + " " + item.name
+                                  }
+                                  onClick={() =>
+                                    openDialog({ action: "chat", item })
+                                  }
+                                >
+                                  <MessageSquarePlus size={16} />
+                                </button>
+                              )}
                             </div>
                           </th>
                           <td
@@ -873,7 +1040,9 @@ export default function LibraryPage() {
               )}
             </>
           )}
-          <LibraryGuide key={user?.id ?? "guest"} onBrowse={switchView} />
+          {recent && !parentId && (
+            <LibraryGuide key={user?.id ?? "guest"} onBrowse={switchView} />
+          )}
         </div>
       </div>
       {shareItem && (
@@ -908,7 +1077,7 @@ export default function LibraryPage() {
                     : dialog.action === "space"
                     ? "newSpace"
                     : dialog.action === "document"
-                    ? "newDocument"
+                    ? dialog.format
                     : dialog.action === "chat"
                     ? "addToChat"
                     : dialog.action
@@ -968,21 +1137,27 @@ export default function LibraryPage() {
             />
           </div>
         )}
-        {dialog?.action === "document" && (
-          <div className={styles.field}>
-            <label htmlFor="library-document-content">
-              {t("library.documentContent")}
-            </label>
-            <Input.TextArea
-              id="library-document-content"
-              value={documentContent}
-              onChange={(event) => setDocumentContent(event.target.value)}
-              rows={10}
-              disabled={busy}
-            />
-            <p>{t("library.documentHint")}</p>
-          </div>
-        )}
+        {dialog?.action === "document" &&
+          ["md", "html", "link"].includes(dialog.format) && (
+            <div className={styles.field}>
+              <label htmlFor="library-document-content">
+                {t(
+                  dialog.format === "link"
+                    ? "library.url"
+                    : "library.documentContent",
+                )}
+              </label>
+              <Input.TextArea
+                id="library-document-content"
+                value={documentContent}
+                onChange={(event) => setDocumentContent(event.target.value)}
+                rows={10}
+                disabled={busy}
+              />
+              {dialog.format === "md" && <p>{t("library.documentHint")}</p>}
+              {dialog.format === "link" && <p>{t("library.linkHint")}</p>}
+            </div>
+          )}
         {dialog?.action === "delete" && (
           <p>
             {t(

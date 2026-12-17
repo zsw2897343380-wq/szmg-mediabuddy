@@ -194,7 +194,13 @@ function ChatPageInner() {
     prefillInputRef.current = text;
     chatInputRef.current?.setPrefillText(text);
   }, []);
-  const reference = useMediaReference(user?.id, prefillReference);
+  const reference = useMediaReference(
+    user?.id,
+    prefillReference,
+    false,
+    undefined,
+    (routeAgentId ?? "") + "/" + (threadId ?? location.pathname),
+  );
   const starters = useChatStarters(
     `${routeAgentId ?? ""}/${threadId ?? location.key}`,
   );
@@ -1133,11 +1139,13 @@ function ChatPageInner() {
     markInitialNavDone,
   });
 
+  const resetReferences = reference.reset;
   const handleNewChat = useCallback(() => {
     resetStarters();
     clearQueued();
+    resetReferences();
     startNewChat();
-  }, [clearQueued, startNewChat, resetStarters]);
+  }, [clearQueued, startNewChat, resetStarters, resetReferences]);
 
   useEffect(() => {
     return chatStore.onSlashAction((ev) => {
@@ -1632,7 +1640,9 @@ function ChatPageInner() {
                       className={styles.menuBtn}
                       onClick={() =>
                         activeAgent?.kind === "project"
-                          ? navigate(`/projects/${resolvedAgentId}`)
+                          ? navigate(`/projects/${resolvedAgentId}`, {
+                              state: { projectTab: "tasks" },
+                            })
                           : setAgentProfileOpen(true)
                       }
                       title={profileOpenLabel}
@@ -1839,7 +1849,9 @@ function ChatPageInner() {
                           className={styles.agentProfileBtn}
                           onClick={() =>
                             activeAgent?.kind === "project"
-                              ? navigate(`/projects/${resolvedAgentId}`)
+                              ? navigate(`/projects/${resolvedAgentId}`, {
+                                  state: { projectTab: "tasks" },
+                                })
                               : setAgentProfileOpen(true)
                           }
                           aria-label={profileOpenLabel}
@@ -2094,16 +2106,19 @@ function ChatPageInner() {
               showCard={!hasPendingHitlPause}
               onDecision={handleHitlDecision}
             />
-            {reference.card}
             <ChatInput
               ref={chatInputRef}
               leading={
-                activeAgent?.bridge && resolvedAgentId ? (
-                  <LocalExecutionBar
-                    agentId={resolvedAgentId}
-                    threadId={activeThreadId}
-                  />
-                ) : null
+                <>
+                  {reference.card}
+                  {reference.picker}
+                  {activeAgent?.bridge && resolvedAgentId ? (
+                    <LocalExecutionBar
+                      agentId={resolvedAgentId}
+                      threadId={activeThreadId}
+                    />
+                  ) : null}
+                </>
               }
               taskDock={
                 todoPlan ? (
@@ -2125,7 +2140,7 @@ function ChatPageInner() {
                         prefillInputRef.current = "";
                         // A new chat already navigated to its pending thread.
                         if (threadId) reference.remove();
-                        else reference.clearProof();
+                        else reference.reset();
                       }
                     }
               }
@@ -2141,6 +2156,8 @@ function ChatPageInner() {
               isTeam={isTeamChat}
               disabled={
                 reference.blocked ||
+                (Boolean(reference.card) &&
+                  (isStreaming || membersStillTalking)) ||
                 !agentChatReady ||
                 noAgents ||
                 memoryMaintBlocking ||

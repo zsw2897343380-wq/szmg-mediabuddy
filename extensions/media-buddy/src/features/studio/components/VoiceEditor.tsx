@@ -1,3 +1,4 @@
+import { DubbingReference } from "./DubbingReference";
 import { ChevronRight, FileText, Search } from "lucide-react";
 import { useState } from "react";
 import { Drawer, ErrorBanner, LoadingBlock, Pagination } from "@/components/ui";
@@ -64,6 +65,10 @@ export function VoiceEditor({
         <em>{draft.script ? "编辑稿件" : "输入文稿"}</em>
         <ChevronRight size={16} />
       </button>
+      <DubbingReference
+        busy={busy}
+        input={{ name: draft.name, script, speed, timbreName: voice?.name }}
+      />
       <div className="voice-selection">
         <div className="voice-body-head">
           <h2>配音正文</h2>

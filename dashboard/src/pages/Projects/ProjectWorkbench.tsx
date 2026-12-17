@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
-import { Button, Drawer, Input, Spin, Tabs } from "antd";
+import { Alert, Button, Drawer, Input, Spin, Tabs } from "antd";
 import {
   ArrowUp,
   FolderOpen,
@@ -9,11 +9,14 @@ import {
   Settings,
   Users,
 } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import type { OctopAgent } from "../../context/AgentContext";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { isImeComposing } from "../../utils/ime";
+import { useMediaReference } from "../../components/MediaReference";
+import { referenceSources } from "../../api/modules/referenceSources";
+import LibraryArtifacts from "../Library/LibraryArtifacts";
 import ProjectPlanning from "./ProjectPlanning";
 import ProjectGuide from "./ProjectGuide";
 import styles from "./ProjectWorkbench.module.less";
@@ -39,7 +42,11 @@ export default function ProjectWorkbench({
   management,
   onConfigure,
   onNewTask,
+  libraryUserId,
+  recentTasks,
 }: {
+  libraryUserId?: number;
+  recentTasks?: ReactNode;
   project: OctopAgent;
   canManage: boolean;
   busy: boolean;
@@ -51,12 +58,58 @@ export default function ProjectWorkbench({
 }) {
   const { t } = useTranslation();
   const isMobile = useIsMobile();
-  const [tab, setTab] = useState("activity");
+  const location = useLocation();
+  const [tab, setTab] = useState(
+    location.state?.projectTab === "tasks" ? "tasks" : "activity",
+  );
   const [collapsed, setCollapsed] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [creating, setCreating] = useState(false);
+  const [notice, setNotice] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [reading, setReading] = useState(false);
+  const reference = useMediaReference(
+    libraryUserId,
+    setDraft,
+    creating || reading || busy || !libraryUserId,
+    undefined,
+    project.agent_id,
+    { id: project.agent_id, name: project.name },
+  );
+  const latestAdd = useRef(reference.add);
+  latestAdd.current = reference.add;
+  function attach(item: Parameters<typeof reference.add>[0]) {
+    const reason = latestAdd.current(item);
+    setNotice(
+      reason ? { type: "error", text: t("mediaReference." + reason) } : null,
+    );
+  }
+  async function attachFile(path: string) {
+    if (reading || creating) return;
+    setReading(true);
+    try {
+      const doc = await referenceSources.document(project.agent_id, path);
+      attach({
+        kind: "project",
+        sourceId: project.agent_id + "/" + path,
+        title: doc.title,
+        fields: {
+          [t("mediaReference.source")]: project.name + " / " + path,
+          [t(
+            doc.truncated ? "mediaReference.excerpt" : "mediaReference.content",
+          )]: doc.content,
+        },
+      });
+    } catch {
+      setNotice({ type: "error", text: t("mediaReference.failed") });
+    } finally {
+      setReading(false);
+    }
+  }
   const submitting = useRef(false);
   const ready = project.state === "running";
   const templateId = project.config?.project_template_id;
@@ -65,11 +118,22 @@ export default function ProjectWorkbench({
     onConfigure(field);
   };
   async function createTask() {
-    if (submitting.current || busy || !ready) return;
+    if (
+      submitting.current ||
+      busy ||
+      !ready ||
+      reading ||
+      reference.blocked ||
+      (reference.card && !draft.trim())
+    )
+      return;
     submitting.current = true;
     setCreating(true);
     try {
-      if (await onNewTask(draft.trim() || undefined)) setDraft("");
+      if (await onNewTask(reference.format(draft.trim()) || undefined)) {
+        setDraft("");
+        reference.reset();
+      }
     } finally {
       submitting.current = false;
       setCreating(false);
@@ -209,17 +273,32 @@ export default function ProjectWorkbench({
           <Tabs
             className={styles.tabs}
             activeKey={tab}
+            tabBarExtraContent={
+              tab === "tasks" && libraryUserId && ready ? (
+                <Button
+                  type="text"
+                  disabled={creating || reading || busy}
+                  icon={<FolderOpen size={15} />}
+                  onClick={reference.openPicker}
+                >
+                  {t("projects.startWithFiles")}
+                </Button>
+              ) : undefined
+            }
             onChange={setTab}
             items={[
               {
                 key: "activity",
                 label: t("projectWorkbench.activity"),
                 children: (
-                  <ProjectPlanning
-                    projectId={project.agent_id}
-                    view="activity"
-                    active={tab === "activity"}
-                  />
+                  <>
+                    {recentTasks}
+                    <ProjectPlanning
+                      projectId={project.agent_id}
+                      view="activity"
+                      active={tab === "activity"}
+                    />
+                  </>
                 ),
               },
               {
@@ -229,6 +308,21 @@ export default function ProjectWorkbench({
                   <ProjectPlanning
                     projectId={project.agent_id}
                     view="plans"
+                    onReference={
+                      ready && !creating && !reading && libraryUserId
+                        ? (plan) =>
+                            attach({
+                              kind: "plan",
+                              sourceId: project.agent_id + "/" + plan.id,
+                              title: plan.title,
+                              fields: {
+                                [t("mediaReference.source")]: project.name,
+                                [t("mediaReference.status")]: plan.status,
+                                [t("mediaReference.content")]: plan.description,
+                              },
+                            })
+                        : undefined
+                    }
                     active={tab === "plans"}
                   />
                 ),
@@ -258,16 +352,40 @@ export default function ProjectWorkbench({
                         </Button>
                       )}
                     </div>
+                    {libraryUserId && ready && !workspaceOpen && (
+                      <LibraryArtifacts
+                        projectOnly
+                        initialPath={
+                          typeof templateId === "string" ? "project" : "."
+                        }
+                        initialAgentId={project.agent_id}
+                        onReference={(item) => void attachFile(item.path)}
+                        onImported={(item) =>
+                          setNotice({
+                            type: "success",
+                            text: t("projectWorkbench.saved", {
+                              name: item.name,
+                            }),
+                          })
+                        }
+                      />
+                    )}
                     {typeof templateId === "string" ? (
                       <ProjectGuide
                         projectId={project.agent_id}
                         templateId={templateId}
                         canEdit={canManage && ready}
-                        onStart={(prompt) => void onNewTask(prompt)}
-                        busy={busy || !ready}
+                        onStart={(prompt) => {
+                          if (draft.trim() || reference.card)
+                            setDraft((old) =>
+                              [old, prompt].filter(Boolean).join("\n"),
+                            );
+                          else void onNewTask(prompt);
+                        }}
+                        busy={busy || !ready || creating || reading}
                         embedded
                       />
-                    ) : (
+                    ) : libraryUserId && ready ? null : (
                       <p className={styles.emptyAssets}>
                         {t("projectWorkbench.noTemplate")}
                       </p>
@@ -284,6 +402,15 @@ export default function ProjectWorkbench({
               void createTask();
             }}
           >
+            {notice && (
+              <Alert
+                type={notice.type}
+                message={notice.text}
+                closable
+                onClose={() => setNotice(null)}
+              />
+            )}
+            {reference.card}
             <Input.TextArea
               aria-label={t("projectWorkbench.taskPrompt")}
               placeholder={t("projectWorkbench.taskPlaceholder")}
@@ -303,19 +430,29 @@ export default function ProjectWorkbench({
               }}
             />
             <div className={styles.composerFooter}>
-              <span>
-                {t(
-                  ready
-                    ? "projectWorkbench.composerHint"
-                    : "projects.stoppedHint",
-                )}
-              </span>
+              {libraryUserId && ready ? (
+                reference.picker
+              ) : (
+                <span>
+                  {t(
+                    ready
+                      ? "projectWorkbench.composerHint"
+                      : "projects.stoppedHint",
+                  )}
+                </span>
+              )}
               <Button
                 type="primary"
                 htmlType="submit"
                 icon={<ArrowUp size={16} />}
                 loading={creating}
-                disabled={busy || !ready}
+                disabled={
+                  busy ||
+                  !ready ||
+                  reading ||
+                  reference.blocked ||
+                  Boolean(reference.card && !draft.trim())
+                }
               >
                 {t("projects.newTask")}
               </Button>

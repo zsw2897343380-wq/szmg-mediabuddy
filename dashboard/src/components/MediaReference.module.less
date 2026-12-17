@@ -1,52 +1,71 @@
 .card {
-  margin: 6px 0 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: min(100%, 460px);
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 3px 0;
+  padding: 4px 7px 4px 10px;
+  border-radius: 10px;
   background: var(--fn-bg-secondary, #f6f7f9);
   color: var(--fn-text-primary, #222);
   border: 1px solid var(--fn-border-color, #e7e8ea);
   font-size: 13px;
-  line-height: 1.55;
+  line-height: 1.5;
   text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
-  button,
-  summary,
-  label {
-    cursor: pointer;
-    color: inherit;
-    font: inherit;
+  details {
+    min-width: 0;
   }
+  details[open] {
+    width: 410px;
+    summary > svg:last-child {
+      transform: rotate(180deg);
+    }
+    strong {
+      white-space: normal;
+    }
+  }
+  summary,
   button {
-    border: 0;
-    background: transparent;
-    padding: 3px 6px;
-  }
-  strong {
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-    font-size: 14px;
-  }
-  summary,
-  .meta {
-    color: var(--fn-text-secondary, #676b72);
-    margin-top: 4px;
-  }
-  label,
-  .head {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
+    min-height: 26px;
+    color: var(--fn-text-secondary, #676b72);
+    cursor: pointer;
   }
-  label {
-    margin-top: 7px;
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary > svg,
+  summary > span {
+    flex-shrink: 0;
+  }
+  strong {
+    color: var(--fn-text-primary, #222);
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  button {
+    background: transparent;
+    border: 0;
+    padding: 0 4px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    &:hover {
+      background: var(--fn-bg-elevated, #fff);
+    }
   }
   dl {
-    max-height: 28vh;
+    margin: 6px 0;
+    max-height: 24dvh;
     overflow: auto;
-    margin: 6px 0 0;
   }
   dt {
     font-weight: 600;
@@ -56,11 +75,104 @@
     white-space: pre-wrap;
   }
 }
-.head {
-  color: var(--fn-text-secondary, #676b72);
-  margin-bottom: 5px;
-}
-.head button {
-  margin-left: auto;
+
+.actions,
+.picker nav,
+.picker footer {
   display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.actions,
+.picker {
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    cursor: pointer;
+    &:hover,
+    &[aria-pressed="true"] {
+      background: var(--fn-bg-secondary, #f1f4f8);
+      color: var(--fn-primary-color, #3366cc);
+    }
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+}
+.actions {
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    font-size: 12px;
+  }
+  font-size: 13px;
+  color: var(--fn-text-secondary, #676b72);
+}
+.selected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  column-gap: 6px;
+  max-height: 28dvh;
+  overflow: auto;
+  font-size: 13px;
+  min-width: 0;
+}
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 75dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  iframe {
+    border: 0;
+    width: 100%;
+    min-height: 40dvh;
+    height: 60dvh;
+  }
+  footer {
+    justify-content: space-between;
+    small {
+      flex: 1;
+    }
+    button {
+      background: #245acf;
+      color: white;
+    }
+  }
+  [role="alert"] {
+    color: #cb432a;
+  }
+  [role="status"] {
+    max-height: 46px;
+    overflow: auto;
+  }
+}
+.rows {
+  overflow: auto;
+  min-height: 120px;
+  button {
+    display: flex;
+    width: 100%;
+    padding: 12px;
+    text-align: left;
+    svg {
+      flex-shrink: 0;
+    }
+    svg:nth-child(2) {
+      margin-left: auto;
+    }
+  }
 }

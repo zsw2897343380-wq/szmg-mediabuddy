@@ -10,6 +10,7 @@ export function hotspotReference(
 ): ReferenceSnapshot {
   return {
     kind: "hotspot",
+    sourceId: detail.eventId,
     title: detail.title?.trim() || "未命名热点",
     fields: referenceFields({
       当前热度: detail.heat,

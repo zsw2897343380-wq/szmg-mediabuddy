@@ -55,10 +55,16 @@ async def test_team_space_viewer_editor_and_revocation(env) -> None:
     assert file["owner_name"] == "library-owner"
     assert file["can_edit"] and not file["can_manage"]
     file_url = f"/api/library/items/{file['id']}/file"
+    ref_url = f"/api/library/items/{file['id']}/reference"
+    snapshot = await client.get(ref_url, headers=bob)
+    assert snapshot.headers["cache-control"] == "no-store"
+    assert snapshot.json() == {"title": "draft.txt", "content": "draft", "truncated": False}
+    assert (await client.get(ref_url, headers=admin)).status_code == 404
     assert (await client.get(file_url, headers=alice)).content == b"draft"
     assert (await client.delete(f"/api/library/items/{space_id}", headers=bob)).status_code == 403
     member_id = await resolve_user_id(client, admin, "library-member")
     assert (await client.delete(f"{shares_url}/{member_id}", headers=alice)).status_code == 204
+    assert (await client.get(ref_url, headers=bob)).status_code == 404
     assert (await client.get(file_url, headers=bob)).status_code == 404
     assert (await client.get("/api/library/items", headers=bob, params={"view": "spaces"})).json()[
         "total"

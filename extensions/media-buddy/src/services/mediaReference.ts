@@ -1,5 +1,6 @@
 export interface ReferenceSnapshot {
-  kind: "hotspot" | "news";
+  kind: "hotspot" | "news" | "review" | "dubbing";
+  sourceId?: string;
   title: string;
   fields: Record<string, string>;
 }
@@ -18,6 +19,13 @@ export function referenceFields(fields: Record<string, unknown>) {
     if (text.trim() && text !== "{}") result[label] = text.trim();
   }
   return result;
+}
+
+export function inReferencePicker() {
+  return (
+    window.parent !== window &&
+    new URLSearchParams(window.location.search).get("picker") === "1"
+  );
 }
 
 export function chatHome() {

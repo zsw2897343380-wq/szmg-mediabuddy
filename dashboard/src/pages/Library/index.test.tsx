@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   projectId: undefined as string | undefined,
   list: vi.fn(),
   createFolder: vi.fn(),
+  createDocument: vi.fn(),
   upload: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
@@ -243,6 +244,7 @@ describe("personal library", () => {
     );
     render(<LibraryPage />);
     mocks.list.mockResolvedValue(listing([file]));
+    fireEvent.click(screen.getByRole("button", { name: "library.search" }));
     fireEvent.change(screen.getByRole("searchbox"), {
       target: { value: "notes" },
     });
@@ -478,11 +480,9 @@ describe("personal library", () => {
         screen.queryByRole("menuitem", { name: `library.${action}` }),
       ).not.toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "library.upload" }),
+      screen.getByRole("button", { name: "library.create" }),
     ).toBeDisabled();
-    expect(
-      screen.getByRole("button", { name: "library.newDocument" }),
-    ).toBeDisabled();
+    expect(screen.getByLabelText("library.upload")).toBeDisabled();
   });
 
   it("grants an existing account access and revokes it without affecting the owner", async () => {
@@ -545,9 +545,7 @@ describe("personal library", () => {
     render(<LibraryPage />);
     await screen.findByRole("button", { name: "notes.txt" });
     fireEvent.click(screen.getByRole("button", { name: "library.teamSpaces" }));
-    expect(
-      screen.getByRole("button", { name: "library.upload" }),
-    ).toBeDisabled();
+    expect(screen.getByLabelText("library.upload")).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "library.newSpace" }));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("library.name"), {
@@ -567,12 +565,27 @@ describe("personal library", () => {
     );
   });
 
+  it("creates an Office file via the selected menu entry", async () => {
+    render(<LibraryPage />);
+    await screen.findByRole("button", { name: "notes.txt" });
+    fireEvent.click(screen.getByRole("button", { name: "library.create" }));
+    fireEvent.click(await screen.findByText("library.xlsx"));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("library.name"), {
+      target: { value: "Budget" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "library.save" }),
+    );
+    await waitFor(() =>
+      expect(mocks.createDocument).toHaveBeenCalledWith("Budget", null, "xlsx"),
+    );
+  });
   it("creates a real Markdown document using the file upload API", async () => {
     render(<LibraryPage />);
     await screen.findByRole("button", { name: "notes.txt" });
-    fireEvent.click(
-      screen.getByRole("button", { name: "library.newDocument" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "library.create" }));
+    fireEvent.click(await screen.findByText("library.md"));
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText("library.name"), {
       target: { value: "Weekly notes" },
@@ -649,6 +662,15 @@ describe("personal library", () => {
       within(picker).queryByText("Stopped assistant"),
     ).not.toBeInTheDocument();
     fireEvent.change(picker, { target: { value: "mine" } });
+    const filter = screen.getByLabelText("library.taskSearch");
+    await screen.findByRole("button", {
+      name: "library.importNamed: result.txt",
+    });
+    fireEvent.change(filter, { target: { value: "absent" } });
+    expect(
+      screen.queryByRole("button", { name: "library.importNamed: result.txt" }),
+    ).toBeNull();
+    fireEvent.change(filter, { target: { value: "result" } });
     fireEvent.click(
       await screen.findByRole("button", {
         name: "library.importNamed: result.txt",

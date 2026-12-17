@@ -15,7 +15,8 @@ from octop.extensions.media_buddy.origin import same_origin
 
 class Snapshot(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    kind: Literal["hotspot", "news"]
+    kind: Literal["hotspot", "news", "review", "dubbing"]
+    sourceId: str | None = Field(default=None, min_length=1, max_length=512)
     title: str = Field(min_length=1, max_length=1000)
     fields: dict[str, str] = Field(min_length=1, max_length=40)
 
@@ -72,4 +73,6 @@ def mount_references(app: FastAPI) -> None:
         ):
             raise HTTPException(404)
         entry.owner = user.id
-        return JSONResponse(entry.snapshot.model_dump(), headers={"Cache-Control": "no-store"})
+        return JSONResponse(
+            entry.snapshot.model_dump(exclude_none=True), headers={"Cache-Control": "no-store"}
+        )

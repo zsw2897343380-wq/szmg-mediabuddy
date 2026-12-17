@@ -3,6 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OctopAgent } from "../../context/AgentContext";
+import { readReference } from "../../utils/mediaReference";
+const sources = vi.hoisted(() => ({ list: vi.fn(), document: vi.fn() }));
+vi.mock("../../api/modules/library", () => ({
+  libraryApi: { list: sources.list },
+}));
+vi.mock("../../api/modules/referenceSources", () => ({
+  referenceSources: { document: sources.document },
+}));
 import ProjectWorkbench from "./ProjectWorkbench";
 
 vi.mock("../../hooks/useIsMobile", () => ({ useIsMobile: () => false }));
@@ -88,6 +96,46 @@ describe("ProjectWorkbench", () => {
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith("Summarize the sources"),
     );
+  });
+  it("keeps the selected library source and draft across tabs and a failed task creation", async () => {
+    sources.list.mockResolvedValue({
+      items: [{ name: "Notes.md", kind: "file", id: "notes" }],
+      total: 1,
+    });
+    sources.document.mockResolvedValue({
+      title: "Notes.md",
+      content: "Test notes",
+      truncated: false,
+    });
+    const user = userEvent.setup();
+    mount({ libraryUserId: 91 });
+    await user.type(
+      screen.getByLabelText("projectWorkbench.taskPrompt"),
+      "Brief",
+    );
+    await user.click(
+      screen.getByRole("button", { name: "mediaReference.pick" }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Notes.md" }));
+    await screen.findByText(/mediaReference.added/);
+    await user.click(
+      screen.getByRole("button", { name: "mediaReference.done" }),
+    );
+    await user.click(
+      screen.getByRole("tab", { name: "projectWorkbench.tasks" }),
+    );
+    create.mockResolvedValueOnce(false);
+    await user.click(screen.getByRole("button", { name: "projects.newTask" }));
+    expect(readReference(create.mock.calls[0][0])).toMatchObject({
+      prompt: "Brief",
+      snapshots: [{ kind: "library", sourceId: "notes", title: "Notes.md" }],
+    });
+    expect(screen.getByLabelText("projectWorkbench.taskPrompt")).toHaveValue(
+      "Brief",
+    );
+    expect(
+      screen.getByRole("button", { name: "mediaReference.remove" }),
+    ).toBeVisible();
   });
   it("preserves text when task creation fails", async () => {
     create.mockResolvedValue(false);

@@ -1,3 +1,5 @@
+import { ReferenceAction } from "@/components/ui/ReferenceAction";
+import { referenceFields } from "@/services/mediaReference";
 import { useRef } from "react";
 import {
   Drawer,
@@ -87,6 +89,36 @@ export function ReviewDetailDrawer({
                 />
               ) : null}
 
+              <ReferenceAction
+                key={file.id}
+                disabled={busy || loading}
+                snapshot={{
+                  kind: "review",
+                  sourceId: file.id,
+                  title: file.name || file.id,
+                  fields: referenceFields({
+                    文件编号: file.id,
+                    当前节点: node?.nodeName,
+                    审核状态: node && getFlowLabel(node),
+                    当前意见: node?.message,
+                    审核记录: detail.flowHisTaskVos?.map((n) => ({
+                      节点: n.nodeName,
+                      状态: getFlowLabel(n),
+                      意见: n.message,
+                      时间: n.updateTime || n.createTime,
+                    })),
+                    批注: (comments.length ? comments : detail.commentVos)?.map(
+                      (c) => ({
+                        时间点: c.timePoint,
+                        内容: c.content,
+                        类型: c.commentType,
+                      }),
+                    ),
+                  }),
+                }}
+              >
+                分析整改建议
+              </ReferenceAction>
               <div className="detail-meta-grid">
                 <div>
                   <span>当前节点</span>

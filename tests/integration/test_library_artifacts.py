@@ -37,6 +37,13 @@ async def test_artifact_listing_import_and_duplicate_keep_source_bytes(env_with_
             "size_bytes": len(content),
         }
     ]
+    await workspace.aupload_bytes("results/report.md", b"x" * 20001)
+    url = "/api/library/artifacts/reference"
+    params = {"agent_id": agent_id, "path": "results/report.md"}
+    ref = await client.get(url, headers=auth, params=params)
+    assert ref.json() == {"title": "report.md", "content": "x" * 20000, "truncated": True}
+    params["path"] = ".octop/library-artifact-secret.txt"
+    assert (await client.get(url, headers=auth, params=params)).status_code == 403
     folder = (
         await client.post("/api/library/folders", headers=auth, json={"name": "Saved artifacts"})
     ).json()
@@ -108,6 +115,10 @@ async def test_artifacts_require_authentication_owner_and_running_agent(env_with
     assert (
         await client.get("/api/library/artifacts", headers=peer, params={"agent_id": agent_id})
     ).status_code == 403
+    ref = "/api/library/artifacts/reference"
+    assert (await client.get(ref, params=body)).status_code == 401
+    assert (await client.get(ref, headers=peer, params=body)).status_code == 403
+    assert (await client.get(ref, headers=owner, params=body)).json()["content"] == "owner result"
     assert (await client.post("/api/library/import", headers=peer, json=body)).status_code == 403
     assert (await client.post(f"/api/agents/{agent_id}/stop", headers=owner)).status_code == 204
     for response in (

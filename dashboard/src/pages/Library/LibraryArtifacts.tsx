@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Select, Spin } from "antd";
+import { Alert, Button, Input, Select, Spin } from "antd";
 import { File, Folder } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -14,7 +14,15 @@ import styles from "./index.module.less";
 
 export default function LibraryArtifacts({
   onImported,
+  initialAgentId,
+  projectOnly = false,
+  initialPath = ".",
+  onReference,
 }: {
+  projectOnly?: boolean;
+  initialPath?: string;
+  onReference?: (item: LibraryArtifact) => void;
+  initialAgentId?: string;
   onImported: (item: LibraryItem) => void;
 }) {
   const { t } = useTranslation();
@@ -28,8 +36,10 @@ export default function LibraryArtifacts({
         agent.is_owner === true ||
         (user != null && agent.user_id === user.id)),
   );
-  const [agentId, setAgentId] = useState<string>();
-  const [path, setPath] = useState(".");
+  const [agentId, setAgentId] = useState<string | undefined>(initialAgentId);
+  const [query, setQuery] = useState("");
+  const [type, setType] = useState("all");
+  const [path, setPath] = useState(initialPath);
   const [items, setItems] = useState<LibraryArtifact[]>([]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -79,30 +89,85 @@ export default function LibraryArtifacts({
       setBusy(null);
     }
   }
+  const filtered = items.filter((item) => {
+    const name = item.name.toLowerCase();
+    if (
+      projectOnly &&
+      path === "." &&
+      /^(agents|bootstrap|memory|proactive|user|soul|identity|tools|heartbeat)\.md$/i.test(
+        name,
+      )
+    )
+      return false;
+    if (!name.includes(query.trim().toLowerCase())) return false;
+    if (type === "all") return true;
+    if (item.is_dir) return type === "folder";
+    const kind = /\.(png|jpe?g|webp|gif|svg)$/.test(name)
+      ? "image"
+      : /\.(mp3|m4a|wav|ogg)$/.test(name)
+      ? "audio"
+      : /\.(mp4|mov|webm|mkv)$/.test(name)
+      ? "video"
+      : /\.(docx?|xlsx?|pptx?|pdf|md|txt|csv|html)$/.test(name)
+      ? "document"
+      : "other";
+    return kind === type;
+  });
   const segments =
     path === "." ? [] : path.replace(/^\.\//, "").split("/").filter(Boolean);
   return (
     <section aria-label={t("library.localArtifacts")}>
-      <p className={styles.muted}>{t("library.artifactsHint")}</p>
-      <div className={styles.field}>
-        <label htmlFor="library-artifact-agent">
-          {t("library.artifactAgent")}
-        </label>
-        <Select
-          id="library-artifact-agent"
-          value={selectedAgent?.agent_id}
-          disabled={busy !== null}
-          onChange={(value) => {
-            setAgentId(value);
-            setPath(".");
-          }}
-          placeholder={t("library.artifactAgent")}
-          options={available.map((agent) => ({
-            value: agent.agent_id,
-            label: agent.name,
-          }))}
-        />
-      </div>
+      {!projectOnly && (
+        <>
+          <p className={styles.muted}>{t("library.artifactsHint")}</p>
+          <div className={styles.field}>
+            <label htmlFor="library-artifact-agent">
+              {t("library.artifactAgent")}
+            </label>
+            <Select
+              id="library-artifact-agent"
+              value={selectedAgent?.agent_id}
+              disabled={busy !== null}
+              onChange={(value) => {
+                setAgentId(value);
+                setPath(".");
+              }}
+              placeholder={t("library.artifactAgent")}
+              options={available.map((agent) => ({
+                value: agent.agent_id,
+                label: agent.name,
+              }))}
+            />
+          </div>
+        </>
+      )}
+      {selectedAgent && (
+        <div className={styles.toolbar}>
+          <Input
+            allowClear
+            className={styles.search}
+            value={query}
+            placeholder={t("library.taskSearch")}
+            aria-label={t("library.taskSearch")}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <Select
+            className={styles.filter}
+            aria-label={t("library.fileType")}
+            value={type}
+            onChange={setType}
+            options={[
+              "all",
+              "folder",
+              "document",
+              "image",
+              "audio",
+              "video",
+              "other",
+            ].map((value) => ({ value, label: t("library.type_" + value) }))}
+          />
+        </div>
+      )}
       {!available.length && (
         <Alert type="info" message={t("library.noArtifactsAgents")} />
       )}
@@ -150,7 +215,7 @@ export default function LibraryArtifacts({
       ) : (
         selectedAgent && (
           <ul className={styles.artifactList}>
-            {items.map((item) => (
+            {filtered.map((item) => (
               <li key={item.path}>
                 {item.is_dir ? (
                   <button
@@ -168,6 +233,15 @@ export default function LibraryArtifacts({
                       <File size={18} />
                       {item.name}
                     </span>
+                    {onReference && (
+                      <Button
+                        type="text"
+                        disabled={busy !== null}
+                        onClick={() => onReference(item)}
+                      >
+                        {t("library.addToChat")}
+                      </Button>
+                    )}
                     <Button
                       loading={busy === item.path}
                       disabled={busy !== null && busy !== item.path}
@@ -180,7 +254,11 @@ export default function LibraryArtifacts({
                 )}
               </li>
             ))}
-            {!items.length && !error && <li>{t("library.noArtifacts")}</li>}
+            {!filtered.length && !error && (
+              <li>
+                {t(items.length ? "library.noResults" : "library.noArtifacts")}
+              </li>
+            )}
           </ul>
         )
       )}

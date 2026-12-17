@@ -82,6 +82,7 @@ export default function EmbeddedDyxz() {
     setDraft,
     busy,
     () => void withIdentity(async () => {}),
+    threadId ?? "",
   );
   useEffect(() => {
     if (!home || !location.hash) return;
@@ -403,6 +404,7 @@ export default function EmbeddedDyxz() {
 
   function newChat() {
     if (busy) return;
+    reference.reset();
     // Streams remain in their chatStore sessions when the visible thread changes.
     starters.reset();
     setOffset(0);
@@ -703,6 +705,7 @@ export default function EmbeddedDyxz() {
               }}
             >
               {reference.card}
+              {reference.picker}
               {files.length > 0 && (
                 <div className={styles.files}>
                   {files.map((file, i) => (

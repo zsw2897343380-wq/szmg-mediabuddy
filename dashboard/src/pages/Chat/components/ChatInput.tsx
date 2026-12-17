@@ -408,8 +408,14 @@ const ChatInput = forwardRef<ChatInputHandle, ChatInputProps>(
     useEffect(() => {
       const composerKey = `${agentId ?? ""}:${threadId ?? ""}`;
       const composerChanged = composerKey !== prevComposerKeyRef.current;
-      if (composerChanged) {
-        prevComposerKeyRef.current = composerKey;
+      // A handoff can prefill the blank composer before the default agent resolves.
+      // Keep that text (including edits) only on the initial binding.
+      const bindingPrefill =
+        prevComposerKeyRef.current === ":" &&
+        !threadId &&
+        (initialText || prevInitialTextRef.current);
+      prevComposerKeyRef.current = composerKey;
+      if (composerChanged && !bindingPrefill) {
         userHasEditedRef.current = false;
         ignoreInitialTextRef.current = null;
         prevInitialTextRef.current = "";

@@ -1,56 +1,53 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Flame, Newspaper, X } from "lucide-react";
+import { ReferencePicker } from "./ReferencePicker";
+import {
+  Flame,
+  Newspaper,
+  X,
+  FileText,
+  Paperclip,
+  ChevronDown,
+} from "lucide-react";
 import {
   claimMediaReference,
   type MediaSnapshot,
 } from "../api/modules/mediaReferences";
-import { withReference } from "../utils/mediaReference";
+import {
+  withReference,
+  maxReferenceBytes,
+  maxReferences,
+  referenceKey,
+} from "../utils/mediaReference";
 import styles from "./MediaReference.module.less";
 
 export function ReferenceCard({
   snapshot,
   onRemove,
-  allowWeb,
-  onChange,
   disabled,
 }: {
   snapshot: MediaSnapshot;
   onRemove?: () => void;
-  allowWeb?: boolean;
-  onChange?: (v: boolean) => void;
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
-  const Icon = snapshot.kind === "hotspot" ? Flame : Newspaper;
+  const Icon =
+    snapshot.kind === "hotspot"
+      ? Flame
+      : snapshot.kind === "news"
+      ? Newspaper
+      : FileText;
   const entries = Object.entries(snapshot.fields);
   return (
     <section className={styles.card}>
-      <div className={styles.head}>
-        <Icon size={15} />
-        {t("mediaReference." + snapshot.kind)}
-        {onRemove && (
-          <button
-            type="button"
-            onClick={onRemove}
-            disabled={disabled}
-            aria-label={t("mediaReference.remove")}
-          >
-            <X size={15} />
-          </button>
-        )}
-      </div>
-      <strong>{snapshot.title}</strong>
-      <div className={styles.meta}>
-        {entries
-          .filter(([, v]) => v.length < 44)
-          .slice(0, 3)
-          .map(([k, v]) => k + " " + v)
-          .join(" · ")}
-      </div>
       <details>
-        <summary>{t("mediaReference.details")}</summary>
+        <summary title={t("mediaReference.details")}>
+          <Icon size={15} />
+          <span>{t("mediaReference." + snapshot.kind)}</span>
+          <strong title={snapshot.title}>{snapshot.title}</strong>
+          <ChevronDown aria-label={t("mediaReference.details")} size={15} />
+        </summary>
         <dl>
           {entries.map(([k, v]) => (
             <div key={k}>
@@ -60,16 +57,15 @@ export function ReferenceCard({
           ))}
         </dl>
       </details>
-      {onChange && (
-        <label>
-          <input
-            disabled={disabled}
-            type="checkbox"
-            checked={allowWeb}
-            onChange={(e) => onChange(e.target.checked)}
-          />
-          {t("mediaReference.web")}
-        </label>
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          disabled={disabled}
+          aria-label={t("mediaReference.remove")}
+        >
+          <X size={15} />
+        </button>
       )}
     </section>
   );
@@ -80,6 +76,8 @@ export function useMediaReference(
   prefill: (prompt: string) => void,
   disabled = false,
   login?: () => void,
+  scope = "",
+  project?: { id: string; name: string },
 ) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -92,6 +90,13 @@ export function useMediaReference(
     userId: number;
     snapshot: MediaSnapshot;
   } | null>(null);
+  const [extra, setExtra] = useState<MediaSnapshot[]>([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    setExtra([]);
+    setOpen(false);
+    setAllowWeb(false);
+  }, [userId, scope]);
   const [failed, setFailed] = useState(false);
   const [allowWeb, setAllowWeb] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -122,17 +127,16 @@ export function useMediaReference(
     void load(id, userId);
     return () => ctrl.abort();
   }, [id, userId, attempt, prefill]);
-  function clearProof() {
+  const clearProof = useCallback(() => {
     if (!id) return;
     try {
       sessionStorage.removeItem("mediabuddy.reference." + id);
     } catch {
       /* storage unavailable */
     }
-  }
-  function remove() {
+  }, [id]);
+  function detach() {
     if (!id) return;
-    clearProof();
     const params = new URLSearchParams(location.hash.slice(1));
     params.delete("media-reference");
     navigate(
@@ -144,15 +148,94 @@ export function useMediaReference(
       { replace: true, state: location.state },
     );
   }
-  const card = !id ? null : snapshot ? (
-    <ReferenceCard
-      snapshot={snapshot}
-      allowWeb={allowWeb}
-      onChange={setAllowWeb}
-      onRemove={remove}
-      disabled={disabled}
-    />
-  ) : (
+  const items = snapshot ? [snapshot, ...extra] : extra;
+  const blocked = Boolean(id && !snapshot);
+  function remove() {
+    reset();
+    detach();
+  }
+  const reset = useCallback(() => {
+    setLoaded(null);
+    setExtra([]);
+    setAllowWeb(false);
+    setOpen(false);
+    clearProof();
+  }, [clearProof]);
+  function add(item: MediaSnapshot) {
+    if (items.some((s) => referenceKey(s) === referenceKey(item)))
+      return "duplicate";
+    if (
+      items.length >= maxReferences ||
+      new TextEncoder().encode(JSON.stringify([...items, item])).length >
+        maxReferenceBytes
+    )
+      return "limit";
+    if (!items.length) setAllowWeb(false);
+    setExtra([...extra, item]);
+    return "";
+  }
+  const picker = (
+    <div className={styles.actions}>
+      <button
+        type="button"
+        disabled={disabled || blocked}
+        onClick={() => (userId ? setOpen(true) : login?.())}
+      >
+        <Paperclip size={14} />
+        {t("mediaReference.pick")}
+      </button>
+      {items.length > 1 && (
+        <>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => prefill(t("mediaReference.comparePrompt"))}
+          >
+            {t("mediaReference.compare")}
+          </button>
+          <button type="button" disabled={disabled} onClick={remove}>
+            {t("mediaReference.clear")}
+          </button>
+        </>
+      )}
+      {items.length === 1 && ["review", "dubbing"].includes(items[0].kind) && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() =>
+            prefill(
+              t("mediaReference." + items[0].kind + "Prompt", {
+                title: items[0].title,
+              }),
+            )
+          }
+        >
+          {t("mediaReference.usePrompt")}
+        </button>
+      )}
+      {items.length > 0 && (
+        <label>
+          <input
+            type="checkbox"
+            checked={allowWeb}
+            disabled={disabled}
+            onChange={(e) => setAllowWeb(e.target.checked)}
+          />
+          {t("mediaReference.web")}
+        </label>
+      )}
+      {open && userId && (
+        <ReferencePicker
+          key={userId}
+          projectScope={project}
+          add={add}
+          count={items.length}
+          close={() => setOpen(false)}
+        />
+      )}
+    </div>
+  );
+  const card = blocked ? (
     <div className={styles.card} role="status">
       {failed ? (
         t("mediaReference.expired")
@@ -172,13 +255,33 @@ export function useMediaReference(
         {t("mediaReference.remove")}
       </button>
     </div>
-  );
+  ) : items.length ? (
+    <div className={styles.selected}>
+      {items.map((item) => (
+        <ReferenceCard
+          key={referenceKey(item)}
+          snapshot={item}
+          disabled={disabled}
+          onRemove={() => {
+            if (item === snapshot) {
+              setLoaded(null);
+              clearProof();
+              detach();
+            } else setExtra(extra.filter((x) => x !== item));
+          }}
+        />
+      ))}
+    </div>
+  ) : null;
   return {
+    picker,
+    openPicker: () => setOpen(true),
+    add,
     card,
     remove,
-    clearProof,
-    blocked: Boolean(id && !snapshot),
+    reset,
+    blocked,
     format: (text: string) =>
-      snapshot ? withReference(text, snapshot, allowWeb) : text,
+      items.length ? withReference(text, items, allowWeb) : text,
   };
 }

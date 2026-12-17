@@ -104,6 +104,11 @@ async def test_duplicates_and_openapi(env) -> None:
         assert response.status_code == expected
     schema = build_app(server).openapi()
     assert schema["paths"]["/api/library/files"]["post"]["tags"] == ["library"]
+    for route in ("items/{item_id}/reference", "artifacts/reference"):
+        operation = schema["paths"]["/api/library/" + route]["get"]
+        assert operation["summary"] and operation["tags"] == ["library"]
+        response = operation["responses"]["200"]["content"]["application/json"]
+        assert response["schema"]["$ref"].endswith("/DocumentReference")
 
 
 @pytest.mark.asyncio
@@ -116,3 +121,34 @@ async def test_upload_limit_rejects_before_metadata(env, monkeypatch) -> None:
     assert response.status_code == 413
     assert response.json()["error"]["code"] == "ATTACHMENT_TOO_LARGE"
     assert (await client.get("/api/library/items", headers=auth)).json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_library_office_files(env) -> None:
+    from io import BytesIO
+
+    from docx import Document
+    from openpyxl import load_workbook
+    from pptx import Presentation
+
+    client, _, admin = env
+    alice = await create_user(client, admin, username="office-alice")
+    folder = (
+        await client.post("/api/library/folders", headers=alice, json={"name": "Office"})
+    ).json()
+    for ext in ("docx", "xlsx", "pptx"):
+        body = {"name": "周报." + ext, "extension": ext, "parent_id": folder["id"]}
+        path = "/api/library/documents"
+        assert (await client.post(path, headers=admin, json=body)).status_code == 400
+        response = await client.post(path, headers=alice, json=body)
+        assert response.status_code == 201, response.text
+        item = response.json()
+        assert item["name"] == body["name"] and item["parent_id"] == folder["id"]
+        data = await client.get(f"/api/library/items/{item['id']}/file", headers=alice)
+        stream = BytesIO(data.content)
+        if ext == "docx":
+            assert Document(stream).sections
+        elif ext == "xlsx":
+            assert load_workbook(stream).sheetnames
+        else:
+            assert len(Presentation(stream).slides) == 1

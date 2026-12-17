@@ -13,6 +13,8 @@ import { MemoryRouter, Link } from "react-router-dom";
 import zh from "../../locales/zh.json";
 const mocks = vi.hoisted(() => ({
   claim: vi.fn(),
+  listFiles: vi.fn(),
+  document: vi.fn(),
   native: vi.fn(),
   silent: vi.fn(),
   exchange: vi.fn(),
@@ -58,6 +60,13 @@ vi.mock("./nativeLogin", async (original) => ({
 }));
 vi.mock("../../api/modules/mediaReferences", () => ({
   claimMediaReference: mocks.claim,
+  prepareMediaSession: vi.fn(),
+}));
+vi.mock("../../api/modules/library", () => ({
+  libraryApi: { list: mocks.listFiles },
+}));
+vi.mock("../../api/modules/referenceSources", () => ({
+  referenceSources: { document: mocks.document },
 }));
 vi.mock("../../api/modules/dyxz", () => ({
   dyxzApi: { exchange: mocks.exchange },
@@ -207,6 +216,73 @@ describe("embedded chat login gate", () => {
       expect(screen.queryByText("本地资料")).toBeNull();
     },
   );
+  it("adds multiple sources, rejects duplicate items and removes a single reference", async () => {
+    mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
+    mocks.claim
+      .mockResolvedValueOnce({
+        kind: "news",
+        sourceId: "n",
+        title: "标题",
+        fields: { 正文: "报道" },
+      })
+      .mockResolvedValueOnce({
+        kind: "review",
+        sourceId: "v",
+        title: "审核",
+        fields: { 意见: "整改" },
+      });
+    mocks.listFiles.mockResolvedValue({
+      items: [{ kind: "file", id: "doc", name: "plan.md" }],
+      total: 1,
+    });
+    mocks.document.mockResolvedValue({
+      title: "plan.md",
+      content: "项目内容",
+      truncated: false,
+    });
+    render(<EmbeddedDyxz path="/#media-reference=abc" />);
+    await screen.findByText("标题");
+    compose("我的问题");
+    fireEvent.click(screen.getByText("引用业务资料"));
+    const file = await screen.findByRole("button", { name: "plan.md" });
+    fireEvent.click(file);
+    await screen.findByText(/已添加.*plan.md/);
+    fireEvent.click(file);
+    await screen.findByText("此资料已添加");
+    fireEvent.click(screen.getByText("视频审核"));
+    const frame = (await screen.findByTitle("视频审核")) as HTMLIFrameElement;
+    const message = {
+      source: frame.contentWindow,
+      data: { type: "octop.reference", id: "a".repeat(32) },
+    };
+    fireEvent(
+      window,
+      new MessageEvent("message", {
+        ...message,
+        origin: "https://other.example",
+      }),
+    );
+    expect(mocks.claim).toHaveBeenCalledTimes(1);
+    fireEvent(
+      window,
+      new MessageEvent("message", {
+        ...message,
+        origin: window.location.origin,
+      }),
+    );
+    await screen.findByText(/已添加.*审核/);
+    fireEvent.click(screen.getByText("完成"));
+    expect(screen.getByDisplayValue("我的问题")).toBeVisible();
+    fireEvent.click(screen.getAllByLabelText("移除引用")[0]);
+    await waitFor(() => expect(screen.queryByText("标题")).toBeNull());
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(1));
+    const text = mocks.send.mock.calls[0][0];
+    expect(text).toContain("项目内容");
+    expect(text).toContain("整改");
+    expect(text).not.toContain("报道");
+    expect(text).toContain('"allowWeb":false');
+  });
   it("blocks sending an expired reference until it is removed", async () => {
     mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
     mocks.claim.mockRejectedValueOnce(new Error("expired"));

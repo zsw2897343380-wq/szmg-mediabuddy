@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import logging
 import mimetypes
-from typing import Any
+from io import BytesIO
+from typing import Any, Literal
 
 from octop.infra.db.repos.library import LibraryItemRow
 from octop.infra.db.services import SharedServices
@@ -142,6 +143,34 @@ class LibraryService:
         if row is None:
             raise OctopError.localized(ErrorCode.LIBRARY_NAME_TAKEN)
         return row
+
+    def create_document(
+        self,
+        owner_id: int,
+        name: str,
+        parent_id: str | None,
+        extension: Literal["docx", "xlsx", "pptx"],
+    ) -> LibraryItemRow:
+        name = _name(name)
+        self._parent(owner_id, parent_id, write=True)
+        if not name.lower().endswith("." + extension):
+            name += "." + extension
+        output = BytesIO()
+        if extension == "docx":
+            from docx import Document
+
+            Document().save(output)
+        elif extension == "xlsx":
+            from openpyxl import Workbook
+
+            Workbook().save(output)
+        else:
+            from pptx import Presentation
+
+            deck = Presentation()
+            deck.slides.add_slide(deck.slide_layouts[0])
+            deck.save(output)
+        return self.upload(owner_id, name, parent_id, output.getvalue())
 
     def upload(
         self, owner_id: int, name: str, parent_id: str | None, content: bytes

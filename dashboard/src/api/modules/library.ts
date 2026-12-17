@@ -131,6 +131,16 @@ export const libraryApi = {
       { method: "DELETE" },
     );
   },
+  createDocument(
+    name: string,
+    parent_id: string | null,
+    extension: "docx" | "xlsx" | "pptx",
+  ) {
+    return request<LibraryItem>("/library/documents", {
+      method: "POST",
+      body: JSON.stringify({ name, parent_id, extension }),
+    });
+  },
   createFolder(name: string, parent_id: string | null) {
     return request<LibraryItem>("/library/folders", {
       method: "POST",

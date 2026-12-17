@@ -39,10 +39,12 @@ export default function ProjectPlanning({
   projectId,
   view,
   active = true,
+  onReference,
 }: {
   projectId: string;
   view?: "plans" | "activity";
   active?: boolean;
+  onReference?: (plan: ProjectPlan) => void;
 }) {
   const { t } = useTranslation();
   const timeZone = useServerTimezone();
@@ -251,6 +253,15 @@ export default function ProjectPlanning({
                       <p className={styles.description}>{plan.description}</p>
                     )}
                   </div>
+                  {onReference && (
+                    <Button
+                      size="small"
+                      type="text"
+                      onClick={() => onReference(plan)}
+                    >
+                      {t("library.addToChat")}
+                    </Button>
+                  )}
                   {plan.can_edit && (
                     <div className={styles.actions}>
                       <Button

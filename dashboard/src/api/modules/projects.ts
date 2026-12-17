@@ -35,7 +35,7 @@ export const projectsApi = {
       method: "POST",
       body: JSON.stringify({ ...body, kind: "project" }),
     }),
-  update: (id: string, body: ProjectSettings) =>
+  update: (id: string, body: ProjectSettings | Pick<ProjectSettings, "name">) =>
     request<OctopAgent>(`/agents/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(body),

@@ -1,4 +1,4 @@
-import { chatHome } from "@/services/mediaReference";
+import { chatHome, inReferencePicker } from "@/services/mediaReference";
 import { useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 
@@ -27,6 +27,7 @@ export function AppLayout() {
       <header className="topbar desktop-navigation">
         <a
           className="topbar-brand"
+          style={inReferencePicker() ? { display: "none" } : undefined}
           href={chatHome()}
           aria-label="返回 MediaBuddy 聊天"
         >

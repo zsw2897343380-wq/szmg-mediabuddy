@@ -258,6 +258,28 @@ describe("ChatInput prefill clear-on-send", () => {
     expect(textarea.value).toBe("");
   });
 
+  it("keeps a reference prompt while the default agent finishes loading", () => {
+    const ref = createRef<ChatInputHandle>();
+    const props = {
+      ref,
+      onSend: vi.fn(),
+      onCancel: vi.fn(),
+      onNewChat: vi.fn(),
+      isStreaming: false,
+      threadId: null,
+    };
+    const { rerender } = render(
+      <ChatInput {...props} agentId={null} disabled />,
+    );
+    const prompt = "请分析热点事件「南方十省强降雪」的传播趋势。";
+    act(() => ref.current?.setPrefillText(prompt));
+    rerender(<ChatInput {...props} initialText={prompt} agentId="agent-1" />);
+    expect(screen.getByRole("textbox")).toHaveValue(prompt);
+    fireEvent.click(screen.getByRole("button", { name: "send" }));
+    expect(props.onSend).toHaveBeenCalledWith(prompt, undefined);
+    expect(screen.getByRole("textbox")).toHaveValue("");
+  });
+
   it("restores the target agent draft instead of carrying stale prefill", () => {
     const props = {
       onSend: vi.fn(),

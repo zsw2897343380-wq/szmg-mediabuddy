@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pytest import MonkeyPatch
+from pytest import MonkeyPatch, mark
 
 from octop.api.deps import current_user
 from octop.extensions.media_buddy import references
@@ -34,6 +34,22 @@ def test_snapshot_needs_tab_proof_and_binds_first_chat_user(monkeypatch: MonkeyP
         now = references.time.monotonic()
         monkeypatch.setattr(references, "time", SimpleNamespace(monotonic=lambda: now + 601))
         assert client.post(path).status_code == 404
+
+
+@mark.parametrize("kind", ["review", "dubbing"])
+def test_business_source_keeps_identity(kind: str) -> None:
+    app = FastAPI()
+    references.mount_references(app)
+    app.dependency_overrides[current_user] = lambda: SimpleNamespace(id=2)
+    data = {"kind": kind, "title": "sample", "sourceId": "42", "fields": {"text": "body"}}
+    with TestClient(app, headers={"Origin": "http://testserver"}) as client:
+        route = "/extensions/media-buddy/references"
+        assert client.post(route, json={**data, "kind": "library"}).status_code == 422
+        grant = client.post(route, json=data).json()
+        response = client.post(
+            "/api/media-buddy/references/" + grant["id"], headers={"X-Media-Proof": grant["proof"]}
+        )
+        assert response.json() == data
 
 
 def test_proxy_origin_and_cross_site_rejection() -> None:

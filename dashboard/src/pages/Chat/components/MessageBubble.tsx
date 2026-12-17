@@ -1,12 +1,16 @@
 import { ReferenceCard } from "../../../components/MediaReference";
 import { readReference, withReference } from "../../../utils/mediaReference";
 import { memo, useMemo, useState, useCallback, useRef, useEffect } from "react";
-import { Image, Tooltip } from "antd";
+import { libraryApi } from "../../../api/modules/library";
+import { userCan } from "../../../utils/permissions";
+import { apiErrorMessage } from "../../../utils/apiError";
+import { Image, Tooltip, Input, Modal } from "antd";
 import { message as antMessage } from "@/utils/antdMessage";
 
 import Markdown from "../../../components/Markdown/LazyMarkdown";
 import {
   Copy,
+  FolderPlus,
   Check,
   RotateCcw,
   Pencil,
@@ -350,6 +354,78 @@ function FileAttachmentList({
   );
 }
 
+function SaveReply({
+  text,
+  projectName,
+}: {
+  text: string;
+  projectName: string;
+}) {
+  const { t } = useTranslation();
+  const [name, setName] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function save() {
+    if (!name?.trim() || busy) return;
+    const filename = /\.md$/i.test(name.trim())
+      ? name.trim()
+      : name.trim() + ".md";
+    setBusy(true);
+    try {
+      const item = await libraryApi.upload(
+        new File([text], filename, { type: "text/markdown" }),
+        null,
+      );
+      setName(null);
+      antMessage.success(t("projectWorkbench.saved", { name: item.name }));
+    } catch (err) {
+      setError(apiErrorMessage(err, t("library.actionFailed"), t));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <button
+        className={styles.msgActionBtn}
+        type="button"
+        title={t("library.importToLibrary")}
+        aria-label={t("library.importToLibrary")}
+        onClick={() => {
+          setName(projectName.replace(/[\\/]/g, "-"));
+          setError("");
+        }}
+      >
+        <FolderPlus size={14} />
+      </button>
+      {name !== null && (
+        <Modal
+          open
+          title={t("library.importToLibrary")}
+          okText={t("library.save")}
+          cancelText={t("library.cancel")}
+          onCancel={() => {
+            if (!busy) setName(null);
+          }}
+          onOk={() => void save()}
+          confirmLoading={busy}
+          okButtonProps={{ disabled: !name.trim() }}
+        >
+          <Input
+            autoFocus
+            value={name}
+            aria-label={t("library.name")}
+            onChange={(e) => setName(e.target.value)}
+            disabled={busy}
+            suffix={/\.md$/i.test(name.trim()) ? undefined : ".md"}
+          />
+          {error && <p role="alert">{error}</p>}
+        </Modal>
+      )}
+    </>
+  );
+}
+
 function CopyButton({ text }: { text: string }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -676,7 +752,7 @@ function MessageBubble({
         reference
           ? withReference(
               editText.trim(),
-              reference.snapshot,
+              reference.snapshots,
               reference.allowWeb,
             )
           : editText.trim(),
@@ -986,7 +1062,9 @@ function MessageBubble({
                       agentId={agentId}
                     />
                   )}
-                  {reference && <ReferenceCard snapshot={reference.snapshot} />}
+                  {reference?.snapshots.map((snapshot, index) => (
+                    <ReferenceCard key={index} snapshot={snapshot} />
+                  ))}
                   {message.content && (
                     <div>{reference?.prompt ?? message.content}</div>
                   )}
@@ -1179,6 +1257,18 @@ function MessageBubble({
                   {!isUser && !isStreaming && textContent && (
                     <CopyButton text={textContent} />
                   )}
+                  {message.role === "assistant" &&
+                    !isError &&
+                    !isStreaming &&
+                    textContent &&
+                    activeAgent?.kind === "project" &&
+                    activeAgent.agent_id === agentId &&
+                    userCan(user, "library") && (
+                      <SaveReply
+                        text={textContent}
+                        projectName={activeAgent.name}
+                      />
+                    )}
                   {!isUser && !isStreaming && readAloud && speechText && (
                     <button
                       className={cx(

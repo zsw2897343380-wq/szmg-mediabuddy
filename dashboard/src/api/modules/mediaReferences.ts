@@ -1,7 +1,9 @@
 import { request } from "../request";
+import type { ReferenceKind } from "../../utils/referenceCatalog";
 
 export interface MediaSnapshot {
-  kind: "hotspot" | "news";
+  kind: ReferenceKind;
+  sourceId?: string;
   title: string;
   fields: Record<string, string>;
 }

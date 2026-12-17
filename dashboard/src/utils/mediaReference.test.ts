@@ -12,7 +12,7 @@ it.each([false, true])(
     const prompt = "提炼要点";
     expect(readReference(withReference(prompt, snapshot, allowWeb))).toEqual({
       prompt,
-      snapshot,
+      snapshots: [snapshot],
       allowWeb,
     });
   },
@@ -21,5 +21,37 @@ it("leaves plain and malformed messages alone", () => {
   expect(readReference("普通消息")).toBeNull();
   expect(
     readReference("测试\n\n【MediaBuddy 引用快照 v1】\nabc\n{}"),
+  ).toBeNull();
+});
+
+it("round trips mixed references and preserves source IDs on edits", () => {
+  const items = [
+    {
+      kind: "news" as const,
+      sourceId: "id",
+      title: "one",
+      fields: { body: "first" },
+    },
+    {
+      kind: "hotspot" as const,
+      sourceId: "id",
+      title: "two",
+      fields: { body: "second" },
+    },
+  ];
+  const result = readReference(withReference("compare", items, false));
+  expect(result).toEqual({
+    prompt: "compare",
+    snapshots: items,
+    allowWeb: false,
+  });
+  expect(
+    readReference(withReference("edit", result!.snapshots, true))?.snapshots,
+  ).toEqual(items);
+  expect(readReference(withReference("empty", [], false))).toBeNull();
+  expect(
+    readReference(
+      withReference("invalid", items, false).replace('"second"', "null"),
+    ),
   ).toBeNull();
 });

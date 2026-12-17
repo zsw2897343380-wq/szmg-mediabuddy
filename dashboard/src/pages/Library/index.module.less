@@ -1,14 +1,14 @@
 .toolbar {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
   flex-wrap: wrap;
   margin-bottom: 18px;
 }
 .views {
   display: flex;
-  gap: 20px;
-  margin-right: auto;
+  gap: 4px;
+  margin-bottom: 16px;
 }
 .views button,
 .breadcrumbs button {
@@ -20,11 +20,13 @@
   padding: 8px 0;
 }
 .views button {
-  border-bottom: 2px solid transparent;
+  padding: 6px 12px;
+  border-radius: 7px;
+  font-size: 13px;
 }
 .views button[aria-pressed="true"] {
   color: var(--fn-text-primary);
-  border-bottom-color: var(--fn-primary);
+  background: var(--fn-bg-secondary);
   font-weight: 600;
 }
 .search {
@@ -49,8 +51,6 @@
   color: var(--fn-text-primary);
 }
 .fileRegion {
-  border: 1px solid var(--fn-border-secondary);
-  border-radius: 10px;
   overflow: auto;
   max-block-size: 70dvh;
   container-type: inline-size;
@@ -58,7 +58,7 @@
 }
 .table {
   width: 100%;
-  min-inline-size: 900px;
+  min-inline-size: 700px;
   border-collapse: separate;
   border-spacing: 0;
   text-align: left;
@@ -69,7 +69,7 @@
   font-weight: 500;
   color: var(--fn-text-secondary);
   background: var(--fn-bg-secondary);
-  padding: 12px 18px;
+  padding: 10px;
 }
 .table thead {
   position: sticky;
@@ -81,7 +81,7 @@
 }
 .table td,
 .table .nameCell {
-  padding: 14px 18px;
+  padding: 9px 10px;
   border-top: 1px solid var(--fn-border-secondary);
   color: var(--fn-text-secondary);
   font-size: 13px;
@@ -170,6 +170,27 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.quickChat {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  color: var(--fn-text-secondary);
+  background: transparent;
+  &:hover {
+    background: var(--fn-bg-secondary);
+    color: var(--fn-text-primary);
+  }
+}
+@media (hover: hover) {
+  .entry:not(:hover):not(:focus-within) .quickChat {
+    opacity: 0;
+  }
 }
 .rowActions {
   display: flex;
@@ -286,12 +307,51 @@
 
 .layout {
   display: grid;
-  grid-template-columns: 160px minmax(0, 1fr);
-  gap: 28px;
+  grid-template-columns: clamp(210px, 21%, 280px) minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  overflow: hidden;
   min-width: 0;
+}
+.layout[data-collapsed="true"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sideTitle,
+.controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sideTitle {
+  font-size: 18px;
+  font-weight: 600;
+  justify-content: space-between;
+  padding: 0 8px;
+  margin-bottom: 18px;
 }
 .sidebar {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 12px 0;
+  border-right: 1px solid var(--fn-border-secondary);
+  overflow: auto;
+  @media (min-width: 901px) {
+    .navigation button:nth-child(3) {
+      margin-top: 20px;
+      position: relative;
+      &:before {
+        content: "";
+        position: absolute;
+        top: -12px;
+        left: 8px;
+        right: 8px;
+        border-top: 1px solid var(--fn-border-secondary);
+      }
+    }
+  }
 }
 .navigation {
   display: flex;
@@ -306,7 +366,11 @@
   text-align: left;
   color: var(--fn-text-secondary);
   cursor: pointer;
-  padding: 11px 12px;
+  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
 }
 .navigation button:hover {
   background: var(--fn-bg-hover);
@@ -321,6 +385,7 @@
   outline-offset: 2px;
 }
 .usage {
+  margin-top: auto;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -334,10 +399,12 @@
 }
 .content {
   min-width: 0;
+  padding: 20px 24px;
+  overflow: auto;
 }
 .sectionHeading {
   font-size: 19px;
-  margin: 0 0 20px;
+  margin: 0 auto 0 0;
   font-weight: 600;
 }
 .filter {
@@ -464,7 +531,19 @@
   margin-top: 24px;
   padding-left: 0;
 }
-@container (width < 820px) {
+@container (width >= 700px) {
+  .table .sizeColumn {
+    display: none;
+  }
+  .table .ownerColumn,
+  .table .locationColumn {
+    width: 14%;
+  }
+  .table thead th {
+    background: var(--fn-bg-elevated);
+  }
+}
+@container (width < 700px) {
   .table,
   .table tbody {
     display: block;
@@ -510,7 +589,19 @@
 @media (max-width: 900px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
-    gap: 18px;
+    gap: 0;
+    overflow: auto;
+    grid-auto-rows: max-content;
+  }
+  .sidebar {
+    border: none;
+    padding: 12px;
+  }
+  .content {
+    padding: 12px;
+  }
+  .sideTitle {
+    margin-bottom: 6px;
   }
   .navigation {
     flex-direction: row;

@@ -135,6 +135,7 @@ dashboard/.npm-cache
 /.tmp/media-buddy-local/
 /src/octop/extensions/media_buddy/static/
 docs/*
+!docs/business-references.md
 !docs/chat-starters.md
 !docs/client-menu-customization.md
 !docs/first-scene-login.md

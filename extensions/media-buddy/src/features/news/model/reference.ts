@@ -8,6 +8,7 @@ import type { NewsItem } from "./types";
 export function newsReference(item: NewsItem): ReferenceSnapshot {
   return {
     kind: "news",
+    sourceId: item.id,
     title: item.title?.trim() || "未命名资讯",
     fields: referenceFields({
       来源: item.canonicalSourceName || item.sourceName,

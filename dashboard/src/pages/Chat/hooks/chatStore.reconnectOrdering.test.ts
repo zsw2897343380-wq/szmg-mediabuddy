@@ -287,7 +287,10 @@ it.each([false, true])(
   async (allowWeb) => {
     const text = withReference(
       "分析",
-      { kind: "hotspot", title: "事件", fields: { 热度: "536" } },
+      [
+        { kind: "hotspot", title: "事件", fields: { 热度: "536" } },
+        { kind: "news", title: "新闻", fields: { 正文: "报道材料" } },
+      ],
       allowWeb,
     );
     const send = store.sendTurn(
@@ -307,6 +310,7 @@ it.each([false, true])(
       .find((frame) => frame.type === "user_turn");
     expect(turn.reference_only).toBe(allowWeb ? undefined : true);
     expect(JSON.stringify(turn)).toContain("536");
+    expect(JSON.stringify(turn)).toContain("报道材料");
     socket.frame({ type: "turn.end" });
     store.removeSession(session);
     await send;
