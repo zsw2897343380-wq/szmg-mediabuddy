@@ -131,6 +131,9 @@ scripts/lh_image_install_octop_tencentos.sh
 
 .test-tmp
 dashboard/.npm-cache
+/.tmp/npm-cache/
+/.tmp/media-buddy-local/
+/src/octop/extensions/media_buddy/static/
 docs/*
 !docs/chat-starters.md
 !docs/client-menu-customization.md

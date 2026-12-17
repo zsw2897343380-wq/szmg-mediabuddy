@@ -1,0 +1,61 @@
+"""MediaBuddy gateway and loopback demo session boundaries."""
+
+from typing import Any
+
+import httpx
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
+
+from octop.extensions.media_buddy import gateway, session
+
+
+def test_demo_session_only_accepts_same_origin_loopback(monkeypatch: MonkeyPatch) -> None:
+    async def sign_in(username: str, password: str) -> dict[str, Any]:
+        assert (username, password) == ("local-demo", "local-password")
+        return {"access_token": "demo-token", "expire_in": 60, "username": username}
+
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_USERNAME", "local-demo")
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_AUTO_LOGIN_PASSWORD", "local-password")
+    monkeypatch.setattr(session, "login_demo_account", sign_in)
+
+    app = FastAPI()
+    app.post("/session")(session.local_demo_session)
+    origin = "http://127.0.0.1:18765"
+    with TestClient(app, base_url=origin, client=("127.0.0.1", 12345)) as browser:
+        unauthorized = browser.post("/session", headers={"Origin": "http://localhost:3000"})
+        assert unauthorized.status_code == 404
+        authorized = browser.post("/session", headers={"Origin": origin})
+        assert authorized.status_code == 200
+        assert authorized.headers["Cache-Control"] == "no-store"
+        assert authorized.json()["access_token"] == "demo-token"
+        assert "local-password" not in authorized.text
+
+    with TestClient(app, base_url=origin, client=("192.0.2.4", 12345)) as remote:
+        assert remote.post("/session", headers={"Origin": origin}).status_code == 404
+
+
+def test_gateway_forwards_only_supported_media_requests(monkeypatch: MonkeyPatch) -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == f"{gateway.GATEWAY}/admin/ns/news/list?pageNum=2"
+        assert request.headers["authorization"] == "Bearer media-token"
+        assert "cookie" not in request.headers
+        return httpx.Response(200, json={"rows": [], "total": 0})
+
+    original_client = httpx.AsyncClient
+
+    def gateway_client(**kwargs: Any) -> httpx.AsyncClient:
+        return original_client(transport=httpx.MockTransport(respond), **kwargs)
+
+    monkeypatch.setattr(gateway.httpx, "AsyncClient", gateway_client)
+    app = FastAPI()
+    app.add_api_route("/gateway/{path:path}", gateway.media_gateway, methods=["GET", "POST"])
+
+    with TestClient(app) as browser:
+        result = browser.get(
+            "/gateway/admin/ns/news/list?pageNum=2",
+            headers={"Authorization": "Bearer media-token", "Cookie": "octop_session=value"},
+        )
+        assert result.json() == {"rows": [], "total": 0}
+        assert browser.get("/gateway/admin/system/users").status_code == 404
+        assert browser.post("/gateway/admin/ns/news/list").status_code == 404

@@ -35,6 +35,7 @@ dashboard/node_modules
 dashboard/.vite
 dashboard/dist
 src/octop/dashboard
+src/octop/extensions/media_buddy/static
 node_modules
 **/node_modules
 **/.vite

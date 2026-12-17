@@ -124,6 +124,7 @@ include = [
     "src/octop/**/*.sh",
     "src/octop/**/*.png",
     "src/octop/dashboard/**/*",
+    "src/octop/extensions/media_buddy/static/**/*",
     "src/octop/infra/agents/experts/library/**/*",
     "src/octop/infra/agents/plugins/bundled/**/*",
     "src/octop/infra/agents/subagents/library/**/*",
@@ -132,6 +133,7 @@ include = [
 ]
 artifacts = [
     "src/octop/dashboard/**/*",
+    "src/octop/extensions/media_buddy/static/**/*",
 ]
 
 [tool.ruff]

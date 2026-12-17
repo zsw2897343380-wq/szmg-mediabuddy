@@ -92,6 +92,11 @@ help:
 .PHONY: build
 build: build-frontend build-wheel
 
+.PHONY: build-media-buddy
+build-media-buddy:
+	npm --prefix extensions/media-buddy ci
+	npm --prefix extensions/media-buddy run build
+
 .PHONY: build-frontend
 build-frontend:
 	@echo "[build-frontend] Installing npm dependencies..."
@@ -102,7 +107,7 @@ build-frontend:
 	@echo "[build-frontend] Done."
 
 .PHONY: build-wheel
-build-wheel:
+build-wheel: build-media-buddy
 	@echo "[build-wheel] Generating README.pypi.md (CHANGELOG + README)..."
 	@{ cat $(REPO_ROOT)/CHANGELOG.md; echo; cat $(REPO_ROOT)/README.md; } > $(REPO_ROOT)/README.pypi.md
 	@cp $(REPO_ROOT)/pyproject.toml $(REPO_ROOT)/pyproject.toml.bak

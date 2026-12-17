@@ -1,0 +1,109 @@
+﻿/* ── Stats & pagination ────────────────────────────────────────────────── */
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  padding: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+  user-select: text;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 15px 20px;
+  border-left: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.stat-card:first-child {
+  border-left: 0;
+}
+
+.stat-label {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.stat-value {
+  font-family: var(--sans);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.stat-card:first-child .stat-value,
+.stat-accent .stat-value {
+  color: var(--accent);
+}
+
+.stat-grid.compact .stat-card {
+  padding: 12px 14px;
+}
+
+.drawer .stat-grid.compact {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+  background: var(--paper);
+}
+
+.drawer .stat-grid.compact .stat-card {
+  padding: 10px 12px;
+  background: var(--card);
+}
+
+.drawer .stat-value {
+  font-size: 20px;
+}
+
+.is-loading {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.pagination-panel {
+  padding: 10px 16px;
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.pagination b {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pager-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pager-index {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  min-width: 52px;
+  text-align: center;
+  color: var(--ink-2);
+  font-weight: 500;
+}

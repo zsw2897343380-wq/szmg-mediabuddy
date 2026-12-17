@@ -1,0 +1,98 @@
+import { env } from "@/config/env";
+import { encryptLoginPayload } from "@/services/auth/crypto";
+import { getSessionInfo, saveSession } from "@/services/auth/session";
+import type { SessionInfo } from "@/services/auth/types";
+import { ApiError } from "@/services/http/errors";
+
+function readRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object"
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/**
+ * 外部业务系统账号密码登录。
+ * 登录请求不携带既有令牌，使用 RSA + AES 加密后直接发往网关。
+ */
+export async function loginWithPassword(
+  username: string,
+  password: string,
+): Promise<SessionInfo> {
+  const normalizedUsername = username.trim();
+  const { bodyCipher, encryptKeyHeader } = encryptLoginPayload(
+    {
+      clientId: env.clientId,
+      grantType: "password",
+      username: normalizedUsername,
+      password,
+    },
+    env.publicKey,
+  );
+
+  let response: Response;
+  try {
+    response = await fetch(`${env.apiBaseUrl}/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "encrypt-key": encryptKeyHeader,
+        clientid: env.clientId,
+      },
+      body: bodyCipher,
+    });
+  } catch {
+    throw new ApiError(0, "网络连接失败，请检查外部接口地址与跨域配置");
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+
+  const record = readRecord(payload);
+  const data = readRecord(record.data);
+  const token = typeof data.access_token === "string" ? data.access_token : "";
+
+  if (!response.ok || record.code !== 200 || !token) {
+    const message =
+      (typeof record.msg === "string" && record.msg) ||
+      (response.status === 400 || response.status === 401
+        ? "账号或密码错误"
+        : `登录失败（HTTP ${response.status}）`);
+    throw new ApiError(
+      response.status,
+      message,
+      "NEWS_STUDIO_INVALID_CREDENTIALS",
+    );
+  }
+
+  const expireIn = Number(data.expire_in) || 3600;
+  saveSession(token, normalizedUsername, expireIn);
+  return getSessionInfo(env.apiBaseUrl, env.clientId);
+}
+
+export async function loginLocalDemo(
+  signal: AbortSignal,
+): Promise<SessionInfo | null> {
+  if (!env.useLocalDemo) return null;
+
+  const response = await fetch("/extensions/media-buddy/session", {
+    method: "POST",
+    cache: "no-store",
+    signal,
+  });
+  if (!response.ok) return null;
+  const data = readRecord(await response.json());
+  if (
+    typeof data.access_token !== "string" ||
+    !data.access_token ||
+    typeof data.username !== "string"
+  ) {
+    return null;
+  }
+  if (signal.aborted) return null;
+  saveSession(data.access_token, data.username, Number(data.expire_in) || 3600);
+  return getSessionInfo(env.apiBaseUrl, env.clientId);
+}

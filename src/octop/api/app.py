@@ -466,8 +466,10 @@ def build_app(server: OctopServer) -> FastAPI:
         )
 
     # Before the dashboard catch-all so extension routes and static mounts win.
+    from octop.extensions.media_buddy import mount_media_buddy
     from octop.infra.extensions import extension_hooks
 
+    mount_media_buddy(app)
     for _name, configure in extension_hooks("configure_app"):
         configure(app, server)
 

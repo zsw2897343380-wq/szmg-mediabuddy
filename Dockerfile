@@ -52,6 +52,12 @@ RUN mkdir -p ../src/octop/dashboard
 # 镜像构建跳过完整 tsc；生产打包由 vite/esbuild 完成（使用 lockfile 中的 vite，不用 npx）
 RUN NODE_ENV=production NODE_OPTIONS="--max-old-space-size=${NODE_MAX_OLD_SPACE_SIZE}" npm run build:docker
 
+WORKDIR /build/extensions/media-buddy
+COPY extensions/media-buddy/package.json extensions/media-buddy/package-lock.json ./
+RUN npm ci --no-audit
+COPY extensions/media-buddy/ ./
+RUN npm run build
+
 
 # ---------------------------------------------------------------------------
 # 阶段 2 — Python 运行时
@@ -117,6 +123,7 @@ COPY src/ ./src/
 RUN find ./src/octop/infra/control/desktop/scripts/linux -type f -name '*.sh' \
 	-exec sed -i 's/\r$//' {} +
 COPY --from=frontend-builder /build/src/octop/dashboard/ ./src/octop/dashboard/
+COPY --from=frontend-builder /build/src/octop/extensions/media_buddy/static/ ./src/octop/extensions/media_buddy/static/
 
 COPY .env.example ./
 COPY deploy/docker/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
