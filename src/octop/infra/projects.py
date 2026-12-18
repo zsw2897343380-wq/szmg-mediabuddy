@@ -127,7 +127,7 @@ class ProjectService:
             return "owner"
         return self._repo.member_role(project.agent_id, user.id) or "editor"
 
-    def _require_manager(self, project_id: str, user: User) -> None:
+    def require_manager(self, project_id: str, user: User) -> None:
         if self._role(self._project(project_id, user), user) not in ("owner", "admin"):
             raise OctopError.localized(ErrorCode.FORBIDDEN)
 
@@ -140,13 +140,22 @@ class ProjectService:
         )
 
     def bind_library(self, project_id: str, user: User, item_id: str) -> None:
-        self._require_manager(project_id, user)
+        self.require_manager(project_id, user)
         if not self._repo.bind_library(project_id, item_id, user.id):
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
 
     def unbind_library(self, project_id: str, user: User, item_id: str) -> None:
-        self._require_manager(project_id, user)
+        self.require_manager(project_id, user)
         self._repo.unbind_library(project_id, item_id)
+
+    def search_library(
+        self, project_id: str, user: User, query: str, offset: int, limit: int
+    ) -> list[ProjectLibraryItem]:
+        self._project(project_id, user)
+        return [
+            ProjectLibraryItem.model_validate(row)
+            for row in self._repo.search_library(project_id, query, offset, limit)
+        ]
 
     def library_download(self, project_id: str, user: User, item_id: str) -> tuple[str, bytes]:
         self._project(project_id, user)
@@ -164,7 +173,7 @@ class ProjectService:
         return document_reference(*self.reference_source(project_id, user, item_id))
 
     def create_invite(self, project_id: str, user: User, role: str, mode: str) -> str:
-        self._require_manager(project_id, user)
+        self.require_manager(project_id, user)
         token = secrets.token_urlsafe(32)
         self._repo.create_invite(
             project_id,
@@ -177,7 +186,7 @@ class ProjectService:
         return token
 
     def revoke_invites(self, project_id: str, user: User) -> None:
-        self._require_manager(project_id, user)
+        self.require_manager(project_id, user)
         self._repo.revoke_invites(project_id)
 
     def invitation(
@@ -191,7 +200,7 @@ class ProjectService:
         return ProjectInvitation.model_validate(row)
 
     def applications(self, project_id: str, user: User) -> list[ProjectApplication]:
-        self._require_manager(project_id, user)
+        self.require_manager(project_id, user)
         return [
             ProjectApplication.model_validate(row)
             for row in self._repo.pending_applications(project_id)
@@ -200,7 +209,7 @@ class ProjectService:
     def review(
         self, project_id: str, user: User, uid: int, invitation_id: str, approve: bool
     ) -> None:
-        self._require_manager(project_id, user)
+        self.require_manager(project_id, user)
         if uid == user.id:
             raise OctopError.localized(ErrorCode.FORBIDDEN)
         if not self._repo.review_application(project_id, uid, invitation_id, approve):

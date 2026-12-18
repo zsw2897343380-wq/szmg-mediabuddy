@@ -166,31 +166,40 @@ export function useMediaReference(
     userId: number;
     snapshot: MediaSnapshot;
   } | null>(null);
-  const initialSources = useRef<
-    { userId: number; sources: { id: string; name: string }[] } | undefined
-  >(location.state?.librarySources);
+  const incoming = location.state?.librarySources as
+    | {
+        userId: number;
+        sources: { id: string; name: string; projectId?: string | null }[];
+      }
+    | undefined;
+  const pendingSources = useRef(incoming);
   const [extra, setExtra] = useState<MediaSnapshot[]>([]);
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    const pending = initialSources.current;
+    setExtra([]);
+    setOpen(false);
+    setAllowWeb(false);
+  }, [userId, scope]);
+  useEffect(() => {
+    // Chat navigation consumes newChat by clearing route state on mount.
+    // Keep staged references until the conversation or account changes.
+    if (incoming) pendingSources.current = incoming;
+    const pending = pendingSources.current;
+    if (!pending || !userId) return;
+    pendingSources.current = undefined;
     setExtra(
-      pending && pending.userId === userId
-        ? pending.sources.map(({ id, name }) => ({
-            kind: "library",
-            sourceId: id,
+      pending.userId === userId
+        ? pending.sources.map(({ id, name, projectId }) => ({
+            kind: projectId ? "project" : "library",
+            sourceId: projectId
+              ? "project-library:" + projectId + ":" + id
+              : id,
             title: name,
             fields: { [translate.current("mediaReference.source")]: name },
           }))
         : [],
     );
-    setOpen(false);
-    setAllowWeb(false);
-    if (userId && pending) {
-      queueMicrotask(() => {
-        initialSources.current = undefined;
-      });
-    }
-  }, [userId, scope]);
+  }, [userId, incoming]);
   const [failed, setFailed] = useState(false);
   const [allowWeb, setAllowWeb] = useState(false);
   const [attempt, setAttempt] = useState(0);

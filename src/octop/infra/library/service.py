@@ -7,7 +7,7 @@ import mimetypes
 from io import BytesIO
 from typing import Any, Literal
 
-from octop.infra.db.repos.library import LibraryItemRow
+from octop.infra.db.repos.library import DraftOrigin, LibraryItemRow
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.file_storage.service import FileStorageService
@@ -121,6 +121,7 @@ class LibraryService:
         mime_type: str = "",
         size_bytes: int = 0,
         is_space: bool = False,
+        draft: DraftOrigin | None = None,
     ) -> LibraryItemRow:
         try:
             row = self._repo.create(
@@ -135,6 +136,7 @@ class LibraryService:
                 mime_type=mime_type,
                 size_bytes=size_bytes,
                 is_space=is_space,
+                draft=draft,
             )
         except LookupError as exc:
             raise OctopError.localized(ErrorCode.LIBRARY_PARENT_INVALID) from exc
@@ -173,7 +175,13 @@ class LibraryService:
         return self.upload(owner_id, name, parent_id, output.getvalue())
 
     def upload(
-        self, owner_id: int, name: str, parent_id: str | None, content: bytes
+        self,
+        owner_id: int,
+        name: str,
+        parent_id: str | None,
+        content: bytes,
+        *,
+        draft: DraftOrigin | None = None,
     ) -> LibraryItemRow:
         name = _name(name)
         parent_id = self._parent(owner_id, parent_id, write=True)
@@ -200,6 +208,7 @@ class LibraryService:
                 item_id=item_id,
                 mime_type=mimetypes.guess_type(name)[0] or "application/octet-stream",
                 size_bytes=len(content),
+                draft=draft,
             )
         except Exception:
             self._cleanup(storage_owner, item_id)

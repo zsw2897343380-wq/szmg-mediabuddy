@@ -1,6 +1,6 @@
-import { StrictMode } from "react";
+import { StrictMode, useLayoutEffect } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useNavigate } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { ReferenceCard, useMediaReference } from "./MediaReference";
 import { readReference } from "../utils/mediaReference";
@@ -46,6 +46,36 @@ it("stages library IDs under the originating account only", async () => {
   ).toMatchObject({ kind: "library", sourceId: "one" });
   rerender(view(8));
   expect(screen.getByRole("status").textContent).toBe("review");
+});
+
+it("keeps the project scope when citing a saved draft", () => {
+  function NewChat() {
+    const navigate = useNavigate();
+    useLayoutEffect(() => {
+      navigate("/chat/agent", { replace: true, state: null });
+    }, [navigate]);
+    return <Draft userId={7} />;
+  }
+  render(
+    <MemoryRouter
+      initialEntries={[
+        {
+          pathname: "/chat/agent",
+          state: {
+            librarySources: {
+              userId: 7,
+              sources: [{ id: "f", name: "Draft.md", projectId: "p" }],
+            },
+          },
+        },
+      ]}
+    >
+      <NewChat />
+    </MemoryRouter>,
+  );
+  expect(
+    readReference(screen.getByRole("status").textContent!)?.snapshots[0],
+  ).toMatchObject({ kind: "project", sourceId: "project-library:p:f" });
 });
 
 it("revalidates a bound file every time a historical reference opens", async () => {

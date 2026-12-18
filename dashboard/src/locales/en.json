@@ -477,6 +477,7 @@
     "CAPSULE_UNAVAILABLE": "This capsule is no longer available. Please select another.",
     "CAPSULE_RESOURCE_UNAVAILABLE": "Capsule resource {{resource}} is unpublished, disabled or not ready. Check it and retry.",
     "LIBRARY_ITEM_NOT_FOUND": "Library file or folder not found.",
+    "LIBRARY_DRAFT_EMPTY": "No completed reply was found. Provide the article text or save from the reply instead.",
     "LIBRARY_NAME_INVALID": "Enter a valid file or folder name (up to 255 characters, without path separators or control characters).",
     "LIBRARY_NAME_TAKEN": "A file or folder with this name already exists here.",
     "LIBRARY_PARENT_INVALID": "The destination folder is unavailable.",
@@ -10639,6 +10640,20 @@
     "unbind": "Unlink",
     "confirmBind": "Share “{{name}}” with everyone who has project access?",
     "confirmUnbind": "Unlink “{{name}}”? The original and previously sent references will remain."
+  },
+  "drafts": {
+    "cite": "Cite in a new chat",
+    "origin": "Open original chat",
+    "sources": "Sources",
+    "partial": "Partial preview",
+    "format": "File format",
+    "destination": "Destination",
+    "mine": "Personal library · My files",
+    "create": "New private project",
+    "project": "Project name",
+    "visibility": "The draft will appear in My files and be visible to project members.",
+    "folder": "Optional folder path, e.g. Columns/December",
+    "copy": "Save a numbered copy on name conflict"
   },
   "projectWorkbench": {
     "saved": "Saved to My files · {{name}}",

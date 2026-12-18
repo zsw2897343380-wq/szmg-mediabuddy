@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { savedDraft } from "./SaveReply";
 import MessageBubble from "./MessageBubble";
 import type { ChatMessage } from "../hooks/useChat";
 
@@ -8,6 +9,7 @@ vi.mock("react-i18next", () => ({
 }));
 
 vi.mock("react-router-dom", () => ({
+  useParams: () => ({ agentId: "a1", threadId: "th1" }),
   useNavigate: () => vi.fn(),
 }));
 
@@ -31,7 +33,9 @@ vi.mock("../../../context/AgentContext", () => ({
 }));
 
 const upload = vi.hoisted(() => vi.fn());
-vi.mock("../../../api/modules/library", () => ({ libraryApi: { upload } }));
+vi.mock("../../../api/modules/drafts", () => ({
+  draftsApi: { save: upload, projects: async () => [] },
+}));
 vi.mock("../../../utils/antdMessage", () => ({
   message: { success: vi.fn() },
 }));
@@ -57,6 +61,17 @@ function reply(content: string): ChatMessage {
 }
 
 describe("MessageBubble copy action on assistant replies", () => {
+  it("only recognizes a successful draft receipt", () => {
+    const body = {
+      kind: "library_draft",
+      id: "f",
+      project_id: null,
+      name: "Brief.md",
+    };
+    expect(savedDraft({ status: 201, body })).toEqual(body);
+    expect(savedDraft({ status: 409, body })).toBeNull();
+    expect(savedDraft({ status: 201, body: {} })).toBeNull();
+  });
   it("saves only the visible project reply as Markdown in My files", async () => {
     upload.mockResolvedValue({ name: "Brief.md" });
     render(
@@ -75,11 +90,12 @@ describe("MessageBubble copy action on assistant replies", () => {
     await waitFor(() =>
       expect(upload).toHaveBeenCalledWith(
         expect.objectContaining({
-          name: "Brief.md",
-          size: 12,
-          type: "text/markdown",
+          title: "Brief.md",
+          content: "Public brief",
+          format: "md",
+          thread_id: "th1",
+          message_id: "m1",
         }),
-        null,
       ),
     );
   });

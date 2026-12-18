@@ -16,7 +16,15 @@ from octop.api.common.workspace import require_running_workspace, workspace_api_
 from octop.api.deps import current_user, get_server
 from octop.api.routers import workspace as workspace_routes
 from octop.infra.library.artifacts import artifact_path
+from octop.infra.library.drafts import (
+    DraftDetails,
+    DraftProject,
+    DraftReceipt,
+    DraftService,
+    SaveDraft,
+)
 from octop.infra.library.service import LibraryService
+from octop.infra.projects import ProjectLibraryItem
 from octop.infra.references import DocumentReference, document_reference
 from octop.infra.server import OctopServer
 from octop.infra.users.identity import User
@@ -539,3 +547,71 @@ async def download_file(
             "Cache-Control": "private, no-store",
         },
     )
+
+
+@router.get(
+    "/drafts/projects",
+    summary="List accessible projects and draft permissions",
+    response_model=list[DraftProject],
+)
+async def draft_projects(
+    user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> list[DraftProject]:
+    assert server.services is not None
+    return await asyncio.to_thread(DraftService(server.services, user).destinations)
+
+
+@router.get(
+    "/drafts",
+    summary="Find documents by filename across folders",
+    response_model=list[ProjectLibraryItem],
+    description="Search accessible personal and shared library files or supply project_id to search only current project bindings. Newest first.",
+)
+async def search_drafts(
+    project_id: str | None = Query(None, min_length=1),
+    q: str = Query("", max_length=255),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=50),
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> list[ProjectLibraryItem]:
+    assert server.services is not None
+    return await asyncio.to_thread(
+        DraftService(server.services, user).search, project_id, q, offset, limit
+    )
+
+
+@router.get(
+    "/drafts/{item_id}",
+    summary="Read a draft and its private source references",
+    response_model=DraftDetails,
+    description="Returns up to 20,000 characters. Only the owner with current access to the original thread receives provenance.",
+)
+async def read_draft(
+    item_id: str,
+    response: Response,
+    project_id: str | None = Query(None, min_length=1),
+    offset: int = Query(0, ge=0, le=20000),
+    limit: int = Query(20000, ge=1, le=20000),
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> DraftDetails:
+    assert server.services is not None
+    response.headers["Cache-Control"] = "private, no-store"
+    return await asyncio.to_thread(
+        DraftService(server.services, user).read, item_id, project_id, offset, limit
+    )
+
+
+@router.post(
+    "/drafts",
+    summary="Save a reply to My files or a project",
+    status_code=201,
+    response_model=DraftReceipt,
+    description="Creates a document and any missing folders. A project destination grants project-wide read access. Only managers may publish and existing files are never overwritten.",
+)
+async def save_draft(
+    body: SaveDraft, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> DraftReceipt:
+    assert server.services is not None and server.app_runtime is not None
+    return await DraftService(server.services, user).save(body, server.app_runtime.agent_registry)

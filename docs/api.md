@@ -870,6 +870,10 @@ See [Projects and library](projects-library.md) for storage and permission detai
 
 | Method | Path | Behavior |
 |--------|------|----------|
+| GET | `/library/drafts/projects` | List accessible projects and whether the caller can publish drafts. |
+| POST | `/library/drafts` | Save `title` and `content` or a completed reply from `thread_id`. Optional `message_id`, `format` (md, txt, docx), `folder`, `copy_on_conflict` and either `project_id` or `new_project`. Returns a 201 receipt. |
+| GET | `/library/drafts` | Search accessible filenames with `q`, optional `project_id`, `offset` and `limit`. |
+| GET | `/library/drafts/{id}` | Read a document with optional `project_id` and character paging (`offset`, `limit`) within the first 20,000 characters. Origin metadata is private to the author on the first page. |
 | GET | `/library/items` | Browse `view=mine/recent/shared/favorites/spaces/trash`; optional `parent_id`, `q`, `file_type`, `sort`, `limit`, `offset`. Returns items, breadcrumbs, total and current-folder `can_write`. |
 | GET | `/library/usage` | Owned original bytes, file count and folder count; no synthetic quota. |
 | POST | `/library/folders` | Create a folder with `{name,parent_id?}`. |

@@ -122,6 +122,24 @@ class ProjectRepo:
             ).fetchall()
         return map_rows(rows, LibraryItemRow)
 
+    def search_library(
+        self, project_id: str, query: str, offset: int, limit: int
+    ) -> list[LibraryItemRow]:
+        escaped = query.casefold().replace("!", "!!").replace("%", "!%").replace("_", "!_")
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                """WITH RECURSIVE accessible(item_id) AS (
+                    SELECT i.library_item_id FROM library_items i JOIN project_library b
+                    ON b.library_item_id=i.library_item_id WHERE b.project_id=? AND i.deleted_at IS NULL
+                    UNION SELECT i.library_item_id FROM library_items i JOIN accessible a
+                    ON i.parent_id=a.item_id WHERE i.deleted_at IS NULL
+                ) SELECT i.* FROM library_items i JOIN accessible a ON i.library_item_id=a.item_id
+                WHERE i.kind='file' AND i.name_key LIKE ? ESCAPE '!'
+                ORDER BY i.updated_at DESC,i.library_item_id DESC LIMIT ? OFFSET ?""",
+                (project_id, "%" + escaped + "%", limit, offset),
+            ).fetchall()
+        return map_rows(rows, LibraryItemRow)
+
     def library_file(self, project_id: str, item_id: str) -> LibraryItemRow | None:
         with self._db.connect() as conn:
             row = conn.execute(

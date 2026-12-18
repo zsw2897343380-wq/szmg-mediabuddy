@@ -125,6 +125,14 @@ class LibraryItemRow:
         )
 
 
+@dataclass(frozen=True)
+class DraftOrigin:
+    thread_id: str | None
+    message_id: str | None
+    sources_json: str
+    bind_project: str | None = None
+
+
 class LibraryRepo:
     def __init__(self, db: DatabasePool) -> None:
         self._db = db
@@ -180,6 +188,8 @@ class LibraryRepo:
         elif parent_id:
             clauses.append("parent_id = ?")
             params.append(parent_id)
+        elif view == "documents":
+            clauses.append("kind = 'file'")
         elif view == "recent":
             clauses.append("accessed_at IS NOT NULL")
         elif view == "favorites":
@@ -232,6 +242,43 @@ class LibraryRepo:
             ).fetchall()
         return map_rows(rows, LibraryItemRow), total
 
+    def folder_has_other_readers(self, item_id: str, project_id: str | None) -> bool:
+        """Fail closed when a destination inherits additional grants."""
+        with self._db.connect() as conn:
+            row = conn.execute(
+                """WITH RECURSIVE path(item_id,parent_id) AS (
+                SELECT library_item_id,parent_id FROM library_items WHERE library_item_id=?
+                UNION SELECT i.library_item_id,i.parent_id FROM library_items i JOIN path p
+                ON p.parent_id=i.library_item_id)
+                SELECT 1 FROM path WHERE item_id IN (SELECT library_item_id FROM library_shares)
+                OR item_id IN (SELECT library_item_id FROM library_spaces)
+                OR item_id IN (SELECT library_item_id FROM project_library WHERE project_id<>?)
+                LIMIT 1""",
+                (item_id, project_id or ""),
+            ).fetchone()
+        return row is not None
+
+    def owned_child(self, owner: int, parent: str | None, name: str) -> LibraryItemRow | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM library_items WHERE owner_user_id=? AND "
+                "COALESCE(parent_id,'')=? AND name_key=? AND deleted_at IS NULL",
+                (owner, parent or "", name.casefold()),
+            ).fetchone()
+        return LibraryItemRow.from_row(row) if row else None
+
+    def draft_origin(self, owner: int, item_id: str) -> DraftOrigin | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT d.* FROM library_drafts d JOIN library_items i "
+                "ON d.library_item_id=i.library_item_id "
+                "WHERE i.owner_user_id=? AND i.library_item_id=? AND i.deleted_at IS NULL",
+                (owner, item_id),
+            ).fetchone()
+        return (
+            DraftOrigin(row["thread_id"], row["message_id"], row["sources_json"]) if row else None
+        )
+
     def create(
         self,
         *,
@@ -244,6 +291,7 @@ class LibraryRepo:
         size_bytes: int = 0,
         actor_id: int | None = None,
         is_space: bool = False,
+        draft: DraftOrigin | None = None,
     ) -> LibraryItemRow | None:
         actor = actor_id if actor_id is not None else owner_user_id
         ts = now_ts()
@@ -279,6 +327,16 @@ class LibraryRepo:
             ).fetchone()
             if row is None:
                 return None
+            if draft:
+                conn.execute(
+                    "INSERT INTO library_drafts(library_item_id,thread_id,message_id,sources_json) VALUES (?,?,?,?)",
+                    (item_id, draft.thread_id, draft.message_id, draft.sources_json),
+                )
+                if draft.bind_project:
+                    conn.execute(
+                        "INSERT INTO project_library(project_id,library_item_id) VALUES (?,?)",
+                        (draft.bind_project, item_id),
+                    )
             if is_space:
                 conn.execute("INSERT INTO library_spaces(library_item_id) VALUES (?)", (item_id,))
             return self._get(conn, actor, item_id)
