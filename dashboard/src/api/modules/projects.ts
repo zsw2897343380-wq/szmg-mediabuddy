@@ -42,11 +42,32 @@ export interface Invitation {
   expires_at: number;
   role: "editor" | "viewer";
   mode: JoinMode;
-  state: "joined" | "pending" | null;
+  state: "joined" | "pending" | "rejected" | null;
 }
 const invites = (id: string) =>
   "/projects/" + encodeURIComponent(id) + "/invitations";
+export interface ProjectApplication extends Omit<ProjectMember, "role"> {
+  role: Invitation["role"];
+  requested_at: number;
+  invitation_id: string;
+}
+const applications = (id: string) =>
+  "/projects/" + encodeURIComponent(id) + "/applications";
 export const projectsApi = {
+  applications: (id: string, signal?: AbortSignal) =>
+    request<ProjectApplication[]>(applications(id), {
+      signal,
+      cache: "no-store",
+    }),
+  review: (
+    id: string,
+    row: ProjectApplication,
+    decision: "approve" | "reject",
+  ) =>
+    request<void>(applications(id) + "/" + row.user_id, {
+      method: "POST",
+      body: JSON.stringify({ invitation_id: row.invitation_id, decision }),
+    }),
   createLink: (id: string, role: Invitation["role"], mode: JoinMode) =>
     request<{ token: string }>(invites(id), {
       method: "POST",

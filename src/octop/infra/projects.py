@@ -80,7 +80,16 @@ class ProjectInvitation(BaseModel):
     mode: Literal["direct", "approval"]
     member_count: int
     expires_at: int
-    state: Literal["joined", "pending"] | None
+    state: Literal["joined", "pending", "rejected"] | None
+
+
+class ProjectApplication(BaseModel):
+    user_id: int
+    username: str
+    display_name: str | None
+    role: Literal["viewer", "editor"]
+    invitation_id: str
+    requested_at: int
 
 
 class ProjectService:
@@ -131,6 +140,22 @@ class ProjectService:
         if not row:
             raise OctopError.localized(ErrorCode.NOT_FOUND)
         return ProjectInvitation.model_validate(row)
+
+    def applications(self, project_id: str, user: User) -> list[ProjectApplication]:
+        self._require_manager(project_id, user)
+        return [
+            ProjectApplication.model_validate(row)
+            for row in self._repo.pending_applications(project_id)
+        ]
+
+    def review(
+        self, project_id: str, user: User, uid: int, invitation_id: str, approve: bool
+    ) -> None:
+        self._require_manager(project_id, user)
+        if uid == user.id:
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        if not self._repo.review_application(project_id, uid, invitation_id, approve):
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
 
     def members(self, project_id: str, user: User) -> list[ProjectMember]:
         project = self._project(project_id, user)

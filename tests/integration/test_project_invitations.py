@@ -63,3 +63,46 @@ async def test_application_requires_approval(invitation_pair):
     assert len((await c.get(base + "/members", headers=a)).json()) == 1
     assert (await c.delete(url, headers=a)).status_code == 204
     assert (await c.post(url + "/preview", headers=b, json=token)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_review_decline_reinvite_and_approve(invitation_pair):
+    c, a, b, base = invitation_pair
+    url = base + "/invitations"
+    queue = base + "/applications"
+    assert (await c.get(queue, headers=b)).status_code == 403
+    for decision in ("reject", "approve"):
+        token = (await c.post(url, headers=a, json={"role": "editor", "mode": "approval"})).json()
+        for _ in range(2):
+            assert (await c.post(url + "/join", headers=b, json=token)).json()["state"] == "pending"
+        alternate = (
+            await c.post(url, headers=a, json={"role": "viewer", "mode": "approval"})
+        ).json()
+        existing = (await c.post(url + "/join", headers=b, json=alternate)).json()
+        assert existing["state"] == "pending" and existing["role"] == "editor"
+        rows = (await c.get(queue, headers=a)).json()
+        assert len(rows) == 1 and rows[0]["username"] == "invite_peer"
+        row = rows[0]
+        path = queue + "/" + str(row["user_id"])
+        body = {"invitation_id": row["invitation_id"], "decision": decision, "role": "admin"}
+        assert (await c.post(path, headers=b, json=body)).status_code == 403
+        assert (
+            await c.post(path, headers=a, json={**body, "invitation_id": "a" * 64})
+        ).status_code == 404
+        assert (await c.post(path, headers=a, json=body)).status_code == 204
+        assert (await c.post(path, headers=a, json=body)).status_code == 404
+        assert (await c.get(queue, headers=a)).json() == []
+        view = (await c.post(url + "/preview", headers=b, json=token)).json()
+        if decision == "reject":
+            assert view["state"] == "rejected"
+            assert (await c.post(url + "/join", headers=b, json=token)).json()[
+                "state"
+            ] == "rejected"
+            assert (await c.get(base + "/members", headers=b)).status_code == 403
+        else:
+            assert view["state"] == "joined"
+            assert (await c.get(base + "/members", headers=b)).json()[1]["role"] == "editor"
+            assert (await c.get(queue, headers=b)).status_code == 403
+            assert (
+                await c.post(base + "/plans", headers=b, json={"title": "Review"})
+            ).status_code == 201

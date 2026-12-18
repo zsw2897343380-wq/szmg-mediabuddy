@@ -13,6 +13,7 @@ from octop.infra.projects import (
     MemberRole,
     PlanStatus,
     ProjectActivityList,
+    ProjectApplication,
     ProjectInvitation,
     ProjectMember,
     ProjectPlan,
@@ -104,6 +105,50 @@ async def join_project(
 ) -> ProjectInvitation:
     response.headers["Cache-Control"] = "no-store"
     return await asyncio.to_thread(_service(server).invitation, project_id, user, body.token, True)
+
+
+class ProjectDecision(BaseModel):
+    invitation_id: str = Field(
+        min_length=64, max_length=64, description="Invitation identifier from the pending queue."
+    )
+    decision: Literal["approve", "reject"]
+
+
+@router.get(
+    "/applications",
+    summary="List pending project membership requests",
+    response_model=list[ProjectApplication],
+)
+async def applications(
+    project_id: str,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> list[ProjectApplication]:
+    response.headers["Cache-Control"] = "no-store"
+    return await asyncio.to_thread(_service(server).applications, project_id, user)
+
+
+@router.post(
+    "/applications/{user_id}",
+    summary="Approve or reject a pending member at their invited role",
+    status_code=204,
+)
+async def review_application(
+    project_id: str,
+    user_id: int,
+    body: ProjectDecision,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(
+        _service(server).review,
+        project_id,
+        user,
+        user_id,
+        body.invitation_id,
+        body.decision == "approve",
+    )
 
 
 class TaskAudience(BaseModel):

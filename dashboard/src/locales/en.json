@@ -61,6 +61,17 @@
     "action": "Request to join",
     "pending": "Request submitted · Awaiting approval"
   },
+  "projectReview": {
+    "title": "Join requests",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approved": "Approved",
+    "rejected": "Rejected",
+    "declined": "Your request was declined. Ask a project administrator for a new invitation.",
+    "confirm": "Reject the request from {{name}}?",
+    "empty": "No pending requests",
+    "refresh": "Refresh requests"
+  },
   "projects": {
     "more": "More actions",
     "rename": "Rename",

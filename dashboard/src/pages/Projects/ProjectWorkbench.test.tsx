@@ -17,7 +17,18 @@ vi.mock("../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ id: 91, username: "owner" }),
 }));
 vi.mock("../../api/modules/projects", () => ({
-  projectsApi: { members: async () => [] },
+  projectsApi: {
+    members: async () => [],
+    applications: async () => [
+      {
+        username: "pending-peer",
+        user_id: 5,
+        role: "editor",
+        requested_at: 1730828182,
+        invitation_id: "invite1",
+      },
+    ],
+  },
 }));
 vi.mock("../../hooks/useIsMobile", () => ({ useIsMobile: () => false }));
 vi.mock("./ProjectPlanning", () => ({
@@ -190,6 +201,13 @@ describe("ProjectWorkbench", () => {
     await user.click(
       screen.getByRole("button", { name: "projectMembers.invite" }),
     );
+    await waitFor(() => expect(screen.getByText("pending-peer")).toBeVisible());
+    expect(
+      screen.getByRole("button", { name: "projectReview.approve" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "projectReview.reject" }),
+    ).toBeEnabled();
     await user.click(
       await screen.findByRole("button", { name: "projects.access" }),
     );

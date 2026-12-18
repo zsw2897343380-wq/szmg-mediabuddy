@@ -61,6 +61,17 @@
     "action": "申请加入项目",
     "pending": "申请已提交 · 等待项目管理员审批"
   },
+  "projectReview": {
+    "title": "加入申请",
+    "approve": "同意",
+    "reject": "拒绝",
+    "approved": "已同意",
+    "rejected": "已拒绝",
+    "declined": "申请已被拒绝，如需加入请联系项目管理员重新邀请。",
+    "confirm": "拒绝 {{name}} 的加入申请？",
+    "empty": "暂无待审批申请",
+    "refresh": "刷新申请"
+  },
   "projects": {
     "more": "更多操作",
     "rename": "重命名",

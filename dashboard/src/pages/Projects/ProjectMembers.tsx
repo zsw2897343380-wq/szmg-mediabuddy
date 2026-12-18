@@ -21,6 +21,7 @@ import {
 import type { OctopAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { apiErrorMessage } from "../../utils/apiError";
+import ProjectApplications from "./ProjectApplications";
 import InvitationLinks from "./InvitationLinks";
 import styles from "./ProjectMembers.module.less";
 
@@ -124,6 +125,15 @@ export default function ProjectMembers({
         footer={null}
         width={530}
       >
+        {manage && open && (
+          <ProjectApplications
+            id={id}
+            onApproved={() => {
+              reload((x) => x + 1);
+              onChange?.();
+            }}
+          />
+        )}
         {manage && (
           <form
             className={styles.invite}

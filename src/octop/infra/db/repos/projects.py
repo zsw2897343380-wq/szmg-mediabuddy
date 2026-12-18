@@ -113,13 +113,14 @@ class ProjectRepo:
                 result["state"] = "joined"
             elif row["mode"] == "approval" and not row["state"]:
                 pending = conn.execute(
-                    "SELECT r.token_hash FROM project_join_requests r JOIN project_invitations i "
+                    "SELECT i.role FROM project_join_requests r JOIN project_invitations i "
                     "ON i.token_hash=r.token_hash WHERE i.project_id=? AND r.user_id=? "
                     "AND r.state='pending' AND i.expires_at>?",
                     (project_id, uid, now_ts()),
                 ).fetchone()
                 if pending:
                     result["state"] = "pending"
+                    result["role"] = pending["role"]
                 elif submit:
                     conn.execute(
                         "INSERT INTO project_join_requests(token_hash,user_id,state,requested_at) VALUES(?,?,'pending',?)",
@@ -134,6 +135,49 @@ class ProjectRepo:
                 result["state"] = "joined"
                 result["member_count"] += 1
             return result
+
+    def pending_applications(self, project_id: str) -> list[dict[str, Any]]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT r.user_id,u.username,u.display_name,r.requested_at,i.role,i.token_hash AS invitation_id "
+                "FROM project_join_requests r JOIN project_invitations i ON r.token_hash=i.token_hash "
+                "JOIN users u ON u.id=r.user_id "
+                "LEFT JOIN project_members m ON m.project_id=i.project_id AND m.user_id=r.user_id "
+                "WHERE i.project_id=? AND r.state='pending' AND i.expires_at>? "
+                "AND m.user_id IS NULL AND u.disabled=0 ORDER BY r.requested_at,r.user_id",
+                (project_id, now_ts()),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def review_application(self, project_id: str, uid: int, digest: str, approve: bool) -> bool:
+        with self._db.transaction() as conn:
+            changed = conn.execute(
+                "UPDATE project_join_requests SET state=? WHERE user_id=? AND token_hash=? AND state='pending' "
+                "AND EXISTS (SELECT 1 FROM project_invitations WHERE project_id=? AND token_hash=? "
+                "AND expires_at>? AND mode='approval') AND EXISTS (SELECT 1 FROM users WHERE id=? AND disabled=0) "
+                "AND NOT EXISTS (SELECT 1 FROM project_members WHERE project_id=? AND user_id=?)",
+                (
+                    "joined" if approve else "rejected",
+                    uid,
+                    digest,
+                    project_id,
+                    digest,
+                    now_ts(),
+                    uid,
+                    project_id,
+                    uid,
+                ),
+            )
+            if changed.rowcount != 1:
+                return False
+            if approve:
+                conn.execute(
+                    "INSERT INTO project_members(project_id,user_id,role) "
+                    "SELECT project_id,?,role FROM project_invitations WHERE token_hash=? AND project_id=? "
+                    "ON CONFLICT(project_id,user_id) DO NOTHING",
+                    (uid, digest, project_id),
+                )
+            return True
 
     def members(self, project_id: str) -> list[dict[str, Any]]:
         with self._db.connect() as conn:

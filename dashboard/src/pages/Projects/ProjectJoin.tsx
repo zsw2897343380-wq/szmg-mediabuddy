@@ -42,6 +42,7 @@ export default function ProjectJoin() {
         .invitation(id, token, "preview", ctrl.signal)
         .then((data) => {
           if (ctrl.signal.aborted) return;
+          setFailed(false);
           setInfo(data);
           if (data.state === "joined") void refresh({ force: true });
         })
@@ -67,7 +68,7 @@ export default function ProjectJoin() {
     }
   }
   return (
-    <main className={styles.stage}>
+    <div className={styles.stage}>
       <section className={styles.card}>
         <Typography.Text type="secondary">
           {t("projectInvite.title")}
@@ -92,7 +93,13 @@ export default function ProjectJoin() {
               {t("projectInvite.expires")}
               <span>{formatServerDateTime(info.expires_at, zone)}</span>
             </div>
-            {waiting ? (
+            {info.state === "rejected" ? (
+              <Alert
+                type="warning"
+                showIcon
+                message={t("projectReview.declined")}
+              />
+            ) : waiting ? (
               <Alert type="info" showIcon message={t("projectApply.pending")} />
             ) : info.state === "joined" ? (
               <>
@@ -131,6 +138,6 @@ export default function ProjectJoin() {
           </>
         )}
       </section>
-    </main>
+    </div>
   );
 }
