@@ -37,7 +37,7 @@ def _service(server: OctopServer) -> ProjectService:
 
 class InviteOptions(BaseModel):
     role: Literal["viewer", "editor"]
-    mode: Literal["direct"]
+    mode: Literal["direct", "approval"]
 
 
 class InvitationToken(BaseModel):
@@ -91,7 +91,9 @@ async def preview_invite(
 
 
 @router.post(
-    "/invitations/join", summary="Accept a project invitation", response_model=ProjectInvitation
+    "/invitations/join",
+    summary="Join directly or request approval according to the invitation",
+    response_model=ProjectInvitation,
 )
 async def join_project(
     project_id: str,

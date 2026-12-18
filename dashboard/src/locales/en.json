@@ -55,6 +55,12 @@
     "done": "Invitation links revoked",
     "warning": "Links expire in 7 days. Members may use project skills and experts. Share with care."
   },
+  "projectApply": {
+    "mode": "Require approval",
+    "hint": "A project administrator must approve your request.",
+    "action": "Request to join",
+    "pending": "Request submitted · Awaiting approval"
+  },
   "projects": {
     "more": "More actions",
     "rename": "Rename",

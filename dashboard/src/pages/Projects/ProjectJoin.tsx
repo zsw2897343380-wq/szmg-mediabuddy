@@ -32,6 +32,28 @@ export default function ProjectJoin() {
       });
     return () => ctrl.abort();
   }, [id, token]);
+  const waiting = info?.state === "pending";
+  useEffect(() => {
+    if (!waiting) return;
+    const ctrl = new AbortController();
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      void projectsApi
+        .invitation(id, token, "preview", ctrl.signal)
+        .then((data) => {
+          if (ctrl.signal.aborted) return;
+          setInfo(data);
+          if (data.state === "joined") void refresh({ force: true });
+        })
+        .catch(() => {
+          if (!ctrl.signal.aborted) setFailed(true);
+        });
+    }, 5000);
+    return () => {
+      ctrl.abort();
+      window.clearInterval(timer);
+    };
+  }, [id, token, waiting, refresh]);
   async function join() {
     setBusy(true);
     try {
@@ -70,7 +92,9 @@ export default function ProjectJoin() {
               {t("projectInvite.expires")}
               <span>{formatServerDateTime(info.expires_at, zone)}</span>
             </div>
-            {info.state === "joined" ? (
+            {waiting ? (
+              <Alert type="info" showIcon message={t("projectApply.pending")} />
+            ) : info.state === "joined" ? (
               <>
                 <Alert type="success" message={t("projectInvite.joined")} />
                 <Button
@@ -85,9 +109,24 @@ export default function ProjectJoin() {
                 </Button>
               </>
             ) : (
-              <Button type="primary" loading={busy} onClick={() => void join()}>
-                {t("projectInvite.join")}
-              </Button>
+              <>
+                {info.mode === "approval" && (
+                  <Typography.Text type="secondary">
+                    {t("projectApply.hint")}
+                  </Typography.Text>
+                )}
+                <Button
+                  type="primary"
+                  loading={busy}
+                  onClick={() => void join()}
+                >
+                  {t(
+                    info.mode === "approval"
+                      ? "projectApply.action"
+                      : "projectInvite.join",
+                  )}
+                </Button>
+              </>
             )}
           </>
         )}

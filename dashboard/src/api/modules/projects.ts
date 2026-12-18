@@ -34,7 +34,7 @@ export interface ProjectMember {
 }
 const membersPath = (id: string) =>
   "/projects/" + encodeURIComponent(id) + "/members";
-export type JoinMode = "direct";
+export type JoinMode = "direct" | "approval";
 export interface Invitation {
   project_name: string;
   inviter: string;
@@ -42,7 +42,7 @@ export interface Invitation {
   expires_at: number;
   role: "editor" | "viewer";
   mode: JoinMode;
-  state: "joined" | null;
+  state: "joined" | "pending" | null;
 }
 const invites = (id: string) =>
   "/projects/" + encodeURIComponent(id) + "/invitations";

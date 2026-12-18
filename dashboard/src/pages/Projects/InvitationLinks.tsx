@@ -16,7 +16,7 @@ export default function InvitationLinks({ id }: { id: string }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const [role, setRole] = useState<Invitation["role"]>("viewer");
-  const mode: JoinMode = "direct";
+  const [mode, setMode] = useState<JoinMode>("approval");
   const [busy, setBusy] = useState(false);
   const [fallback, setFallback] = useState("");
   async function run(revoke: boolean) {
@@ -53,7 +53,17 @@ export default function InvitationLinks({ id }: { id: string }) {
     <section className={styles.links}>
       <div className={styles.line}>
         <span>{t("projectInvite.mode")}</span>
-        <strong>{t("projectInvite.direct")}</strong>
+        <Select
+          aria-label={t("projectInvite.mode")}
+          variant="borderless"
+          value={mode}
+          disabled={busy}
+          onChange={setMode}
+          options={[
+            { value: "approval", label: t("projectApply.mode") },
+            { value: "direct", label: t("projectInvite.direct") },
+          ]}
+        />
       </div>
       <div className={styles.line}>
         <span>{t("projectInvite.role")}</span>

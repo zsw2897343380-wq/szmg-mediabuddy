@@ -111,6 +111,21 @@ class ProjectRepo:
             result = dict(row)
             if row["owner_id"] == uid or row["current_role"]:
                 result["state"] = "joined"
+            elif row["mode"] == "approval" and not row["state"]:
+                pending = conn.execute(
+                    "SELECT r.token_hash FROM project_join_requests r JOIN project_invitations i "
+                    "ON i.token_hash=r.token_hash WHERE i.project_id=? AND r.user_id=? "
+                    "AND r.state='pending' AND i.expires_at>?",
+                    (project_id, uid, now_ts()),
+                ).fetchone()
+                if pending:
+                    result["state"] = "pending"
+                elif submit:
+                    conn.execute(
+                        "INSERT INTO project_join_requests(token_hash,user_id,state,requested_at) VALUES(?,?,'pending',?)",
+                        (digest, uid, now_ts()),
+                    )
+                    result["state"] = "pending"
             elif submit and not row["state"]:
                 conn.execute(
                     "INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,?) ON CONFLICT(project_id,user_id) DO NOTHING",

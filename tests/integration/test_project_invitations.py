@@ -45,3 +45,21 @@ async def test_direct_invitation(invitation_pair, monkeypatch):
     fresh = (await c.post(url, headers=a, json=opts)).json()
     monkeypatch.setattr("octop.infra.db.repos.projects.now_ts", lambda: view["expires_at"] + 100)
     assert (await c.post(url + "/join", headers=b, json=fresh)).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_application_requires_approval(invitation_pair):
+    c, a, b, base = invitation_pair
+    url = base + "/invitations"
+    token = (await c.post(url, headers=a, json={"role": "editor", "mode": "approval"})).json()
+    for action in ("join", "join", "preview"):
+        response = await c.post(
+            url + "/" + action, headers=b, json={**token, "role": "admin", "mode": "direct"}
+        )
+        assert response.json()["state"] == "pending"
+        assert response.json()["mode"] == "approval" and response.json()["role"] == "editor"
+        assert (await c.get(base + "/members", headers=b)).status_code == 403
+        assert (await c.get(base + "/plans", headers=b)).status_code == 403
+    assert len((await c.get(base + "/members", headers=a)).json()) == 1
+    assert (await c.delete(url, headers=a)).status_code == 204
+    assert (await c.post(url + "/preview", headers=b, json=token)).status_code == 404

@@ -77,10 +77,10 @@ class ProjectInvitation(BaseModel):
     project_name: str
     inviter: str
     role: Literal["viewer", "editor"]
-    mode: Literal["direct"]
+    mode: Literal["direct", "approval"]
     member_count: int
     expires_at: int
-    state: Literal["joined"] | None
+    state: Literal["joined", "pending"] | None
 
 
 class ProjectService:
