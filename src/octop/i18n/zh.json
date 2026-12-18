@@ -1,4 +1,5 @@
 {
+  "library_reference": {"content": "正文", "excerpt": "节选", "source": "来源"},
   "channel_cli": {
     "invalid": "渠道字段 {field} 无效。",
     "unknown": "未知渠道类型 {kind}，请运行 octop channel kinds。",

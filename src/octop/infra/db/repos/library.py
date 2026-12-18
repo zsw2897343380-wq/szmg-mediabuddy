@@ -24,7 +24,7 @@ space_items(item_id) AS (
     JOIN space_items ON child.parent_id = space_items.item_id
 ), visible AS (
     SELECT i.library_item_id, i.owner_user_id, i.parent_id, i.name, i.name_key, i.kind,
-        i.mime_type, i.size_bytes, i.created_at, i.updated_at,
+        i.mime_type, i.size_bytes, i.created_at, i.updated_at, i.deleted_at,
         COALESCE(s.favorite, 0) AS favorite, s.accessed_at,
         COALESCE(NULLIF(u.display_name, ''), u.username) AS owner_name,
         CASE WHEN pr.item_id IS NOT NULL THEN p.name ELSE '' END AS parent_name,
@@ -36,7 +36,7 @@ space_items(item_id) AS (
             AND direct.user_id = ?)) THEN 1 ELSE 0 END AS can_delete
     FROM library_items i JOIN rights r ON r.item_id = i.library_item_id
     JOIN users u ON u.id = i.owner_user_id
-    LEFT JOIN library_items p ON p.library_item_id = i.parent_id
+    LEFT JOIN library_items p ON p.library_item_id = COALESCE(i.parent_id, i.trash_parent_id)
     LEFT JOIN rights pr ON pr.item_id = p.library_item_id
     LEFT JOIN library_spaces sp ON sp.library_item_id = i.library_item_id
     LEFT JOIN library_user_state s ON s.library_item_id = i.library_item_id AND s.user_id = ?
@@ -91,6 +91,7 @@ class LibraryItemRow:
     favorite: bool
     created_at: int
     updated_at: int
+    deleted_at: int | None = None
     owner_name: str = ""
     parent_name: str = ""
     accessed_at: int | None = None
@@ -113,6 +114,7 @@ class LibraryItemRow:
             favorite=bool(row["favorite"]),
             created_at=int(row["created_at"]),
             updated_at=int(row["updated_at"]),
+            deleted_at=data.get("deleted_at"),
             owner_name=str(data.get("owner_name", "")),
             parent_name=str(data.get("parent_name", "")),
             accessed_at=data.get("accessed_at"),
@@ -129,7 +131,8 @@ class LibraryRepo:
 
     def _get(self, conn: Any, user_id: int, item_id: str) -> LibraryItemRow | None:
         row = conn.execute(
-            _ACCESS + "SELECT * FROM visible WHERE library_item_id = ?", [user_id] * 6 + [item_id]
+            _ACCESS + "SELECT * FROM visible WHERE deleted_at IS NULL AND library_item_id = ?",
+            [user_id] * 6 + [item_id],
         ).fetchone()
         return LibraryItemRow.from_row(row) if row is not None else None
 
@@ -166,9 +169,12 @@ class LibraryRepo:
         file_type: str = "all",
         sort: str = "name",
     ) -> tuple[list[LibraryItemRow], int]:
-        clauses: list[str] = []
+        clauses: list[str] = [] if view == "trash" else ["deleted_at IS NULL"]
         params: list[object] = [user_id] * 6
-        if favorite is not None:
+        if view == "trash":
+            clauses.extend(["deleted_at IS NOT NULL", "parent_id IS NULL", "owner_user_id = ?"])
+            params.append(user_id)
+        elif favorite is not None:
             clauses.append("favorite = ?")
             params.append(int(favorite))
         elif parent_id:
@@ -211,6 +217,8 @@ class LibraryRepo:
             "updated": "updated_at DESC",
             "accessed": "COALESCE(accessed_at, 0) DESC",
         }[sort]
+        if view == "trash":
+            order = "deleted_at DESC"
         with self._db.connect() as conn:
             total = int(
                 conn.execute(
@@ -311,7 +319,7 @@ class LibraryRepo:
         self, conn: Any, owner: int, parent_id: str | None, name: str, item_id: str
     ) -> None:
         if conn.execute(
-            "SELECT 1 FROM library_items WHERE owner_user_id = ? AND COALESCE(parent_id, '') = ? AND name_key = ? AND library_item_id <> ?",
+            "SELECT 1 FROM library_items WHERE owner_user_id = ? AND COALESCE(parent_id, '') = ? AND name_key = ? AND deleted_at IS NULL AND library_item_id <> ?",
             (owner, parent_id or "", name.casefold(), item_id),
         ).fetchone():
             raise FileExistsError("library name already exists")
@@ -340,17 +348,63 @@ class LibraryRepo:
             assert result is not None
             return result
 
-    def delete_tree(self, user_id: int, item_id: str) -> list[LibraryItemRow]:
+    _TREE = """WITH RECURSIVE subtree AS (
+        SELECT * FROM library_items WHERE library_item_id = ?
+        UNION ALL SELECT child.* FROM library_items child JOIN subtree parent
+        ON child.parent_id = parent.library_item_id
+    ) """
+
+    def trash(self, user_id: int, item_id: str) -> None:
         with self._db.transaction() as conn:
             current = self._locked(conn, user_id, item_id)
             if not current.can_delete:
                 raise PermissionError("library owner required to remove a shared root")
-            rows = conn.execute(
-                "WITH RECURSIVE subtree AS (SELECT * FROM library_items WHERE library_item_id = ? "
-                "UNION ALL SELECT child.* FROM library_items child JOIN subtree parent "
-                "ON child.parent_id = parent.library_item_id) SELECT * FROM subtree",
+            # Detach each deletion so purging its former parent cannot cascade into it.
+            conn.execute(
+                self._TREE + "UPDATE library_items SET deleted_at = ? "
+                "WHERE library_item_id IN (SELECT library_item_id FROM subtree)",
+                (item_id, now_ts()),
+            )
+            conn.execute(
+                "UPDATE library_items SET trash_parent_id = parent_id, parent_id = NULL WHERE library_item_id = ?",
                 (item_id,),
-            ).fetchall()
+            )
+
+    def _trash_root(self, conn: Any, user_id: int, item_id: str) -> DbRow:
+        self._lock(conn, user_id)
+        row: DbRow | None = conn.execute(
+            "SELECT name, trash_parent_id FROM library_items WHERE owner_user_id = ? "
+            "AND library_item_id = ? AND deleted_at IS NOT NULL AND parent_id IS NULL",
+            (user_id, item_id),
+        ).fetchone()
+        if row is None:
+            raise LookupError("trash item missing")
+        return row
+
+    def restore(self, user_id: int, item_id: str) -> LibraryItemRow:
+        with self._db.transaction() as conn:
+            row = self._trash_root(conn, user_id, item_id)
+            parent_id = row["trash_parent_id"]
+            if parent_id and not self._get(conn, user_id, parent_id):
+                parent_id = None
+            self._check_name(conn, user_id, parent_id, row["name"], item_id)
+            conn.execute(
+                "UPDATE library_items SET parent_id = ?, trash_parent_id = NULL WHERE library_item_id = ?",
+                (parent_id, item_id),
+            )
+            conn.execute(
+                self._TREE + "UPDATE library_items SET deleted_at = NULL "
+                "WHERE library_item_id IN (SELECT library_item_id FROM subtree)",
+                (item_id,),
+            )
+            result = self._get(conn, user_id, item_id)
+            assert result is not None
+            return result
+
+    def purge(self, user_id: int, item_id: str) -> list[LibraryItemRow]:
+        with self._db.transaction() as conn:
+            self._trash_root(conn, user_id, item_id)
+            rows = conn.execute(self._TREE + "SELECT * FROM subtree", (item_id,)).fetchall()
             conn.execute("DELETE FROM library_items WHERE library_item_id = ?", (item_id,))
         return map_rows(rows, LibraryItemRow)
 

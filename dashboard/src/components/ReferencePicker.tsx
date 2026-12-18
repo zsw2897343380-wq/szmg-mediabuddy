@@ -3,6 +3,7 @@ import { Input, Modal } from "antd";
 import { useTranslation } from "react-i18next";
 import { Folder, FileText, Plus, Check, ChevronLeft } from "lucide-react";
 import { libraryApi, type LibraryView } from "../api/modules/library";
+import { projectLibraryApi } from "../api/modules/projectLibrary";
 import { projectPlansApi, type ProjectPlan } from "../api/modules/projectPlans";
 import { referenceSources } from "../api/modules/referenceSources";
 import {
@@ -19,6 +20,7 @@ type Entry = {
   id: string;
   name: string;
   folder?: boolean;
+  bound?: boolean;
   plan?: ProjectPlan;
 };
 type Props = {
@@ -31,6 +33,7 @@ type Props = {
 export function ReferencePicker({ add, close, count, projectScope }: Props) {
   const { t } = useTranslation();
   const label = (key: string) => t("mediaReference." + key);
+  const sharedTitle = t("projectLibrary.title");
   const [kind, setKind] = useState<Kind>("library");
   const [view, setView] = useState<LibraryView>(
     projectScope ? "recent" : "mine",
@@ -114,16 +117,43 @@ export function ReferencePicker({ add, close, count, projectScope }: Props) {
           plan: p,
         }));
       }
-      const result = await libraryApi.artifacts(
-        project.id,
-        stack.length > 1 ? folder.id : ".",
-        signal,
-      );
-      return result.items.map((r) => ({
+      if (folder.bound) {
+        const result = await projectLibraryApi.list(
+          project.id,
+          stack.length > 2 ? folder.id : undefined,
+          signal,
+        );
+        return result.items.map((item) => ({
+          id: item.id,
+          name: item.name,
+          folder: item.kind === "folder",
+          bound: true,
+        }));
+      }
+      const shared = {
+        id: "",
+        name: sharedTitle,
+        folder: true,
+        bound: true,
+      };
+      const result = await libraryApi
+        .artifacts(project.id, stack.length > 1 ? folder.id : ".", signal)
+        .catch((error) => {
+          if (
+            stack.length === 1 &&
+            (error.status === 403 ||
+              error.status === 409 ||
+              error.status === 404)
+          )
+            return { items: [] };
+          throw error;
+        });
+      const files = result.items.map((r) => ({
         id: r.path,
         name: r.name,
         folder: r.is_dir,
       }));
+      return stack.length === 1 ? [shared, ...files] : files;
     }
     void load()
       .then((result) => {
@@ -136,7 +166,18 @@ export function ReferencePicker({ add, close, count, projectScope }: Props) {
         if (!signal.aborted) setLoading(false);
       });
     return () => ctrl.abort();
-  }, [kind, view, stack, page, media, mediaReady, project, folder, q]);
+  }, [
+    kind,
+    view,
+    stack,
+    page,
+    media,
+    mediaReady,
+    project,
+    folder,
+    q,
+    sharedTitle,
+  ]);
 
   async function select(load: (signal: AbortSignal) => Promise<MediaSnapshot>) {
     const signal = active.current?.signal;
@@ -204,19 +245,25 @@ export function ReferencePicker({ add, close, count, projectScope }: Props) {
         };
       }
       const local = kind === "library";
-      const doc = await referenceSources.document(
-        local ? entry.id : project.id,
-        local ? undefined : entry.id,
-        signal,
-      );
+      const doc = entry.bound
+        ? await projectLibraryApi.reference(project.id, entry.id, signal)
+        : await referenceSources.document(
+            local ? entry.id : project.id,
+            local ? undefined : entry.id,
+            signal,
+          );
       return {
         kind,
-        sourceId: local ? entry.id : project.id + "/" + entry.id,
+        sourceId: entry.bound
+          ? `project-library:${project.id}:${entry.id}`
+          : local
+          ? entry.id
+          : project.id + "/" + entry.id,
         title: doc.title,
         fields: {
           [label("source")]: local
             ? [label(view), ...stack.map((s) => s.name)].join(" / ")
-            : project.name + " / " + entry.id,
+            : project.name + " / " + (entry.bound ? entry.name : entry.id),
           [label(doc.truncated ? "excerpt" : "content")]: doc.content,
         },
       };

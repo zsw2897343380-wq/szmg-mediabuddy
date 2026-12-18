@@ -14,6 +14,8 @@ from octop.infra.db.repos.agents import AgentRow
 from octop.infra.db.repos.projects import ProjectPlanRow
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.library.service import LibraryService
+from octop.infra.references import DocumentReference, document_reference
 from octop.infra.users.access import user_may_access_agent
 from octop.infra.users.identity import User
 
@@ -92,6 +94,21 @@ class ProjectApplication(BaseModel):
     requested_at: int
 
 
+class ProjectLibraryItem(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    name: str
+    kind: Literal["file", "folder"]
+    size_bytes: int
+    mime_type: str
+    updated_at: int
+
+
+class ProjectLibraryList(BaseModel):
+    items: list[ProjectLibraryItem]
+    can_manage: bool
+
+
 class ProjectService:
     def __init__(self, services: SharedServices) -> None:
         self._services = services
@@ -113,6 +130,38 @@ class ProjectService:
     def _require_manager(self, project_id: str, user: User) -> None:
         if self._role(self._project(project_id, user), user) not in ("owner", "admin"):
             raise OctopError.localized(ErrorCode.FORBIDDEN)
+
+    def library(self, project_id: str, user: User, parent_id: str | None) -> ProjectLibraryList:
+        role = self._role(self._project(project_id, user), user)
+        rows = self._repo.library_items(project_id, parent_id)
+        return ProjectLibraryList(
+            items=[ProjectLibraryItem.model_validate(row) for row in rows],
+            can_manage=role in ("owner", "admin"),
+        )
+
+    def bind_library(self, project_id: str, user: User, item_id: str) -> None:
+        self._require_manager(project_id, user)
+        if not self._repo.bind_library(project_id, item_id, user.id):
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
+
+    def unbind_library(self, project_id: str, user: User, item_id: str) -> None:
+        self._require_manager(project_id, user)
+        self._repo.unbind_library(project_id, item_id)
+
+    def library_download(self, project_id: str, user: User, item_id: str) -> tuple[str, bytes]:
+        self._project(project_id, user)
+        row = self._repo.library_file(project_id, item_id)
+        if row is None:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
+        return row.name, LibraryService(self._services).read_original(row)
+
+    def reference_source(self, project_id: str, user: User, item_id: str) -> tuple[str, bytes]:
+        if self._role(self._project(project_id, user), user) == "viewer":
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        return self.library_download(project_id, user, item_id)
+
+    def library_reference(self, project_id: str, user: User, item_id: str) -> DocumentReference:
+        return document_reference(*self.reference_source(project_id, user, item_id))
 
     def create_invite(self, project_id: str, user: User, role: str, mode: str) -> str:
         self._require_manager(project_id, user)

@@ -72,6 +72,21 @@ async def test_library_http_lifecycle_and_owner_isolation(env) -> None:
         await client.delete(f"/api/library/items/{folder['id']}", headers=alice)
     ).status_code == 204
     assert (await client.get(file_url, headers=alice)).status_code == 404
+    trash = (await client.get("/api/library/items?view=trash", headers=alice)).json()
+    assert not trash["can_write"] and trash["total"] == 1
+    assert trash["items"][0]["deleted_at"]
+    restore = f"/api/library/items/{folder['id']}/restore"
+    purge = f"/api/library/trash/{folder['id']}"
+    assert (await client.post(restore, headers=admin)).status_code == 404
+    assert (await client.delete(purge, headers=admin)).status_code == 404
+    assert (await client.post(restore, headers=alice)).status_code == 200
+    assert (await client.get(file_url, headers=alice)).content == b"hello"
+    assert (await client.delete(purge, headers=alice)).status_code == 404
+    assert (
+        await client.delete(f"/api/library/items/{folder['id']}", headers=alice)
+    ).status_code == 204
+    assert (await client.delete(purge, headers=alice)).status_code == 204
+    assert (await client.post(restore, headers=alice)).status_code == 404
 
 
 @pytest.mark.asyncio

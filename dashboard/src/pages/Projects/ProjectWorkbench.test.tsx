@@ -5,6 +5,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OctopAgent } from "../../context/AgentContext";
 import { readReference } from "../../utils/mediaReference";
 const sources = vi.hoisted(() => ({ list: vi.fn(), document: vi.fn() }));
+const linked = vi.hoisted(() => ({
+  list: vi.fn(),
+  bind: vi.fn(),
+  unbind: vi.fn(),
+  reference: vi.fn(),
+  download: vi.fn(),
+}));
+vi.mock("../../api/modules/projectLibrary", () => ({
+  projectLibraryApi: linked,
+}));
+vi.mock("../../utils/saveBlobAsFile", () => ({ saveBlobAsFile: vi.fn() }));
 vi.mock("../../api/modules/library", () => ({
   libraryApi: { list: sources.list },
 }));
@@ -76,10 +87,98 @@ function mount(
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  linked.list.mockResolvedValue({ items: [], can_manage: false });
   create.mockResolvedValue(true);
 });
 
 describe("ProjectWorkbench", () => {
+  const folder = { id: "folder", name: "Shared folder", kind: "folder" };
+  const file = { id: "doc", name: "Brief.md", kind: "file" };
+  it("lets viewers browse linked folders and download but not manage or attach", async () => {
+    linked.list
+      .mockResolvedValueOnce({ items: [folder], can_manage: false })
+      .mockResolvedValueOnce({ items: [file], can_manage: false });
+    const user = userEvent.setup();
+    mount({
+      project: { ...project, project_role: "viewer" },
+      canManage: false,
+    });
+    await user.click(
+      screen.getByRole("tab", { name: "projectWorkbench.assets" }),
+    );
+    await user.click(await screen.findByRole("button", { name: folder.name }));
+    await screen.findByText(file.name);
+    expect(linked.list).toHaveBeenLastCalledWith(
+      project.agent_id,
+      folder.id,
+      expect.any(AbortSignal),
+    );
+    expect(screen.queryByText("projectLibrary.choose")).toBeNull();
+    expect(screen.queryByText("projectLibrary.unbind")).toBeNull();
+    expect(screen.queryByText("library.addToChat")).toBeNull();
+    await user.click(screen.getByText("library.download"));
+    expect(linked.download).toHaveBeenCalledWith(project.agent_id, file.id);
+  });
+  it("lets editors add shared file content without granting private workspace access", async () => {
+    linked.list.mockResolvedValue({ items: [file], can_manage: false });
+    linked.reference.mockResolvedValue({
+      title: file.name,
+      content: "Shared brief",
+      truncated: false,
+    });
+    const user = userEvent.setup();
+    mount({
+      project: { ...project, project_role: "editor" },
+      canManage: false,
+    });
+    await user.click(
+      screen.getByRole("tab", { name: "projectWorkbench.assets" }),
+    );
+    await user.click(await screen.findByText("library.addToChat"));
+    expect(screen.queryByText("projectWorkbench.manageFiles")).toBeNull();
+    expect(screen.queryByText("projectLibrary.choose")).toBeNull();
+    expect(sources.document).not.toHaveBeenCalled();
+    await user.type(
+      screen.getByLabelText("projectWorkbench.taskPrompt"),
+      "Review",
+    );
+    await user.click(screen.getByRole("button", { name: "projects.newTask" }));
+    expect(readReference(create.mock.calls[0][0])).toMatchObject({
+      prompt: "Review",
+      snapshots: [
+        {
+          kind: "project",
+          sourceId: "project-library:project-one:doc",
+          title: file.name,
+          fields: { "mediaReference.content": "Shared brief" },
+        },
+      ],
+    });
+  });
+  it("allows project admins to link their own folders and unlink roots", async () => {
+    linked.list
+      .mockResolvedValueOnce({ items: [], can_manage: true })
+      .mockResolvedValueOnce({ items: [folder], can_manage: true });
+    sources.list.mockResolvedValue({
+      items: [
+        { ...folder, can_manage: true },
+        { ...file, can_manage: false },
+      ],
+      total: 2,
+    });
+    const user = userEvent.setup();
+    mount({ project: { ...project, project_role: "admin" }, canManage: false });
+    await user.click(
+      screen.getByRole("tab", { name: "projectWorkbench.assets" }),
+    );
+    await user.click(await screen.findByText("projectLibrary.choose"));
+    await user.click(await screen.findByText("projectLibrary.bind"));
+    await user.click(await screen.findByRole("button", { name: "OK" }));
+    expect(linked.bind).toHaveBeenCalledWith(project.agent_id, folder.id);
+    await user.click(await screen.findByText("projectLibrary.unbind"));
+    await user.click(await screen.findByRole("button", { name: "OK" }));
+    expect(linked.unbind).toHaveBeenCalledWith(project.agent_id, folder.id);
+  });
   it("keeps a task draft while switching the four workspace tabs", async () => {
     const user = userEvent.setup();
     mount();

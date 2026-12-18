@@ -527,11 +527,7 @@ function ProjectDetail({ id }: { id: string }) {
           setRevision((v) => v + 1);
           void refresh({ silent: true, force: true });
         }}
-        libraryUserId={
-          canManage && userCan(user, "library") && !project.bridge
-            ? user?.id
-            : undefined
-        }
+        libraryUserId={canManage && !project.bridge ? user?.id : undefined}
         recentTasks={
           threads.length > 0 && (
             <section className={styles.recentTasks}>

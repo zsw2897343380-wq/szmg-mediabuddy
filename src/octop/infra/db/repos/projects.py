@@ -7,7 +7,21 @@ from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, map_rows, now_ts
+from octop.infra.db.repos.library import LibraryItemRow
 from octop.infra.utils.ulid import new_ulid
+
+# Walk upwards from the requested node. A moved child immediately loses its
+# former folder grant. No project access is added to the personal library.
+_BOUND = """WITH RECURSIVE ancestors(item_id, parent_id) AS (
+    SELECT library_item_id, parent_id FROM library_items
+    WHERE library_item_id=? AND deleted_at IS NULL
+    UNION
+    SELECT p.library_item_id, p.parent_id FROM library_items p
+    JOIN ancestors a ON p.library_item_id=a.parent_id WHERE p.deleted_at IS NULL
+), allowed AS (
+    SELECT 1 FROM ancestors a JOIN project_library b ON b.library_item_id=a.item_id
+    WHERE b.project_id=?
+) """
 
 
 @dataclass(frozen=True)
@@ -69,6 +83,53 @@ class ProjectActivityRow:
 class ProjectRepo:
     def __init__(self, db: DatabasePool) -> None:
         self._db = db
+
+    def bind_library(self, project_id: str, item_id: str, owner_id: int) -> bool:
+        with self._db.transaction() as conn:
+            result = conn.execute(
+                "INSERT INTO project_library(project_id, library_item_id) "
+                "SELECT ?, library_item_id FROM library_items "
+                "WHERE library_item_id=? AND owner_user_id=? AND deleted_at IS NULL "
+                "ON CONFLICT(project_id,library_item_id) DO UPDATE SET project_id=excluded.project_id",
+                (project_id, item_id, owner_id),
+            )
+            return int(result.rowcount) == 1
+
+    def unbind_library(self, project_id: str, item_id: str) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM project_library WHERE project_id=? AND library_item_id=?",
+                (project_id, item_id),
+            )
+
+    def library_items(self, project_id: str, parent_id: str | None) -> list[LibraryItemRow]:
+        if parent_id is None:
+            sql = (
+                "SELECT i.* FROM library_items i JOIN project_library b "
+                "ON b.library_item_id=i.library_item_id WHERE b.project_id=?"
+            )
+            args = [project_id]
+        else:
+            sql = _BOUND + (
+                "SELECT i.* FROM library_items i WHERE i.parent_id=? "
+                "AND EXISTS (SELECT 1 FROM allowed)"
+            )
+            args = [parent_id, project_id, parent_id]
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                sql + " AND i.deleted_at IS NULL ORDER BY i.kind DESC,i.name_key,i.library_item_id",
+                args,
+            ).fetchall()
+        return map_rows(rows, LibraryItemRow)
+
+    def library_file(self, project_id: str, item_id: str) -> LibraryItemRow | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                _BOUND + "SELECT * FROM library_items WHERE library_item_id=? AND kind='file' "
+                "AND EXISTS (SELECT 1 FROM allowed)",
+                (item_id, project_id, item_id),
+            ).fetchone()
+        return LibraryItemRow.from_row(row) if row else None
 
     def create_invite(
         self, project_id: str, inviter: int, digest: str, role: str, mode: str, expires: int
@@ -226,6 +287,12 @@ class ProjectRepo:
     def set_member(self, project_id: str, user_id: int, role: str | None) -> None:
         with self._db.transaction() as conn:
             if role != "admin":
+                # A departing/demoted manager can no longer revoke their own grants.
+                conn.execute(
+                    "DELETE FROM project_library WHERE project_id=? AND library_item_id IN "
+                    "(SELECT library_item_id FROM library_items WHERE owner_user_id=?)",
+                    (project_id, user_id),
+                )
                 conn.execute(
                     "DELETE FROM project_invitations WHERE project_id=? AND inviter_id=?",
                     (project_id, user_id),

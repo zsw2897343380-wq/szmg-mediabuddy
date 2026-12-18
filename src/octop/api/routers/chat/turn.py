@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +35,7 @@ from octop.infra.gateway.process.message_keys import (
 from octop.infra.gateway.process.usage_record import extract_usage_from_chunk
 from octop.infra.gateway.threads import ThreadRegistry, thread_visible_to
 from octop.infra.gateway.ws import WS_CHANNEL_ID
+from octop.infra.library.live_references import BATCH_MARKER, SINGLE_MARKER, refresh_references
 
 __all__ = [
     "COMPOSER_CTX_KEY",
@@ -268,6 +270,16 @@ async def prepare_dashboard_turn(
     row = require_agent_participant(agent_id, user=user, as_user=None, server=server)
     from octop.infra.agents.managed import is_managed_agent  # noqa: PLC0415
 
+    inbound_content = content_parts_from_dashboard_turn(turn)
+    for part in inbound_content:
+        if isinstance(part, TextContent) and (
+            BATCH_MARKER in part.text or SINGLE_MARKER in part.text
+        ):
+            part.text = await asyncio.to_thread(
+                refresh_references, server.services, user, part.text
+            )
+            # Busy-turn steering reads turn.text instead of inbound_content.
+            turn.text = part.text
     if turn.reference_only:
         if is_managed_agent(row) or getattr(row, "bridge", False):
             raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS)
@@ -369,7 +381,6 @@ async def prepare_dashboard_turn(
         if isinstance(turn.knowledge_base_ids, list)
         else None,
     )
-    inbound_content = content_parts_from_dashboard_turn(turn)
     if bindings.tokens:
         for part in inbound_content:
             if isinstance(part, TextContent):

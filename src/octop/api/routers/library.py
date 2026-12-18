@@ -35,6 +35,9 @@ class LibraryItem(BaseModel):
     favorite: bool
     created_at: int = Field(description="Creation time as Unix seconds.")
     updated_at: int = Field(description="Last change as Unix seconds.")
+    deleted_at: int | None = Field(
+        description="Time moved to trash as Unix seconds, if applicable."
+    )
     owner_name: str
     parent_name: str
     accessed_at: int | None = Field(description="This user's last visit as Unix seconds.")
@@ -248,7 +251,7 @@ async def list_items(
     favorite: bool | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    view: Literal["mine", "recent", "shared", "favorites", "spaces"] = "mine",
+    view: Literal["mine", "recent", "shared", "favorites", "spaces", "trash"] = "mine",
     file_type: Literal["all", "folder", "document", "image", "audio", "video", "other"] = "all",
     sort: Literal["name", "updated", "accessed"] = "name",
     user: User = Depends(current_user),
@@ -273,7 +276,8 @@ async def list_items(
         items=[LibraryItem.model_validate(row) for row in items],
         total=total,
         breadcrumbs=[LibraryBreadcrumb(id=row.id, name=row.name) for row in breadcrumbs],
-        can_write=await asyncio.get_running_loop().run_in_executor(
+        can_write=view != "trash"
+        and await asyncio.get_running_loop().run_in_executor(
             None, _service(server).can_write, user.id, parent_id
         ),
     )
@@ -433,8 +437,8 @@ async def update_item(
 @router.delete(
     "/items/{item_id}",
     status_code=204,
-    summary="Delete a personal file or folder",
-    description="Deleting a folder also deletes its descendants. Editors may delete descendants; the shared root requires its owner.",
+    summary="Move a file or folder to the owner’s trash",
+    description="Moving a folder to trash hides its descendants and suspends sharing until restored. Editors may delete descendants; the shared root requires its owner.",
 )
 async def delete_item(
     item_id: str,
@@ -444,6 +448,38 @@ async def delete_item(
     await asyncio.get_running_loop().run_in_executor(
         None, _service(server).delete, user.id, item_id
     )
+    return Response(status_code=204)
+
+
+@router.post(
+    "/items/{item_id}/restore",
+    response_model=LibraryItem,
+    summary="Restore an item from your trash",
+    description="Restores the tree and sharing at its original location or at the root if the parent is unavailable. Existing files are never overwritten.",
+)
+async def restore_item(
+    item_id: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> LibraryItem:
+    row = await asyncio.get_running_loop().run_in_executor(
+        None, _service(server).restore, user.id, item_id
+    )
+    return LibraryItem.model_validate(row)
+
+
+@router.delete(
+    "/trash/{item_id}",
+    status_code=204,
+    summary="Permanently delete an item from your trash",
+    description="Owner only. Removes the selected tree and its originals. Cannot be undone.",
+)
+async def purge_item(
+    item_id: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> Response:
+    await asyncio.get_running_loop().run_in_executor(None, _service(server).purge, user.id, item_id)
     return Response(status_code=204)
 
 

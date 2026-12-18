@@ -243,6 +243,8 @@ def test_type_filters_pagination_and_usage_respect_ownership(library) -> None:
     assert total == 2 and rows[0].id == files[1].id
     assert service.usage(alice) == {"used_bytes": 18, "file_count": 6, "folder_count": 1}
     service.delete(alice, files[0].id)
+    assert service.usage(alice)["used_bytes"] == 18  # Trash retains the original.
+    service.purge(alice, files[0].id)
     assert service.usage(alice)["used_bytes"] == 15
 
 

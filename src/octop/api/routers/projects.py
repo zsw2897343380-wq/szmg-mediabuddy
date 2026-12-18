@@ -8,6 +8,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 
+from octop.api.common.content_disposition import content_disposition
 from octop.api.deps import current_user, get_server
 from octop.infra.projects import (
     MemberRole,
@@ -15,12 +16,14 @@ from octop.infra.projects import (
     ProjectActivityList,
     ProjectApplication,
     ProjectInvitation,
+    ProjectLibraryList,
     ProjectMember,
     ProjectPlan,
     ProjectPlanContent,
     ProjectPlanList,
     ProjectService,
 )
+from octop.infra.references import DocumentReference
 from octop.infra.server import OctopServer
 from octop.infra.users.identity import User
 
@@ -306,3 +309,95 @@ async def list_activities(
     return await asyncio.get_running_loop().run_in_executor(
         None, _service(server).activities, project_id, user, limit, offset
     )
+
+
+@router.get(
+    "/library",
+    summary="Browse project library bindings or a bound folder",
+    response_model=ProjectLibraryList,
+)
+async def list_library(
+    project_id: str,
+    response: Response,
+    parent_id: str | None = None,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> ProjectLibraryList:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await asyncio.to_thread(_service(server).library, project_id, user, parent_id)
+
+
+@router.put(
+    "/library/{item_id}",
+    summary="Bind an owned file or folder to the project",
+    description="Managers only. All project participants can download the original and current folder descendants.",
+    status_code=204,
+)
+async def bind_library(
+    project_id: str,
+    item_id: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_service(server).bind_library, project_id, user, item_id)
+
+
+@router.delete(
+    "/library/{item_id}", summary="Remove a project binding and keep the original", status_code=204
+)
+async def unbind_library(
+    project_id: str,
+    item_id: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_service(server).unbind_library, project_id, user, item_id)
+
+
+@router.get(
+    "/library/{item_id}/download",
+    summary="Download a project library file",
+    response_class=Response,
+    responses={
+        200: {
+            "content": {
+                "application/octet-stream": {"schema": {"type": "string", "format": "binary"}}
+            }
+        }
+    },
+)
+async def download_library(
+    project_id: str,
+    item_id: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> Response:
+    name, content = await asyncio.to_thread(
+        _service(server).library_download, project_id, user, item_id
+    )
+    return Response(
+        content,
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": content_disposition(name, disposition="attachment"),
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get(
+    "/library/{item_id}/reference",
+    summary="Read a project document for a task",
+    response_model=DocumentReference,
+    description="Requires a non-viewer role. Returns up to 20,000 characters from the current original.",
+)
+async def reference_library(
+    project_id: str,
+    item_id: str,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> DocumentReference:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await asyncio.to_thread(_service(server).library_reference, project_id, user, item_id)

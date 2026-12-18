@@ -10,6 +10,7 @@ export interface LibraryItem {
   favorite: boolean;
   created_at: number;
   updated_at: number;
+  deleted_at?: number | null;
   owner_name: string;
   parent_name: string;
   accessed_at: number | null;
@@ -19,7 +20,13 @@ export interface LibraryItem {
   can_delete: boolean;
 }
 
-export type LibraryView = "mine" | "recent" | "shared" | "favorites" | "spaces";
+export type LibraryView =
+  | "mine"
+  | "recent"
+  | "shared"
+  | "favorites"
+  | "spaces"
+  | "trash";
 export type LibraryFileType =
   | "all"
   | "folder"
@@ -163,6 +170,19 @@ export const libraryApi = {
     return request<LibraryItem>(`/library/items/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: JSON.stringify(changes),
+    });
+  },
+  restore(id: string) {
+    return request<LibraryItem>(
+      `/library/items/${encodeURIComponent(id)}/restore`,
+      {
+        method: "POST",
+      },
+    );
+  },
+  purge(id: string) {
+    return request<void>(`/library/trash/${encodeURIComponent(id)}`, {
+      method: "DELETE",
     });
   },
   remove(id: string) {

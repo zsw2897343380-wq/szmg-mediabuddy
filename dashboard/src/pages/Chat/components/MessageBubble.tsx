@@ -2,7 +2,6 @@ import { ReferenceCard } from "../../../components/MediaReference";
 import { readReference, withReference } from "../../../utils/mediaReference";
 import { memo, useMemo, useState, useCallback, useRef, useEffect } from "react";
 import { libraryApi } from "../../../api/modules/library";
-import { userCan } from "../../../utils/permissions";
 import { apiErrorMessage } from "../../../utils/apiError";
 import { Image, Tooltip, Input, Modal } from "antd";
 import { message as antMessage } from "@/utils/antdMessage";
@@ -1263,7 +1262,7 @@ function MessageBubble({
                     textContent &&
                     activeAgent?.kind === "project" &&
                     activeAgent.agent_id === agentId &&
-                    userCan(user, "library") && (
+                    user && (
                       <SaveReply
                         text={textContent}
                         projectName={activeAgent.name}

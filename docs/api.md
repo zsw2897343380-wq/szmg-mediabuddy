@@ -870,7 +870,7 @@ See [Projects and library](projects-library.md) for storage and permission detai
 
 | Method | Path | Behavior |
 |--------|------|----------|
-| GET | `/library/items` | Browse `view=mine/recent/shared/favorites/spaces`; optional `parent_id`, `q`, `file_type`, `sort`, `limit`, `offset`. Returns items, breadcrumbs, total and current-folder `can_write`. |
+| GET | `/library/items` | Browse `view=mine/recent/shared/favorites/spaces/trash`; optional `parent_id`, `q`, `file_type`, `sort`, `limit`, `offset`. Returns items, breadcrumbs, total and current-folder `can_write`. |
 | GET | `/library/usage` | Owned original bytes, file count and folder count; no synthetic quota. |
 | POST | `/library/folders` | Create a folder with `{name,parent_id?}`. |
 | POST | `/library/spaces` | Create an owner-managed team space with `{name}`. |
@@ -879,7 +879,14 @@ See [Projects and library](projects-library.md) for storage and permission detai
 | POST | `/library/items/{id}/move` | Owner-only move with `{parent_id}`; null targets My files. Rejects cycles and duplicate names. |
 | POST | `/library/items/{id}/visit` | Record this user's last visit. |
 | GET | `/library/items/{id}/file` | Read/download original bytes; records a personal visit. Active content is attachment-only. |
-| DELETE | `/library/items/{id}` | Delete an item and descendants, including originals and grants. |
+| DELETE | `/library/items/{id}` | Move the tree to the owner's trash. Originals still count toward usage. |
+| POST | `/library/items/{id}/restore` | Restore a trashed root as its owner. A missing parent falls back to My files. A name conflict returns 409. |
+| DELETE | `/library/trash/{id}` | Permanently delete a trashed root and its descendants as the owner. |
+| GET | `/projects/{project_id}/library` | List directly bound roots or current children of an authorized `parent_id`. |
+| PUT | `/projects/{project_id}/library/{item_id}` | Project managers can bind their own file or folder for all project participants. |
+| DELETE | `/projects/{project_id}/library/{item_id}` | Remove the binding, keeping the original and independent grants. |
+| GET | `/projects/{project_id}/library/{item_id}/download` | Download the current original with project read access. |
+| GET | `/projects/{project_id}/library/{item_id}/reference` | Extract up to 20,000 characters for a non-viewer participant. |
 | GET | `/library/items/{id}/shares` | Owner-only direct invitation list. |
 | PUT | `/library/items/{id}/shares` | Owner-only `{username,permission}` invitation/update; permission is `viewer` or `editor`. |
 | DELETE | `/library/items/{id}/shares/{user_id}` | Revoke the direct invitation. Other inherited grants remain effective. |

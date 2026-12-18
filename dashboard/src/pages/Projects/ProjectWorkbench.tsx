@@ -15,6 +15,11 @@ import { useIsMobile } from "../../hooks/useIsMobile";
 import { isImeComposing } from "../../utils/ime";
 import { useMediaReference } from "../../components/MediaReference";
 import { referenceSources } from "../../api/modules/referenceSources";
+import {
+  projectLibraryApi,
+  type ProjectLibraryItem,
+} from "../../api/modules/projectLibrary";
+import ProjectLibrary from "./ProjectLibrary";
 import LibraryArtifacts from "../Library/LibraryArtifacts";
 import ProjectMembers from "./ProjectMembers";
 import ProjectPlanning from "./ProjectPlanning";
@@ -77,7 +82,7 @@ export default function ProjectWorkbench({
   const reference = useMediaReference(
     libraryUserId,
     setDraft,
-    creating || reading || busy || !libraryUserId,
+    creating || reading || busy,
     undefined,
     project.agent_id,
     { id: project.agent_id, name: project.name },
@@ -90,17 +95,23 @@ export default function ProjectWorkbench({
       reason ? { type: "error", text: t("mediaReference." + reason) } : null,
     );
   }
-  async function attachFile(path: string) {
+  async function attachFile(source: string | ProjectLibraryItem) {
     if (reading || creating) return;
     setReading(true);
     try {
-      const doc = await referenceSources.document(project.agent_id, path);
+      const shared = typeof source !== "string";
+      const doc = shared
+        ? await projectLibraryApi.reference(project.agent_id, source.id)
+        : await referenceSources.document(project.agent_id, source);
       attach({
         kind: "project",
-        sourceId: project.agent_id + "/" + path,
-        title: doc.title,
+        sourceId: shared
+          ? `project-library:${project.agent_id}:${source.id}`
+          : project.agent_id + "/" + source,
+        title: shared ? source.name : doc.title,
         fields: {
-          [t("mediaReference.source")]: project.name + " / " + path,
+          [t("mediaReference.source")]:
+            project.name + " / " + (shared ? source.name : source),
           [t(
             doc.truncated ? "mediaReference.excerpt" : "mediaReference.content",
           )]: doc.content,
@@ -338,6 +349,18 @@ export default function ProjectWorkbench({
                 label: t("projectWorkbench.assets"),
                 children: (
                   <>
+                    {tab === "assets" && (
+                      <ProjectLibrary
+                        key={project.project_role}
+                        projectId={project.agent_id}
+                        readOnly={readOnly}
+                        onReference={
+                          ready && !creating && !reading && !busy
+                            ? (item) => void attachFile(item)
+                            : undefined
+                        }
+                      />
+                    )}
                     <div className={styles.assetHeading}>
                       <div>
                         <h2>{t("projectWorkbench.projectAssets")}</h2>

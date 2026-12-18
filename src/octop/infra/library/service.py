@@ -232,13 +232,25 @@ class LibraryService:
 
     def delete(self, owner_id: int, item_id: str) -> None:
         try:
-            rows = self._repo.delete_tree(owner_id, item_id)
+            self._repo.trash(owner_id, item_id)
         except LookupError as exc:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
         except PermissionError as exc:
             raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
-        if not rows:
-            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
+
+    def restore(self, user_id: int, item_id: str) -> LibraryItemRow:
+        try:
+            return self._repo.restore(user_id, item_id)
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
+        except FileExistsError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_NAME_TAKEN) from exc
+
+    def purge(self, user_id: int, item_id: str) -> None:
+        try:
+            rows = self._repo.purge(user_id, item_id)
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
         for row in rows:
             if row.kind == "file":
                 self._cleanup(row.owner_user_id, row.id)
@@ -311,7 +323,14 @@ class LibraryService:
 
     def download(self, owner_id: int, item_id: str) -> tuple[LibraryItemRow, bytes]:
         row = self._get(owner_id, item_id)
-        if row.kind != "file":
+        content = self.read_original(row)
+        self.visit(owner_id, item_id)
+        return row, content
+
+    def read_original(self, row: LibraryItemRow) -> bytes:
+        """Read an already authorized active file without recording an owner visit."""
+        item_id = row.id
+        if row.kind != "file" or row.deleted_at is not None:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
         try:
             if self._files.repo.get(item_id):
@@ -320,5 +339,4 @@ class LibraryService:
                 content = self._blobs.read(row.owner_user_id, item_id)
         except FileNotFoundError as exc:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
-        self.visit(owner_id, item_id)
-        return row, content
+        return content

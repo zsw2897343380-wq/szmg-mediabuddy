@@ -1,4 +1,5 @@
 {
+  "library_reference": {"content": "Content", "excerpt": "Excerpt", "source": "Source"},
   "channel_cli": {
     "invalid": "Invalid channel field {field}.",
     "unknown": "Unknown channel kind {kind}. Run octop channel kinds.",

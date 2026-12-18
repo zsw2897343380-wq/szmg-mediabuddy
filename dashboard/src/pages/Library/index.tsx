@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Button,
+  Checkbox,
   Dropdown,
   Input,
   Modal,
@@ -29,6 +30,8 @@ import {
   FolderPlus,
   MoreHorizontal,
   Star,
+  Trash2,
+  RotateCcw,
   Upload,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -49,6 +52,7 @@ import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { formatServerDateTime } from "../../utils/formatMessageTime";
 import { saveBlobAsFile } from "../../utils/saveBlobAsFile";
 import { apiErrorMessage } from "../../utils/apiError";
+import { maxReferences } from "../../utils/mediaReference";
 import { setPendingPrefillAttachments } from "../Chat/hooks/chatStore";
 import { inferKindFromNameAndMime } from "../Chat/utils/chatAttachments";
 import LibraryPreview from "./LibraryPreview";
@@ -66,7 +70,7 @@ type Dialog =
       format: "docx" | "pptx" | "xlsx" | "md" | "html" | "link";
     }
   | {
-      action: "rename" | "delete" | "chat";
+      action: "rename" | "delete" | "chat" | "restore" | "purge";
       item: LibraryItem;
       items?: LibraryItem[];
     };
@@ -98,6 +102,7 @@ export default function LibraryPage() {
   const [sort, setSort] = useState<"name" | "updated" | "accessed">("accessed");
   const [collapsed, setCollapsed] = useState(false);
   const [searching, setSearching] = useState(false);
+  const trash = view === "trash";
   const recent = ["recent", "favorites", "shared"].includes(view);
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
@@ -114,6 +119,7 @@ export default function LibraryPage() {
   const [moveItem, setMoveItem] = useState<LibraryItem | null>(null);
   const [usage, setUsage] = useState<LibraryUsage | null>(null);
   const [usageError, setUsageError] = useState(false);
+  const [asReference, setAsReference] = useState(false);
   const [agentId, setAgentId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState("");
@@ -140,6 +146,7 @@ export default function LibraryPage() {
     apiErrorMessage(err, t("library.actionFailed"), t);
   const canCreate =
     view !== "artifacts" &&
+    !trash &&
     !loading &&
     !listError &&
     listing.can_write &&
@@ -154,6 +161,7 @@ export default function LibraryPage() {
           shared: "sharedWithMe",
           favorites: "favorites",
           spaces: "teamSpaces",
+          trash: "trash",
           artifacts: "localArtifacts",
         }[key]
       }`,
@@ -229,6 +237,7 @@ export default function LibraryPage() {
   const switchView = (next: LibraryView | "artifacts") => {
     setSearching(false);
     setView(next);
+    if (next === "trash") setSelected([]);
     setFileType("all");
     setSort(next === "recent" ? "accessed" : "name");
     browse(null);
@@ -248,6 +257,7 @@ export default function LibraryPage() {
     } else setPreview(item);
   };
   const openDialog = (next: Dialog) => {
+    setAsReference(false);
     setDialog(next);
     setDialogError("");
     setName(next.action === "rename" ? next.item.name : "");
@@ -355,6 +365,8 @@ export default function LibraryPage() {
             item.id === dialog.item.id ? { ...item, name: name.trim() } : item,
           ),
         );
+      } else if (dialog.action === "restore" || dialog.action === "purge") {
+        await libraryApi[dialog.action](dialog.item.id);
       } else if (dialog.action === "delete") {
         await libraryApi.remove(dialog.item.id);
         setSelected((old) => old.filter((item) => item.id !== dialog.item.id));
@@ -364,6 +376,20 @@ export default function LibraryPage() {
           !eligibleAgents.some((agent) => agent.agent_id === agentId)
         )
           return;
+        if (asReference && user) {
+          const sources = (dialog.items ?? [dialog.item]).map(
+            ({ id, name }) => ({ id, name }),
+          );
+          setActiveAgent(agentId);
+          navigate(`/chat/${encodeURIComponent(agentId)}`, {
+            state: {
+              newChat: true,
+              librarySources: { userId: user.id, sources },
+            },
+          });
+          setDialog(null);
+          return;
+        }
         const attachments = [];
         for (const item of dialog.items ?? [dialog.item]) {
           const blob = await libraryApi.file(item.id);
@@ -424,6 +450,7 @@ export default function LibraryPage() {
                   ["artifacts", ListChecks],
                   ["mine", FolderClosed],
                   ["spaces", Users],
+                  ["trash", Trash2],
                 ] as const
               ).map(([key, Icon]) => (
                 <button
@@ -524,101 +551,105 @@ export default function LibraryPage() {
                     label: t(`library.type_${value}`),
                   }))}
                 />
-                <Select
-                  aria-label={t("library.sort")}
-                  className={styles.filter}
-                  value={sort}
-                  onChange={(value) => {
-                    setSort(value);
-                    setPage(1);
-                  }}
-                  options={(["name", "updated", "accessed"] as const).map(
-                    (value) => ({ value, label: t(`library.sort_${value}`) }),
-                  )}
-                />
-                <div className={styles.toolbarActions}>
-                  {view === "spaces" && !parentId ? (
-                    <Button
-                      type="primary"
-                      icon={<Plus size={16} />}
-                      onClick={() => openDialog({ action: "space" })}
-                    >
-                      {t("library.newSpace")}
-                    </Button>
-                  ) : (
-                    <Dropdown
-                      trigger={["click"]}
-                      disabled={!canCreate || uploadProgress !== null}
-                      menu={{
-                        items: [
-                          ...(
-                            [
-                              ["docx", FileText, "#4478cc"],
-                              ["xlsx", Sheet, "#299068"],
-                              ["pptx", Presentation, "#d46745"],
-                              ["md", File, "#6685ae"],
-                              ["html", CodeXml, "#dc8b47"],
-                            ] as const
-                          ).map(([format, Icon, color]) => ({
-                            key: format,
-                            label: t("library." + format),
-                            icon: <Icon size={16} color={color} />,
-                            onClick: () =>
-                              openDialog({ action: "document", format }),
-                          })),
-                          { type: "divider" },
-                          {
-                            key: "upload",
-                            icon: <Upload size={16} />,
-                            label: t("library.importFiles"),
-                            onClick: () => input.current?.click(),
-                          },
-                          {
-                            key: "link",
-                            icon: <Link2 size={16} />,
-                            label: t("library.link"),
-                            onClick: () =>
-                              openDialog({
-                                action: "document",
-                                format: "link",
-                              }),
-                          },
-                          { type: "divider" },
-                          {
-                            key: "folder",
-                            icon: <FolderPlus size={16} />,
-                            label: t("library.newFolder"),
-                            onClick: () => openDialog({ action: "folder" }),
-                          },
-                          {
-                            key: "space",
-                            icon: <Users size={16} />,
-                            label: t("library.newSpace"),
-                            onClick: () => openDialog({ action: "space" }),
-                          },
-                        ],
-                      }}
-                    >
+                {!trash && (
+                  <Select
+                    aria-label={t("library.sort")}
+                    className={styles.filter}
+                    value={sort}
+                    onChange={(value) => {
+                      setSort(value);
+                      setPage(1);
+                    }}
+                    options={(["name", "updated", "accessed"] as const).map(
+                      (value) => ({ value, label: t(`library.sort_${value}`) }),
+                    )}
+                  />
+                )}
+                {!trash && (
+                  <div className={styles.toolbarActions}>
+                    {view === "spaces" && !parentId ? (
                       <Button
                         type="primary"
-                        disabled={!canCreate}
-                        loading={uploadProgress !== null}
                         icon={<Plus size={16} />}
+                        onClick={() => openDialog({ action: "space" })}
                       >
-                        {t("library.create")}
+                        {t("library.newSpace")}
                       </Button>
-                    </Dropdown>
-                  )}
-                  <input
-                    disabled={!canCreate}
-                    ref={input}
-                    type="file"
-                    multiple
-                    hidden
-                    aria-label={t("library.upload")}
-                    onChange={(event) => void upload(event.target.files)}
-                  />
-                </div>
+                    ) : (
+                      <Dropdown
+                        trigger={["click"]}
+                        disabled={!canCreate || uploadProgress !== null}
+                        menu={{
+                          items: [
+                            ...(
+                              [
+                                ["docx", FileText, "#4478cc"],
+                                ["xlsx", Sheet, "#299068"],
+                                ["pptx", Presentation, "#d46745"],
+                                ["md", File, "#6685ae"],
+                                ["html", CodeXml, "#dc8b47"],
+                              ] as const
+                            ).map(([format, Icon, color]) => ({
+                              key: format,
+                              label: t("library." + format),
+                              icon: <Icon size={16} color={color} />,
+                              onClick: () =>
+                                openDialog({ action: "document", format }),
+                            })),
+                            { type: "divider" },
+                            {
+                              key: "upload",
+                              icon: <Upload size={16} />,
+                              label: t("library.importFiles"),
+                              onClick: () => input.current?.click(),
+                            },
+                            {
+                              key: "link",
+                              icon: <Link2 size={16} />,
+                              label: t("library.link"),
+                              onClick: () =>
+                                openDialog({
+                                  action: "document",
+                                  format: "link",
+                                }),
+                            },
+                            { type: "divider" },
+                            {
+                              key: "folder",
+                              icon: <FolderPlus size={16} />,
+                              label: t("library.newFolder"),
+                              onClick: () => openDialog({ action: "folder" }),
+                            },
+                            {
+                              key: "space",
+                              icon: <Users size={16} />,
+                              label: t("library.newSpace"),
+                              onClick: () => openDialog({ action: "space" }),
+                            },
+                          ],
+                        }}
+                      >
+                        <Button
+                          type="primary"
+                          disabled={!canCreate}
+                          loading={uploadProgress !== null}
+                          icon={<Plus size={16} />}
+                        >
+                          {t("library.create")}
+                        </Button>
+                      </Dropdown>
+                    )}
+                    <input
+                      disabled={!canCreate}
+                      ref={input}
+                      type="file"
+                      multiple
+                      hidden
+                      aria-label={t("library.upload")}
+                      onChange={(event) => void upload(event.target.files)}
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -781,7 +812,9 @@ export default function LibraryPage() {
                       </th>
                       <th scope="col" className={styles.dateColumn}>
                         {t(
-                          sort === "accessed"
+                          trash
+                            ? "library.deletedAt"
+                            : sort === "accessed"
                             ? "library.accessed"
                             : "library.modified",
                         )}
@@ -800,7 +833,7 @@ export default function LibraryPage() {
                         <tr key={item.id}>
                           <th scope="row" className={styles.nameCell}>
                             <div className={styles.entry}>
-                              {item.kind === "file" && (
+                              {!trash && item.kind === "file" && (
                                 <input
                                   type="checkbox"
                                   aria-label={t("library.selectFile", {
@@ -823,6 +856,7 @@ export default function LibraryPage() {
                               )}
                               <button
                                 type="button"
+                                disabled={trash}
                                 className={styles.fileName}
                                 onClick={() => openItem(item)}
                               >
@@ -841,7 +875,7 @@ export default function LibraryPage() {
                                 )}
                                 <span title={item.name}>{item.name}</span>
                               </button>
-                              {item.kind === "file" && (
+                              {!trash && item.kind === "file" && (
                                 <button
                                   type="button"
                                   className={styles.quickChat}
@@ -883,12 +917,16 @@ export default function LibraryPage() {
                           <td
                             className={styles.dateColumn}
                             data-label={t(
-                              sort === "accessed"
+                              trash
+                                ? "library.deletedAt"
+                                : sort === "accessed"
                                 ? "library.accessed"
                                 : "library.modified",
                             )}
                           >
-                            {sort === "accessed"
+                            {trash && item.deleted_at
+                              ? formatServerDateTime(item.deleted_at, timezone)
+                              : sort === "accessed"
                               ? item.accessed_at
                                 ? formatServerDateTime(
                                     item.accessed_at,
@@ -899,99 +937,133 @@ export default function LibraryPage() {
                           </td>
                           <td>
                             <div className={styles.rowActions}>
-                              <button
-                                type="button"
-                                className={styles.iconButton}
-                                aria-label={t(
-                                  item.favorite
-                                    ? "library.unfavoriteItem"
-                                    : "library.favoriteItem",
-                                  { name: item.name },
-                                )}
-                                aria-pressed={item.favorite}
-                                onClick={() => void toggleFavorite(item)}
-                              >
-                                <Star
-                                  size={17}
-                                  fill={item.favorite ? "currentColor" : "none"}
-                                />
-                              </button>
-                              <Dropdown
-                                trigger={["click"]}
-                                menu={{
-                                  items: [
-                                    ...(item.kind === "file"
-                                      ? [
-                                          {
-                                            key: "chat",
-                                            label: t("library.addToChat"),
-                                          },
-                                          {
-                                            key: "download",
-                                            label: t("library.download"),
-                                          },
-                                        ]
-                                      : []),
-                                    ...(item.can_edit
-                                      ? [
-                                          {
-                                            key: "rename",
-                                            label: t("library.rename"),
-                                          },
-                                        ]
-                                      : []),
-                                    ...(item.can_manage
-                                      ? [
-                                          {
-                                            key: "share",
-                                            label: t("library.share"),
-                                          },
-                                          ...(!item.is_space
-                                            ? [
-                                                {
-                                                  key: "move",
-                                                  label: t("library.move"),
-                                                },
-                                              ]
-                                            : []),
-                                        ]
-                                      : []),
-                                    ...(item.can_delete
-                                      ? [
-                                          {
-                                            key: "delete",
-                                            label: t("library.delete"),
-                                            danger: true,
-                                          },
-                                        ]
-                                      : []),
-                                  ],
-                                  onClick: ({ key }) => {
-                                    if (key === "download") void download(item);
-                                    else if (key === "share")
-                                      setShareItem(item);
-                                    else if (key === "move") setMoveItem(item);
-                                    else
-                                      openDialog({
-                                        action: key as
-                                          | "chat"
-                                          | "rename"
-                                          | "delete",
-                                        item,
-                                      });
-                                  },
-                                }}
-                              >
-                                <button
-                                  type="button"
-                                  className={styles.iconButton}
-                                  aria-label={t("library.itemActions", {
-                                    name: item.name,
-                                  })}
-                                >
-                                  <MoreHorizontal size={19} />
-                                </button>
-                              </Dropdown>
+                              {trash ? (
+                                <>
+                                  <Button
+                                    type="text"
+                                    title={t("library.restore")}
+                                    aria-label={t("library.restoreItem", {
+                                      name: item.name,
+                                    })}
+                                    icon={<RotateCcw size={17} />}
+                                    onClick={() =>
+                                      openDialog({ action: "restore", item })
+                                    }
+                                  />
+                                  <Button
+                                    type="text"
+                                    danger
+                                    title={t("library.purge")}
+                                    aria-label={t("library.purgeItem", {
+                                      name: item.name,
+                                    })}
+                                    icon={<Trash2 size={17} />}
+                                    onClick={() =>
+                                      openDialog({ action: "purge", item })
+                                    }
+                                  />
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    className={styles.iconButton}
+                                    aria-label={t(
+                                      item.favorite
+                                        ? "library.unfavoriteItem"
+                                        : "library.favoriteItem",
+                                      { name: item.name },
+                                    )}
+                                    aria-pressed={item.favorite}
+                                    onClick={() => void toggleFavorite(item)}
+                                  >
+                                    <Star
+                                      size={17}
+                                      fill={
+                                        item.favorite ? "currentColor" : "none"
+                                      }
+                                    />
+                                  </button>
+                                  <Dropdown
+                                    trigger={["click"]}
+                                    menu={{
+                                      items: [
+                                        ...(item.kind === "file"
+                                          ? [
+                                              {
+                                                key: "chat",
+                                                label: t("library.addToChat"),
+                                              },
+                                              {
+                                                key: "download",
+                                                label: t("library.download"),
+                                              },
+                                            ]
+                                          : []),
+                                        ...(item.can_edit
+                                          ? [
+                                              {
+                                                key: "rename",
+                                                label: t("library.rename"),
+                                              },
+                                            ]
+                                          : []),
+                                        ...(item.can_manage
+                                          ? [
+                                              {
+                                                key: "share",
+                                                label: t("library.share"),
+                                              },
+                                              ...(!item.is_space
+                                                ? [
+                                                    {
+                                                      key: "move",
+                                                      label: t("library.move"),
+                                                    },
+                                                  ]
+                                                : []),
+                                            ]
+                                          : []),
+                                        ...(item.can_delete
+                                          ? [
+                                              {
+                                                key: "delete",
+                                                label: t("library.delete"),
+                                                danger: true,
+                                              },
+                                            ]
+                                          : []),
+                                      ],
+                                      onClick: ({ key }) => {
+                                        if (key === "download")
+                                          void download(item);
+                                        else if (key === "share")
+                                          setShareItem(item);
+                                        else if (key === "move")
+                                          setMoveItem(item);
+                                        else
+                                          openDialog({
+                                            action: key as
+                                              | "chat"
+                                              | "rename"
+                                              | "delete",
+                                            item,
+                                          });
+                                      },
+                                    }}
+                                  >
+                                    <button
+                                      type="button"
+                                      className={styles.iconButton}
+                                      aria-label={t("library.itemActions", {
+                                        name: item.name,
+                                      })}
+                                    >
+                                      <MoreHorizontal size={19} />
+                                    </button>
+                                  </Dropdown>
+                                </>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -1095,7 +1167,7 @@ export default function LibraryPage() {
         keyboard={!busy}
         cancelButtonProps={{ disabled: busy }}
         okButtonProps={{
-          danger: dialog?.action === "delete",
+          danger: dialog?.action === "delete" || dialog?.action === "purge",
           disabled:
             dialog?.action === "chat"
               ? !agentId
@@ -1107,7 +1179,9 @@ export default function LibraryPage() {
               : false,
         }}
         okText={t(
-          dialog?.action === "delete"
+          dialog?.action === "restore" || dialog?.action === "purge"
+            ? `library.${dialog.action}`
+            : dialog?.action === "delete"
             ? "library.delete"
             : dialog?.action === "chat"
             ? "library.addToChat"
@@ -1158,6 +1232,11 @@ export default function LibraryPage() {
               {dialog.format === "link" && <p>{t("library.linkHint")}</p>}
             </div>
           )}
+        {(dialog?.action === "restore" || dialog?.action === "purge") && (
+          <p>
+            {t(`library.${dialog.action}Confirm`, { name: dialog.item.name })}
+          </p>
+        )}
         {dialog?.action === "delete" && (
           <p>
             {t(
@@ -1171,12 +1250,27 @@ export default function LibraryPage() {
         {dialog?.action === "chat" && (
           <div className={styles.field}>
             <p>
-              {t("library.chatHint", {
+              {t(asReference ? "library.referenceHint" : "library.chatHint", {
                 name:
                   dialog.items?.map((file) => file.name).join("、") ??
                   dialog.item.name,
               })}
             </p>
+            {(dialog.items ?? [dialog.item]).length <= maxReferences &&
+              (dialog.items ?? [dialog.item]).every(
+                (item) =>
+                  /\.(txt|md|markdown|rst|csv|tsv|jsonl?|ya?ml|html?|pdf|docx|xlsx|pptx)$/i.test(
+                    item.name,
+                  ) && item.size_bytes <= 10 * 1024 * 1024,
+              ) && (
+                <Checkbox
+                  checked={asReference}
+                  disabled={busy}
+                  onChange={(event) => setAsReference(event.target.checked)}
+                >
+                  {t("library.asReference")}
+                </Checkbox>
+              )}
             <label htmlFor="library-chat-agent">
               {t("library.chooseAgent")}
             </label>

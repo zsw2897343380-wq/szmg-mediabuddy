@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -15,7 +16,9 @@ from octop.infra.db.pool import SqlitePool
 from octop.infra.db.services import RepoBundle, SharedServices
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.library.blobs import LibraryBlobs
+from octop.infra.library.live_references import SINGLE_MARKER, refresh_references
 from octop.infra.library.service import LibraryService
+from octop.infra.users.identity import User
 from octop.infra.utils.paths import PathLayout
 
 
@@ -76,7 +79,67 @@ def test_ownership_and_recursive_delete(library) -> None:
     service.delete(alice, folder.id)
     assert listing(service, alice, query="private")[1] == 0
     assert service.download(bob, other.id)[1] == b"admin"
-    assert not (services.paths.library_dir / str(alice) / file.id).exists()
+    assert service._files.repo.get(file.id) is not None
+    service.purge(alice, folder.id)
+    assert service._files.repo.get(file.id) is None
+
+
+def test_trash_hides_direct_shares_and_restores_entire_tree(library) -> None:
+    service, _, alice, bob = library
+    space = service.create_space(alice, "Shared")
+    child = service.create_folder(alice, "Child", space.id)
+    file = service.upload(alice, "report.txt", child.id, b"report")
+    service.share(alice, space.id, "bob", "editor")
+    service.share(alice, file.id, "bob", "viewer")
+    service.update(bob, file.id, name=None, favorite=True)
+    service.visit(bob, file.id)
+    service.delete(bob, child.id)
+    for view in ("favorites", "recent", "shared", "trash"):
+        assert listing(service, bob, view=view, query="report")[1] == 0
+    assert listing(service, bob, view="trash")[1] == 0
+    assert [i.id for i in listing(service, alice, view="trash")[0]] == [child.id]
+    for operation in (
+        lambda: service.download(bob, file.id),
+        lambda: service.restore(bob, child.id),
+        lambda: service.purge(bob, child.id),
+        lambda: service.restore(alice, file.id),
+        lambda: service.purge(alice, space.id),
+    ):
+        with pytest.raises(OctopError) as error:
+            operation()
+        assert error.value.code == ErrorCode.LIBRARY_ITEM_NOT_FOUND
+    assert service.restore(alice, child.id).parent_id == space.id
+    assert service.download(bob, file.id)[1] == b"report"
+    assert listing(service, bob, view="favorites")[1] == 1
+
+
+def test_trash_batches_are_independent_and_restore_never_overwrites(library) -> None:
+    service, _, alice, _ = library
+    folder = service.create_folder(alice, "folder", None)
+    first = service.upload(alice, "one.txt", folder.id, b"first")
+    service.delete(alice, first.id)
+    second = service.upload(alice, "ONE.txt", folder.id, b"second")
+    with pytest.raises(OctopError) as error:
+        service.restore(alice, first.id)
+    assert error.value.code == ErrorCode.LIBRARY_NAME_TAKEN
+    assert service.download(alice, second.id)[1] == b"second"
+    service.delete(alice, folder.id)
+    service.purge(alice, folder.id)
+    assert service.restore(alice, first.id).parent_id is None
+    assert service.download(alice, first.id)[1] == b"first"
+
+
+def test_replay_migrations_with_reused_trashed_name(library) -> None:
+    service, services, alice, _ = library
+    original = service.upload(alice, "name", None, b"first")
+    service.delete(alice, original.id)
+    replacement = service.upload(alice, "name", None, b"second")
+    db = services.library_repo._db
+    with db.transaction() as conn:
+        conn.execute("UPDATE _schema_version SET version = 31")
+    run_migrations(db)
+    assert service.download(alice, replacement.id)[1] == b"second"
+    assert listing(service, alice, view="trash")[0][0].id == original.id
 
 
 def test_duplicate_upload_and_rename_preserve_original(library) -> None:
@@ -150,7 +213,7 @@ def test_schema_31_upgrade_preserves_existing_items(library) -> None:
     run_migrations(services.db)
     assert service.download(alice, file.id)[1] == b"saved"
     with services.db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 38
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 40
 
 
 def test_schema_31_creates_personal_library(library) -> None:
@@ -183,3 +246,29 @@ def test_postgres_bytes_use_remote_source_of_truth(tmp_path: Path) -> None:
         backend.download_files.return_value = [SimpleNamespace(error="missing", content=None)]
         with pytest.raises(FileNotFoundError):
             blobs.read(12, "missing")
+
+
+def test_library_reference_refresh_respects_renames_and_revocation(library) -> None:
+    service, services, alice, bob = library
+    user = User(bob, "bob", "admin", None, locale="en")
+    file = service.upload(alice, "original.txt", None, b"live text")
+    source = {
+        "kind": "library",
+        "sourceId": file.id,
+        "title": file.name,
+        "fields": {"Content": "stale"},
+    }
+    text = "Read" + SINGLE_MARKER + "scope\n" + json.dumps({"allowWeb": False, "snapshot": source})
+    with pytest.raises(OctopError):
+        refresh_references(services, user, text)
+    service.share(alice, file.id, "bob", "viewer")
+    service.update(alice, file.id, name="renamed.txt", favorite=None)
+    resolved = refresh_references(services, user, text)
+    snapshot = json.loads(resolved.splitlines()[-1])["snapshot"]
+    assert snapshot["title"] == "renamed.txt"
+    assert snapshot["sourceId"] == file.id
+    assert snapshot["fields"]["Content"] == "live text"
+    assert len(snapshot["version"]) == 64
+    service.unshare(alice, file.id, bob)
+    with pytest.raises(OctopError):
+        refresh_references(services, user, resolved)

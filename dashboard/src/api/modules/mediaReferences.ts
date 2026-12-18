@@ -4,6 +4,7 @@ import type { ReferenceKind } from "../../utils/referenceCatalog";
 export interface MediaSnapshot {
   kind: ReferenceKind;
   sourceId?: string;
+  version?: string;
   title: string;
   fields: Record<string, string>;
 }

@@ -3110,6 +3110,22 @@ def _expand_page_tab_permissions(db: DatabasePool) -> None:
             )
 
 
+def _ensure_library_trash_schema(db: DatabasePool) -> None:
+    if not _table_exists(db, "library_items"):
+        return
+    _ensure_column(
+        db, "library_items", "deleted_at", "BIGINT" if db.dialect == "postgresql" else "INTEGER"
+    )
+    _ensure_column(db, "library_items", "trash_parent_id", "TEXT")
+    with db.transaction() as conn:
+        conn.execute("DROP INDEX IF EXISTS idx_library_items_name")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_library_active_name "
+            "ON library_items(owner_user_id, COALESCE(parent_id, ''), name_key) "
+            "WHERE deleted_at IS NULL"
+        )
+
+
 def run_migrations(db: DatabasePool) -> None:
     if db.dialect == "sqlite":
         _repair_legacy_schema(db)
@@ -3152,8 +3168,19 @@ def run_migrations(db: DatabasePool) -> None:
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = ?", (version,))
             continue
+        # A restored database may already have multiple trashed copies of the
+        # same name. Recreating v32's unconditional unique index would fail.
+        if version == 32 and "deleted_at" in _table_columns(db, "library_items"):
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
         # Replaying from an older watermark re-runs this file. SQLite ALTER
         # COLUMN is not idempotent, so use the same helper as the final repair.
+        if version == 39 and db.dialect == "sqlite":
+            _ensure_library_trash_schema(db)
+            with db.connect() as conn:
+                conn.execute("UPDATE _schema_version SET version = ?", (version,))
+            continue
         if version == 35:
             _ensure_cron_jobs_schema(db)
             _ensure_care_generation_schema(db)
@@ -3183,6 +3210,8 @@ def run_migrations(db: DatabasePool) -> None:
         else:
             _apply_sqlite_migration(db, version, path)
     _reconcile_pre_squash_schema_version(db)
+    if _current_version(db) >= 39:
+        _ensure_library_trash_schema(db)
     _ensure_knowledge_bases_schema(db)
     _ensure_skill_packages_schema(db)
     _ensure_published_experts_schema(db)

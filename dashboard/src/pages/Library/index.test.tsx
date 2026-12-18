@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => ({
   upload: vi.fn(),
   update: vi.fn(),
   remove: vi.fn(),
+  restore: vi.fn(),
+  purge: vi.fn(),
   file: vi.fn(),
   usage: vi.fn(),
   visit: vi.fn(),
@@ -210,6 +212,38 @@ async function menu(name: string) {
 }
 
 describe("personal library", () => {
+  it("only offers restore and confirmed permanent deletion in trash", async () => {
+    render(<LibraryPage />);
+    await screen.findByRole("button", { name: "Projects" });
+    mocks.list.mockResolvedValue(listing([{ ...file, deleted_at: 123 }]));
+    fireEvent.click(screen.getByRole("button", { name: "library.trash" }));
+    const purge = await screen.findByRole("button", {
+      name: "library.purgeItem: notes.txt",
+    });
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "library.itemActions: notes.txt" }),
+    ).toBeNull();
+    fireEvent.click(purge);
+    expect(mocks.purge).not.toHaveBeenCalled();
+    const modal = await screen.findByRole("dialog");
+    fireEvent.click(
+      within(modal).getByRole("button", { name: "library.purge" }),
+    );
+    await waitFor(() => expect(mocks.purge).toHaveBeenCalledWith("file"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "library.restoreItem: notes.txt",
+      }),
+    );
+    const restore = await screen.findByRole("dialog");
+    fireEvent.click(
+      within(restore).getByRole("button", { name: "library.restore" }),
+    );
+    await waitFor(() => expect(mocks.restore).toHaveBeenCalledWith("file"));
+  });
+
   it("browses folders and uploads into the selected folder", async () => {
     render(<LibraryPage />);
     await screen.findByRole("button", { name: "Projects" });
@@ -306,6 +340,32 @@ describe("personal library", () => {
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith("folder"));
   });
 
+  it("passes stable document IDs to a project without reuploading", async () => {
+    mocks.projectId = "mine";
+    render(<LibraryPage />);
+    fireEvent.click(
+      await screen.findByLabelText("library.selectFile: notes.txt"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "library.addToChat" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByLabelText("library.asReference"));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "library.addToChat" }),
+    );
+    await waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith("/chat/mine", {
+        state: {
+          newChat: true,
+          librarySources: {
+            userId: 1,
+            sources: [{ id: "file", name: "notes.txt" }],
+          },
+        },
+      }),
+    );
+    expect(mocks.file).not.toHaveBeenCalled();
+    expect(mocks.uploadChat).not.toHaveBeenCalled();
+  });
   it("keeps selections across folders and stages them in order for an eligible project", async () => {
     mocks.projectId = "mine";
     mocks.list

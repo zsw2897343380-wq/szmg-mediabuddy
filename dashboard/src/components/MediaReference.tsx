@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { Alert, Modal, Spin } from "antd";
+import { projectLibraryApi } from "../api/modules/projectLibrary";
+import { referenceSources } from "../api/modules/referenceSources";
 import { ReferencePicker } from "./ReferencePicker";
 import {
   Flame,
@@ -21,6 +24,71 @@ import {
   referenceKey,
 } from "../utils/mediaReference";
 import styles from "./MediaReference.module.less";
+
+function CurrentDocument({ snapshot }: { snapshot: MediaSnapshot }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const [doc, setDoc] =
+    useState<Awaited<ReturnType<typeof referenceSources.document>>>();
+  const [failed, setFailed] = useState(false);
+  const id = snapshot.sourceId;
+  const project =
+    snapshot.kind === "project" && id?.startsWith("project-library:");
+  useEffect(() => {
+    if (!open || !id) return;
+    const ctrl = new AbortController();
+    const [, projectId, itemId] = id.split(":");
+    const load = project
+      ? projectLibraryApi.reference(projectId, itemId, ctrl.signal)
+      : referenceSources.document(id, undefined, ctrl.signal);
+    void load
+      .then((result) => {
+        if (!ctrl.signal.aborted) setDoc(result);
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setFailed(true);
+      });
+    return () => ctrl.abort();
+  }, [id, open, project]);
+  if (!id || (!project && snapshot.kind !== "library")) return null;
+  return (
+    <>
+      <button
+        type="button"
+        title={t("projectLibrary.historyHint")}
+        onClick={() => {
+          setDoc(undefined);
+          setFailed(false);
+          setOpen(true);
+        }}
+      >
+        {t("projectLibrary.latest")}
+      </button>
+      {open && (
+        <Modal
+          open
+          title={doc?.title ?? snapshot.title}
+          footer={null}
+          onCancel={() => setOpen(false)}
+        >
+          {failed ? (
+            <Alert type="error" message={t("mediaReference.failed")} />
+          ) : doc ? (
+            <>
+              <p>{t("projectLibrary.historyHint")}</p>
+              {doc.truncated && <strong>{t("mediaReference.excerpt")}</strong>}
+              <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+                {doc.content}
+              </div>
+            </>
+          ) : (
+            <Spin />
+          )}
+        </Modal>
+      )}
+    </>
+  );
+}
 
 export function ReferenceCard({
   snapshot,
@@ -56,6 +124,14 @@ export function ReferenceCard({
             </div>
           ))}
         </dl>
+        {onRemove ? (
+          (snapshot.kind === "library" ||
+            snapshot.sourceId?.startsWith("project-library:")) && (
+            <small>{t("projectLibrary.refreshHint")}</small>
+          )
+        ) : (
+          <CurrentDocument snapshot={snapshot} />
+        )}
       </details>
       {onRemove && (
         <button
@@ -90,12 +166,30 @@ export function useMediaReference(
     userId: number;
     snapshot: MediaSnapshot;
   } | null>(null);
+  const initialSources = useRef<
+    { userId: number; sources: { id: string; name: string }[] } | undefined
+  >(location.state?.librarySources);
   const [extra, setExtra] = useState<MediaSnapshot[]>([]);
   const [open, setOpen] = useState(false);
   useEffect(() => {
-    setExtra([]);
+    const pending = initialSources.current;
+    setExtra(
+      pending && pending.userId === userId
+        ? pending.sources.map(({ id, name }) => ({
+            kind: "library",
+            sourceId: id,
+            title: name,
+            fields: { [translate.current("mediaReference.source")]: name },
+          }))
+        : [],
+    );
     setOpen(false);
     setAllowWeb(false);
+    if (userId && pending) {
+      queueMicrotask(() => {
+        initialSources.current = undefined;
+      });
+    }
   }, [userId, scope]);
   const [failed, setFailed] = useState(false);
   const [allowWeb, setAllowWeb] = useState(false);

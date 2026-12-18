@@ -218,6 +218,46 @@
     line-height: 1.6;
   }
 }
+.linkedLibrary {
+  margin-block-end: 24px;
+  .assetHeading {
+    margin-block-end: 8px;
+  }
+  > p {
+    color: var(--fn-text-secondary);
+    font-size: 13px;
+  }
+}
+.linkedRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--fn-border-color);
+  > span,
+  .linkedFolder {
+    flex: 1 1 150px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    svg {
+      vertical-align: middle;
+      margin-inline-end: 8px;
+    }
+  }
+  .linkedFolder {
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: start;
+    padding: 0;
+    color: var(--fn-text-primary);
+    cursor: pointer;
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+}
 .emptyAssets {
   color: var(--fn-text-secondary);
   padding-block: 32px;

@@ -36,7 +36,7 @@ def test_schema_version_includes_user_groups(repos: RepoBundle) -> None:
             row["name"]
             for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
         }
-    assert version == 38
+    assert version == 40
     assert {"user_group", "user_group_member", "resource_group_grant"}.issubset(names)
 
 
@@ -71,7 +71,7 @@ def test_current_schema_repairs_missing_group_tables(
     assert model_ref_allowed(repos, model_ref="openai/gpt", user_id=member, is_admin=False)
     assert not model_ref_allowed(repos, model_ref="openai/gpt", user_id=outsider, is_admin=False)
     with repos.db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 38
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 40
         assert not conn.execute("PRAGMA foreign_key_check").fetchall()
 
 
