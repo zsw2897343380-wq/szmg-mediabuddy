@@ -5,6 +5,10 @@ export interface MediaSnapshot {
   kind: ReferenceKind;
   sourceId?: string;
   version?: string;
+  pinnedVersion?: string;
+  revisionId?: string;
+  paragraph?: number;
+  offset?: number;
   title: string;
   fields: Record<string, string>;
 }

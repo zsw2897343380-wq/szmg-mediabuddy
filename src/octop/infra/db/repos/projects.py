@@ -102,6 +102,53 @@ class ProjectRepo:
                 (project_id, item_id),
             )
 
+    def submit_asset(
+        self, project_id: str, actor: int, item: LibraryItemRow, version: str, content: bytes
+    ) -> None:
+        asset = new_ulid()
+        ts = now_ts()
+        with self._db.transaction() as conn:
+            row = conn.execute(
+                """INSERT INTO project_assets(asset_id,project_id,source_item,source_version,name,name_key,mime_type,size_bytes,created_at,updated_at)
+            SELECT ?,?,library_item_id,?,name,name_key,mime_type,?,?,? FROM library_items WHERE library_item_id=? AND owner_user_id=? AND deleted_at IS NULL
+            ON CONFLICT DO NOTHING RETURNING asset_id""",
+                (asset, project_id, version, len(content), ts, ts, item.id, actor),
+            ).fetchone()
+            if not row:
+                raise FileExistsError
+            conn.execute(
+                "INSERT INTO library_versions(version_id,asset_id,revision,author_id,created_at,origin,size_bytes,payload) VALUES (?,?,1,?,?,'submission',?,?)",
+                (new_ulid(), asset, actor, ts, len(content), content),
+            )
+
+    def assets(self, project_id: str, item_id: str | None = None) -> list[LibraryItemRow]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM project_assets WHERE project_id=?"
+                + (" AND asset_id=?" if item_id else "")
+                + " ORDER BY name_key",
+                (project_id, item_id) if item_id else (project_id,),
+            ).fetchall()
+        return [
+            LibraryItemRow(
+                id=r["asset_id"],
+                owner_user_id=0,
+                parent_id=None,
+                name=r["name"],
+                kind="file",
+                mime_type=r["mime_type"],
+                size_bytes=r["size_bytes"],
+                favorite=False,
+                created_at=r["created_at"],
+                updated_at=r["updated_at"],
+                project_owned=True,
+                can_manage=False,
+                can_edit=False,
+                can_delete=False,
+            )
+            for r in rows
+        ]
+
     def library_items(self, project_id: str, parent_id: str | None) -> list[LibraryItemRow]:
         if parent_id is None:
             sql = (
@@ -120,7 +167,9 @@ class ProjectRepo:
                 sql + " AND i.deleted_at IS NULL ORDER BY i.kind DESC,i.name_key,i.library_item_id",
                 args,
             ).fetchall()
-        return map_rows(rows, LibraryItemRow)
+        return (self.assets(project_id) if parent_id is None else []) + map_rows(
+            rows, LibraryItemRow
+        )
 
     def search_library(
         self, project_id: str, query: str, offset: int, limit: int
@@ -135,10 +184,15 @@ class ProjectRepo:
                     ON i.parent_id=a.item_id WHERE i.deleted_at IS NULL
                 ) SELECT i.* FROM library_items i JOIN accessible a ON i.library_item_id=a.item_id
                 WHERE i.kind='file' AND i.name_key LIKE ? ESCAPE '!'
-                ORDER BY i.updated_at DESC,i.library_item_id DESC LIMIT ? OFFSET ?""",
-                (project_id, "%" + escaped + "%", limit, offset),
+                ORDER BY i.updated_at DESC,i.library_item_id DESC LIMIT ?""",
+                (project_id, "%" + escaped + "%", limit + offset),
             ).fetchall()
-        return map_rows(rows, LibraryItemRow)
+        hits = map_rows(rows, LibraryItemRow) + [
+            a for a in self.assets(project_id) if query.casefold() in a.name.casefold()
+        ]
+        return sorted(hits, key=lambda a: (a.updated_at, a.id), reverse=True)[
+            offset : offset + limit
+        ]
 
     def library_file(self, project_id: str, item_id: str) -> LibraryItemRow | None:
         with self._db.connect() as conn:
@@ -147,7 +201,10 @@ class ProjectRepo:
                 "AND EXISTS (SELECT 1 FROM allowed)",
                 (item_id, project_id, item_id),
             ).fetchone()
-        return LibraryItemRow.from_row(row) if row else None
+        if row:
+            return LibraryItemRow.from_row(row)
+        assets = self.assets(project_id, item_id)
+        return assets[0] if assets else None
 
     def create_invite(
         self, project_id: str, inviter: int, digest: str, role: str, mode: str, expires: int

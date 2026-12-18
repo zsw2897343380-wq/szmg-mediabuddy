@@ -123,3 +123,28 @@ export function resolvePluginUiData(
   }
   return parsed.isJson ? parsed.raw : output;
 }
+
+export type ProposedChange = {
+  id: string;
+  name: string;
+  project_id: string | null;
+  line: number;
+  before: string;
+  after: string;
+  base: string;
+  shared?: boolean;
+  kind: "revision_proposal";
+};
+export function proposedChange(output: unknown): ProposedChange | null {
+  const r = output as { status: number; body: ProposedChange } | null;
+  const p = r?.body;
+  return r?.status === 200 &&
+    p?.kind === "revision_proposal" &&
+    [p.id, p.name, p.before, p.after, p.base].every(
+      (x) => typeof x === "string",
+    ) &&
+    typeof p.line === "number" &&
+    (p.project_id === null || typeof p.project_id === "string")
+    ? p
+    : null;
+}

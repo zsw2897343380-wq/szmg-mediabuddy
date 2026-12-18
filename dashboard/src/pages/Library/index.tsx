@@ -55,6 +55,10 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { maxReferences } from "../../utils/mediaReference";
 import { setPendingPrefillAttachments } from "../Chat/hooks/chatStore";
 import { inferKindFromNameAndMime } from "../Chat/utils/chatAttachments";
+import ImportTree from "../../components/ImportTree";
+import OrganizeFiles from "../../components/OrganizeFiles";
+import LibrarySearch from "../../components/LibrarySearch";
+import RevisionDialog from "../../components/RevisionDialog";
 import LibraryPreview from "./LibraryPreview";
 import LibraryShareDialog from "./LibraryShareDialog";
 import LibraryMoveDialog from "./LibraryMoveDialog";
@@ -123,6 +127,7 @@ export default function LibraryPage() {
   const [agentId, setAgentId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState("");
+  const [versionItem, setVersionItem] = useState<string>();
   const [preview, setPreview] = useState<LibraryItem | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -567,6 +572,10 @@ export default function LibraryPage() {
                 )}
                 {!trash && (
                   <div className={styles.toolbarActions}>
+                    {canCreate && view === "mine" && (
+                      <ImportTree parent={parentId ?? null} refresh={refresh} />
+                    )}
+                    <LibrarySearch key={parentId || view} folder={parentId} />
                     {view === "spaces" && !parentId ? (
                       <Button
                         type="primary"
@@ -669,6 +678,13 @@ export default function LibraryPage() {
               )}
               {selected.length > 0 && (
                 <>
+                  <OrganizeFiles
+                    items={selected}
+                    refresh={() => {
+                      setSelected([]);
+                      refresh();
+                    }}
+                  />
                   <strong aria-live="polite">
                     {t("library.selectedCount", { count: selected.length })}
                   </strong>
@@ -991,6 +1007,10 @@ export default function LibraryPage() {
                                         ...(item.kind === "file"
                                           ? [
                                               {
+                                                key: "versions",
+                                                label: t("revision.history"),
+                                              },
+                                              {
                                                 key: "chat",
                                                 label: t("library.addToChat"),
                                               },
@@ -1035,7 +1055,9 @@ export default function LibraryPage() {
                                           : []),
                                       ],
                                       onClick: ({ key }) => {
-                                        if (key === "download")
+                                        if (key === "versions")
+                                          setVersionItem(item.id);
+                                        else if (key === "download")
                                           void download(item);
                                         else if (key === "share")
                                           setShareItem(item);
@@ -1117,6 +1139,13 @@ export default function LibraryPage() {
           )}
         </div>
       </div>
+      {versionItem && (
+        <RevisionDialog
+          id={versionItem}
+          changed={refresh}
+          close={() => setVersionItem(undefined)}
+        />
+      )}
       {shareItem && (
         <LibraryShareDialog
           key={shareItem.id}

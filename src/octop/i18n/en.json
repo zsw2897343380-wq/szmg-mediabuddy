@@ -615,6 +615,8 @@
     "LIBRARY_ITEM_NOT_FOUND": "Library file or folder not found.",
     "LIBRARY_DRAFT_EMPTY": "No completed reply was found. Provide the article text or save from the reply instead.",
     "LIBRARY_NAME_INVALID": "Enter a valid file or folder name (up to 255 characters, without path separators or control characters).",
+    "LIBRARY_PATCH_INVALID": "Provide a unique original passage and a different replacement.",
+    "LIBRARY_VERSION_CONFLICT": "A newer revision exists. Refresh and compare before submitting again.",
     "LIBRARY_NAME_TAKEN": "A file or folder with this name already exists here.",
     "LIBRARY_PARENT_INVALID": "The destination folder is unavailable.",
     "KNOWLEDGE_FORBIDDEN": "You do not have access to this knowledge base.",

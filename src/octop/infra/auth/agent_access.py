@@ -34,6 +34,8 @@ _DENIED_SEGMENTS = frozenset({"password", "reset-password", "mfa", "passkey", "p
 # General settings endpoints that can also change TLS or sign-in security
 # (``config.json`` form and raw text, captcha, WebAuthn). Agents may read them.
 _DENIED_WRITE_PREFIXES = (
+    "/api/library/organize",
+    "/api/library/versions",
     "/api/admin/app-config",
     "/api/settings/captcha",
     "/api/settings/webauthn",
@@ -71,6 +73,13 @@ def agent_request_allowed(method: str, path: str) -> bool:
     if not path.startswith("/api/") or ".." in path:
         return False
     verb = method.upper()
+    if (
+        verb == "POST"
+        and path.startswith("/api/projects/")
+        and "/library/" in path
+        and path.rstrip("/").endswith("/submit")
+    ):
+        return False
     if verb in READ_METHODS and path in _ALLOWED_READS:
         return True
     if any(path == p.rstrip("/") or path.startswith(p) for p in _DENIED_PREFIXES):

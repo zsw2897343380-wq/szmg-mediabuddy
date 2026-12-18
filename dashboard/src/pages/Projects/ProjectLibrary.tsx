@@ -1,3 +1,5 @@
+import LibrarySearch from "../../components/LibrarySearch";
+import RevisionDialog from "../../components/RevisionDialog";
 import { useEffect, useState } from "react";
 import { Alert, Button, Pagination, Popconfirm, Spin } from "antd";
 import { ArrowLeft, File, Folder, Plus } from "lucide-react";
@@ -33,6 +35,7 @@ export default function ProjectLibrary({
     total: number;
     canManage: boolean;
   }>();
+  const [versionItem, setVersionItem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<{ cause: unknown }>();
 
@@ -76,7 +79,7 @@ export default function ProjectLibrary({
   }
 
   async function act(
-    action: "bind" | "unbind" | "download",
+    action: "submit" | "bind" | "unbind" | "download",
     item: ProjectLibraryItem,
   ) {
     if (busy) return;
@@ -107,6 +110,7 @@ export default function ProjectLibrary({
           <h2>{t(picking ? "mediaReference.mine" : "projectLibrary.title")}</h2>
           <p>{t(picking ? "projectLibrary.warning" : "projectLibrary.hint")}</p>
         </div>
+        {!picking && <LibrarySearch key={projectId} project={projectId} />}
         {picking ? (
           <Button disabled={busy} onClick={() => navigate([], false)}>
             {t("library.cancel")}
@@ -125,6 +129,14 @@ export default function ProjectLibrary({
           )
         )}
       </div>
+      {versionItem && (
+        <RevisionDialog
+          id={versionItem}
+          project={projectId}
+          changed={() => setRevision((n) => n + 1)}
+          close={() => setVersionItem(undefined)}
+        />
+      )}
       {parent && (
         <div className={styles.linkedRow}>
           <Button
@@ -176,11 +188,17 @@ export default function ProjectLibrary({
           ) : (
             <span>
               <File size={16} />
+              {item.project_owned && t("projectLibrary.owned")}
               {item.name}
             </span>
           )}
           {!picking && item.kind === "file" && (
             <>
+              {item.project_owned && (
+                <Button size="small" onClick={() => setVersionItem(item.id)}>
+                  {t("revision.history")}
+                </Button>
+              )}
               {onReference && (
                 <Button
                   size="small"
@@ -200,7 +218,19 @@ export default function ProjectLibrary({
               </Button>
             </>
           )}
-          {!readOnly &&
+          {picking && !readOnly && item.can_manage && item.kind === "file" && (
+            <Popconfirm
+              title={t("projectLibrary.submitHint", { name: item.name })}
+              onConfirm={() => act("submit", item)}
+              disabled={busy}
+            >
+              <Button size="small" disabled={busy}>
+                {t("projectLibrary.submit")}
+              </Button>
+            </Popconfirm>
+          )}
+          {!item.project_owned &&
+            !readOnly &&
             (picking ? item.can_manage : listing.canManage && !parent) && (
               <Popconfirm
                 title={t(

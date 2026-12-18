@@ -46,6 +46,9 @@ async def test_conversation_drafts(env_with_provider):
                         "title": "Source",
                         "kind": "library",
                         "sourceId": "source",
+                        "revisionId": "rev-old",
+                        "paragraph": 3,
+                        "offset": 155,
                         "fields": {"secret": "raw"},
                     }
                 ]
@@ -120,8 +123,36 @@ async def test_conversation_drafts(env_with_provider):
     snapshot = json.loads(refreshed.split("scope\n")[1])["snapshots"][0]
     assert doc["content"] in snapshot["fields"].values()
     assert doc["content"] == "# Article\nBody"
-    assert doc["sources"] == [{"kind": "library", "title": "Source", "source_id": "source"}]
+    assert doc["sources"] == [
+        {
+            "kind": "library",
+            "title": "Source",
+            "source_id": "source",
+            "version_id": "rev-old",
+            "offset": 155,
+            "paragraph": 3,
+        }
+    ]
     assert doc["message_id"] == "ai"
+    services.thread_message_repo.append_if_ready(
+        "article",
+        [
+            ThreadMessageInput(f"later-{i}", "tool", '{"data":{"content":"later"}}', 2)
+            for i in range(105)
+        ],
+    )
+    temporary = await client.post(
+        ROOT,
+        headers=owner,
+        json={
+            "title": "Stream",
+            "thread_id": "article",
+            "message_id": "ui-generated",
+            "content": doc["content"],
+        },
+    )
+    recovered = await invoke(ROOT + "/" + temporary.json()["id"])
+    assert recovered["message_id"] == "ai" and recovered["sources"] == doc["sources"]
     echoed = await invoke(ROOT, {"title": "Echo", "content": "# Article\n\nBody"})
     restored = await invoke(ROOT + "/" + echoed["id"])
     assert restored["content"] == doc["content"]

@@ -336,16 +336,21 @@ class LibraryService:
         self.visit(owner_id, item_id)
         return row, content
 
-    def read_original(self, row: LibraryItemRow) -> bytes:
+    def read_original(self, row: LibraryItemRow, version_id: str | None = None) -> bytes:
         """Read an already authorized active file without recording an owner visit."""
         item_id = row.id
         if row.kind != "file" or row.deleted_at is not None:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
         try:
+            payload = self._repo.payload(item_id, version_id)
+            if payload is not None:
+                return payload
+            if row.project_owned:
+                raise FileNotFoundError
             if self._files.repo.get(item_id):
                 content = self._files.read(item_id)[1]
             else:
                 content = self._blobs.read(row.owner_user_id, item_id)
-        except FileNotFoundError as exc:
+        except (FileNotFoundError, LookupError) as exc:
             raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
         return content

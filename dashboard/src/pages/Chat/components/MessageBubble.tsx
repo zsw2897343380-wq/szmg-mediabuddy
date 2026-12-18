@@ -1,8 +1,11 @@
 import { ReferenceCard } from "../../../components/MediaReference";
 import { readReference, withReference } from "../../../utils/mediaReference";
 import { memo, useMemo, useState, useCallback, useRef, useEffect } from "react";
-import { SaveReply, DraftCard } from "./SaveReply";
-import { savedDraft } from "../../../plugins/toolRenderers/parseToolOutput";
+import { SaveReply, DraftCard, ProposalCard } from "./SaveReply";
+import {
+  proposedChange,
+  savedDraft,
+} from "../../../plugins/toolRenderers/parseToolOutput";
 import { Image, Tooltip } from "antd";
 import { message as antMessage } from "@/utils/antdMessage";
 
@@ -520,6 +523,8 @@ export function ToolDetailsInline({
     </div>
   ) : null;
 
+  const patch = toolData.name === "octop_api" && proposedChange(parsed.raw);
+  if (patch) return <ProposalCard patch={patch} />;
   const saved = toolData.name === "octop_api" && savedDraft(parsed.raw);
   if (saved) return <DraftCard item={saved} />;
   if (isDocked) {

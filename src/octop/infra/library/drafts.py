@@ -18,6 +18,7 @@ from octop.infra.gateway.process.message_keys import STREAM_ERROR_FLAG
 from octop.infra.gateway.threads import thread_visible_to
 from octop.infra.library.live_references import BATCH_MARKER, SINGLE_MARKER
 from octop.infra.library.service import LibraryService, _name
+from octop.infra.library.versions import Versions
 from octop.infra.projects import ProjectLibraryItem, ProjectService
 from octop.infra.users.access import user_may_access_agent
 from octop.infra.users.identity import User
@@ -71,6 +72,9 @@ class DraftSource(BaseModel):
     kind: str
     title: str
     source_id: str | None = None
+    version_id: str | None = None
+    paragraph: int | None = None
+    offset: int | None = None
 
 
 class DraftReceipt(BaseModel):
@@ -83,6 +87,11 @@ class DraftReceipt(BaseModel):
 
 
 class DraftDetails(BaseModel):
+    offset: int
+    next_offset: int | None
+    paragraph: int
+    total: int
+    version_id: str
     id: str
     title: str
     content: str
@@ -117,6 +126,9 @@ def _sources(text: str) -> list[DraftSource]:
         DraftSource(
             kind=str(item["kind"])[:50],
             title=str(item["title"])[:255],
+            version_id=item.get("revisionId") if isinstance(item.get("revisionId"), str) else None,
+            paragraph=item.get("paragraph") if type(item.get("paragraph")) is int else None,
+            offset=item.get("offset") if type(item.get("offset")) is int else None,
             source_id=str(item["sourceId"])[:512] if item.get("sourceId") else None,
         )
         for item in items[:8]
@@ -192,19 +204,39 @@ class DraftService:
             return None
         return thread.agent_id
 
-    def read(self, item_id: str, project_id: str | None, offset: int, limit: int) -> DraftDetails:
-        if project_id:
-            doc = self.projects.library_reference(project_id, self.user, item_id)
-        else:
-            from octop.infra.references import document_reference
-
-            row, data = self.library.download(self.user.id, item_id)
-            doc = document_reference(row.name, data)
+    def read(
+        self,
+        item_id: str,
+        project_id: str | None,
+        offset: int,
+        limit: int,
+        version_id: str | None = None,
+        paragraph: int | None = None,
+    ) -> DraftDetails:
+        if project_id and self.projects.library_role(project_id, self.user) == "viewer":
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        versions = Versions(self.services, self.user, item_id, project_id)
+        version_id = version_id or versions.history().versions[0].version_id
+        text = versions.extracted(version_id)
+        if paragraph:
+            offset = 0
+            for _ in range(paragraph - 1):
+                end = text.find("\n", offset)
+                if end < 0:
+                    offset = len(text)
+                    break
+                offset = end + 1
+        end = offset + limit
         result = DraftDetails(
+            version_id=version_id,
+            offset=offset,
+            next_offset=end if end < len(text) else None,
+            total=len(text),
+            paragraph=text.count("\n", 0, offset) + 1,
             id=item_id,
-            title=doc.title,
-            content=doc.content[offset : offset + limit],
-            truncated=doc.truncated or offset + limit < len(doc.content),
+            title=versions.row.name,
+            content=text[offset:end],
+            truncated=end < len(text),
             source_id=f"project-library:{project_id}:{item_id}" if project_id else item_id,
         )
         origin = self.services.library_repo.draft_origin(self.user.id, item_id)
@@ -230,11 +262,14 @@ class DraftService:
         if body.thread_id:
             if not self._thread_agent(body.thread_id):
                 raise OctopError.localized(ErrorCode.FORBIDDEN)
-            rows, _ = self.services.thread_message_repo.page(body.thread_id, limit=100)
-            for row in reversed(rows):
+            # Streamed dashboard IDs can be temporary. Only fall back to an
+            # unambiguous text match within this already-authorized thread.
+            candidate: str | None = None
+            ambiguous = False
+            for row in self.services.thread_message_repo.newest_first(body.thread_id):
                 if not matched and row.role not in ("ai", "assistant"):
                     continue
-                if not matched and message_id and message_id != row.message_id:
+                if not matched and message_id and message_id != row.message_id and text is None:
                     continue
                 wire = json.loads(row.message_json)
                 data = wire.get("data", wire)
@@ -262,9 +297,18 @@ class DraftService:
                     r"\n{2,}", "\n", text.strip()
                 ):
                     continue
+                if message_id and message_id != row.message_id:
+                    if row.message_id:
+                        ambiguous = candidate is not None
+                        candidate = row.message_id
+                    continue
                 text = content
                 message_id = row.message_id
                 matched = True
+            if not matched and candidate and not ambiguous:
+                return self._reply(
+                    body.model_copy(update={"message_id": candidate, "content": None})
+                )
         visible = re.sub(r"<think>.*?(?:</think>|\Z)", "", text or "", flags=re.S).strip()
         if not visible or re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", visible):
             raise OctopError.localized(ErrorCode.LIBRARY_DRAFT_EMPTY)

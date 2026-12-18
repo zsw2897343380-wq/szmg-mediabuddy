@@ -15,7 +15,7 @@ class DocumentReference(BaseModel):
     truncated: bool
 
 
-def document_reference(name: str, content: bytes) -> DocumentReference:
+def document_text(name: str, content: bytes) -> str:
     if len(content) > 10 * 1024 * 1024:
         raise OctopError.localized(ErrorCode.ATTACHMENT_TOO_LARGE, max_mb=10)
     suffix = Path(name).suffix.lower()
@@ -47,4 +47,9 @@ def document_reference(name: str, content: bytes) -> DocumentReference:
             raise OctopError.localized(ErrorCode.ATTACHMENT_UNSUPPORTED_TYPE) from exc
     if not text or "\x00" in text:
         raise OctopError.localized(ErrorCode.ATTACHMENT_UNSUPPORTED_TYPE)
+    return text
+
+
+def document_reference(name: str, content: bytes) -> DocumentReference:
+    text = document_text(name, content)
     return DocumentReference(title=name, content=text[:20000], truncated=len(text) > 20000)

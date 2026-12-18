@@ -1,3 +1,5 @@
+import type { ProposedChange } from "../../../plugins/toolRenderers/parseToolOutput";
+import { revisions } from "../../../api/modules/versions";
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Button, Checkbox, Input, Modal, Select, Space } from "antd";
@@ -7,11 +9,12 @@ import { useAgent } from "../../../context/AgentContext";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import {
   draftsApi,
+  readPassage,
   type DraftDetails,
   type DraftProject,
   type DraftReceipt,
 } from "../../../api/modules/drafts";
-import { apiErrorMessage } from "../../../utils/apiError";
+import { apiErrorMessage, parseApiError } from "../../../utils/apiError";
 import styles from "../index.module.less";
 
 export function DraftCard({ item }: { item: DraftReceipt }) {
@@ -20,11 +23,15 @@ export function DraftCard({ item }: { item: DraftReceipt }) {
   const navigate = useNavigate();
   const { agentId } = useParams();
   const [open, setOpen] = useState(false);
+  const [pin, setPin] = useState(false);
+  const [origin, setOrigin] = useState<DraftDetails>();
   const [details, setDetails] = useState<DraftDetails>();
   const [error, setError] = useState("");
   async function preview() {
     setOpen(true);
     setError("");
+    setPin(false);
+    setOrigin(undefined);
     setDetails(undefined);
     try {
       setDetails(await draftsApi.read(item));
@@ -60,6 +67,7 @@ export function DraftCard({ item }: { item: DraftReceipt }) {
                         {
                           id: item.id,
                           name: details.title,
+                          pinnedVersion: pin ? details.version_id : undefined,
                           projectId: item.project_id,
                         },
                       ],
@@ -77,6 +85,9 @@ export function DraftCard({ item }: { item: DraftReceipt }) {
           <p role="alert">{error}</p>
         ) : details ? (
           <>
+            <Checkbox checked={pin} onChange={(e) => setPin(e.target.checked)}>
+              {t("revision.pin")}
+            </Checkbox>
             {details.agent_id && details.thread_id && (
               <Button
                 type="link"
@@ -96,7 +107,40 @@ export function DraftCard({ item }: { item: DraftReceipt }) {
             {details.sources.length > 0 && (
               <p>
                 {t("drafts.sources")} ·{" "}
-                {details.sources.map((s) => s.title).join(" · ")}
+                {details.sources.map((s, i) =>
+                  s.version_id && s.source_id ? (
+                    <Button
+                      key={i}
+                      type="link"
+                      onClick={() => {
+                        const parts = s.source_id!.split(":");
+                        const project = parts[0] === "project-library";
+                        setOrigin(undefined);
+                        void readPassage(
+                          project ? parts[2] : s.source_id!,
+                          project ? parts[1] : null,
+                          s.version_id!,
+                          s.offset ?? 0,
+                        )
+                          .then(setOrigin)
+                          .catch((e) =>
+                            setError(
+                              apiErrorMessage(e, t("library.actionFailed"), t),
+                            ),
+                          );
+                      }}
+                    >
+                      {s.title} · {t("revision.line", { n: s.paragraph || 1 })}
+                    </Button>
+                  ) : (
+                    <span key={i}> {s.title} </span>
+                  ),
+                )}
+                {origin && (
+                  <span style={{ display: "block", whiteSpace: "pre-wrap" }}>
+                    {origin.content}
+                  </span>
+                )}
               </p>
             )}
             <div
@@ -279,5 +323,71 @@ export function SaveReply({
         </Modal>
       )}
     </>
+  );
+}
+
+export function ProposalCard({ patch: p }: { patch: ProposedChange }) {
+  const { t } = useTranslation();
+  const [status, setStatus] = useState(""),
+    [error, setError] = useState("");
+  async function approve() {
+    setStatus("busy");
+    try {
+      await revisions(p.id, p.project_id || undefined).confirm({
+        base: p.base,
+        before: p.before,
+        after: p.after,
+      });
+      setStatus("applied");
+      setError("");
+    } catch (e) {
+      setStatus("");
+      setError(
+        parseApiError(e)?.code === "LIBRARY_VERSION_CONFLICT"
+          ? t("revision.conflictCard")
+          : apiErrorMessage(e, t("library.actionFailed"), t),
+      );
+    }
+  }
+  return (
+    <div
+      style={{
+        border: "1px solid currentColor",
+        borderRadius: 12,
+        padding: 16,
+        overflowWrap: "anywhere",
+        whiteSpace: "pre-wrap",
+      }}
+    >
+      <strong>
+        {p.name} ·{" "}
+        {p.project_id || t(p.shared ? "revision.visibleShared" : "drafts.mine")}{" "}
+        · {t("revision.line", { n: p.line })}
+      </strong>
+      <p>
+        <del>{p.before}</del>
+      </p>
+      <p>
+        <ins>{p.after}</ins>
+      </p>
+      <p>{t("revision.scope")}</p>
+      {error && <p role="alert">{error}</p>}
+      {status && status !== "busy" ? (
+        t("revision." + status)
+      ) : (
+        <Space>
+          <Button disabled={!!status} onClick={() => setStatus("cancelled")}>
+            {t("revision.cancel")}
+          </Button>
+          <Button
+            type="primary"
+            loading={status === "busy"}
+            onClick={() => void approve()}
+          >
+            {t("revision.apply")}
+          </Button>
+        </Space>
+      )}
+    </div>
   );
 }

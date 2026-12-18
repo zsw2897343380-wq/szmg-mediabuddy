@@ -23,7 +23,27 @@ from octop.infra.library.drafts import (
     DraftService,
     SaveDraft,
 )
+from octop.infra.library.organize import (
+    Filing,
+    ImportResult,
+    Suggestion,
+    apply_filing,
+    import_entry,
+    suggest,
+)
+from octop.infra.library.search import Hit, SearchQuery, search
 from octop.infra.library.service import LibraryService
+from octop.infra.library.versions import (
+    Change,
+    Compare,
+    History,
+    Patch,
+    Proposal,
+    Revision,
+    Versions,
+    confirm,
+    propose,
+)
 from octop.infra.projects import ProjectLibraryItem
 from octop.infra.references import DocumentReference, document_reference
 from octop.infra.server import OctopServer
@@ -200,7 +220,7 @@ async def library_reference(
 @router.get(
     "/artifacts/reference",
     summary="Extract a chat reference from a workspace document",
-    description="Requires a running workspace and owner permissions and excludes internal files. Returns up to 20,000 characters.",
+    description="Requires a running workspace and owner permissions and excludes internal files. Returns up to 20,000 characters per page. Pass version_id with next_offset as offset, or a one-based paragraph.",
 )
 async def artifact_reference(
     agent_id: str,
@@ -585,13 +605,15 @@ async def search_drafts(
     "/drafts/{item_id}",
     summary="Read a draft and its private source references",
     response_model=DraftDetails,
-    description="Returns up to 20,000 characters. Only the owner with current access to the original thread receives provenance.",
+    description="Returns up to 20,000 characters per page. Pass version_id with next_offset as offset, or a one-based paragraph. Only the owner with current access to the original thread receives provenance.",
 )
 async def read_draft(
     item_id: str,
     response: Response,
     project_id: str | None = Query(None, min_length=1),
-    offset: int = Query(0, ge=0, le=20000),
+    offset: int = Query(0, ge=0),
+    version_id: str | None = Query(None, min_length=1),
+    paragraph: int | None = Query(None, ge=1),
     limit: int = Query(20000, ge=1, le=20000),
     user: User = Depends(current_user),
     server: OctopServer = Depends(get_server),
@@ -599,7 +621,13 @@ async def read_draft(
     assert server.services is not None
     response.headers["Cache-Control"] = "private, no-store"
     return await asyncio.to_thread(
-        DraftService(server.services, user).read, item_id, project_id, offset, limit
+        DraftService(server.services, user).read,
+        item_id,
+        project_id,
+        offset,
+        limit,
+        version_id,
+        paragraph,
     )
 
 
@@ -615,3 +643,141 @@ async def save_draft(
 ) -> DraftReceipt:
     assert server.services is not None and server.app_runtime is not None
     return await DraftService(server.services, user).save(body, server.app_runtime.agent_registry)
+
+
+async def _versions(
+    item_id: str,
+    project_id: str | None = None,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> Versions:
+    assert server.services is not None
+    return await asyncio.to_thread(Versions, server.services, user, item_id, project_id)
+
+
+@router.get(
+    "/versions/{item_id}", summary="List accessible revisions, newest first", response_model=History
+)
+async def history(v: Versions = Depends(_versions)) -> History:
+    return await asyncio.to_thread(v.history)
+
+
+@router.get(
+    "/versions/{item_id}/compare", summary="Compare two text revisions", response_model=Compare
+)
+async def compare(base: str, other: str, v: Versions = Depends(_versions)) -> Compare:
+    return await asyncio.to_thread(v.compare, base, other)
+
+
+@router.get(
+    "/versions/{item_id}/file", summary="Download an authorized revision", response_class=Response
+)
+async def revision_file(version: str, v: Versions = Depends(_versions)) -> Response:
+    data = await asyncio.to_thread(v.read, version)
+    return Response(
+        data,
+        media_type="application/octet-stream",
+        headers={
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": content_disposition(v.row.name, disposition="attachment"),
+        },
+    )
+
+
+@router.post(
+    "/versions/{item_id}",
+    summary="Save edited text or restore a revision as a new head",
+    response_model=Revision,
+    status_code=201,
+)
+async def change_revision(body: Change, v: Versions = Depends(_versions)) -> Revision:
+    return await asyncio.to_thread(v.change, body)
+
+
+@router.post(
+    "/versions/{item_id}/upload",
+    summary="Upload a replacement without overwriting history",
+    response_model=Revision,
+    status_code=201,
+)
+async def upload_revision(
+    file: UploadFile = File(...), base: str = Form(...), v: Versions = Depends(_versions)
+) -> Revision:
+    data = await read_upload_capped(file, max_bytes=v.services.config.max_upload_bytes)
+    return await asyncio.to_thread(v.commit, base, data, "upload", "")
+
+
+@router.post(
+    "/drafts/{item_id}/propose",
+    summary="Preview a unique replacement without changing the document",
+    response_model=Proposal,
+)
+async def preview_patch(body: Patch, v: Versions = Depends(_versions)) -> Proposal:
+    return await asyncio.to_thread(propose, v, body)
+
+
+@router.post(
+    "/versions/{item_id}/confirm",
+    summary="Confirm a reviewed patch in the dashboard",
+    response_model=Revision,
+    status_code=201,
+)
+async def confirm_patch(body: Patch, v: Versions = Depends(_versions)) -> Revision:
+    return await asyncio.to_thread(confirm, v, body)
+
+
+@router.get(
+    "/search",
+    summary="Find current authorized passages by content or filename",
+    response_model=list[Hit],
+)
+async def search_library(
+    response: Response,
+    query: SearchQuery = Query(),
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> list[Hit]:
+    assert server.services is not None
+    response.headers["Cache-Control"] = "private, no-store"
+    return await asyncio.to_thread(search, server.services, user, query)
+
+
+@router.get(
+    "/organize/{item_id}",
+    response_model=Suggestion,
+    summary="Preview personal tags, filing and duplicates",
+)
+async def filing_preview(response: Response, v: Versions = Depends(_versions)) -> Suggestion:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await asyncio.to_thread(suggest, v)
+
+
+@router.post(
+    "/organize/{item_id}",
+    status_code=204,
+    summary="Save reviewed metadata and destination for one current version",
+)
+async def file_document(body: Filing, v: Versions = Depends(_versions)) -> Response:
+    await asyncio.to_thread(apply_filing, v, body)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/organize/import/tree",
+    response_model=ImportResult,
+    summary="Preview or import a file under its relative directory in private storage",
+)
+async def import_tree(
+    path: str = Form(..., max_length=4096),
+    file: UploadFile = File(...),
+    parent: str | None = Form(None),
+    commit: bool = Form(False),
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> ImportResult:
+    assert server.services is not None
+    content = await read_upload_capped(file, max_bytes=server.services.config.max_upload_bytes)
+    return await asyncio.to_thread(
+        import_entry, server.services, user.id, path, parent, content, commit
+    )

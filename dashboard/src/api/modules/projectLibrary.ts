@@ -4,7 +4,7 @@ import type { LibraryItem } from "./library";
 export type ProjectLibraryItem = Pick<
   LibraryItem,
   "id" | "name" | "kind" | "size_bytes" | "mime_type" | "updated_at"
->;
+> & { project_owned?: boolean };
 
 const root = (projectId: string) =>
   "/projects/" + encodeURIComponent(projectId) + "/library";
@@ -18,6 +18,8 @@ export const projectLibraryApi = {
         (parentId ? "?" + new URLSearchParams({ parent_id: parentId }) : ""),
       { signal, cache: "no-store" },
     ),
+  submit: (projectId: string, itemId: string) =>
+    request<void>(item(projectId, itemId) + "/submit", { method: "POST" }),
   bind: (projectId: string, itemId: string) =>
     request<void>(item(projectId, itemId), { method: "PUT" }),
   unbind: (projectId: string, itemId: string) =>

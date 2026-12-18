@@ -95,6 +95,7 @@ class ProjectApplication(BaseModel):
 
 
 class ProjectLibraryItem(BaseModel):
+    project_owned: bool = False
     model_config = ConfigDict(from_attributes=True)
     id: str
     name: str
@@ -127,6 +128,9 @@ class ProjectService:
             return "owner"
         return self._repo.member_role(project.agent_id, user.id) or "editor"
 
+    def library_role(self, project_id: str, user: User) -> str:
+        return self._role(self._project(project_id, user), user)
+
     def require_manager(self, project_id: str, user: User) -> None:
         if self._role(self._project(project_id, user), user) not in ("owner", "admin"):
             raise OctopError.localized(ErrorCode.FORBIDDEN)
@@ -138,6 +142,19 @@ class ProjectService:
             items=[ProjectLibraryItem.model_validate(row) for row in rows],
             can_manage=role in ("owner", "admin"),
         )
+
+    def submit_asset(self, project_id: str, user: User, item_id: str) -> None:
+        self.require_manager(project_id, user)
+        repo = self._services.library_repo
+        item = repo.get(user.id, item_id)
+        if not item or item.owner_user_id != user.id or item.kind != "file":
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
+        version = repo.versions(item_id)[0]["version_id"]
+        content = LibraryService(self._services).read_original(item, version)
+        try:
+            self._repo.submit_asset(project_id, user.id, item, version, content)
+        except FileExistsError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_NAME_TAKEN) from exc
 
     def bind_library(self, project_id: str, user: User, item_id: str) -> None:
         self.require_manager(project_id, user)

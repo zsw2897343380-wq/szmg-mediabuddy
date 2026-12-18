@@ -18,6 +18,9 @@ async def test_project_library_permissions_and_live_references(env_with_provider
     owner = await create_user(client, admin, username="bound_owner")
     member = await create_user(client, admin, username="bound_member")
     uid = await resolve_user_id(client, admin, "bound_member")
+    from octop.infra.auth.agent_access import agent_request_allowed
+
+    assert not agent_request_allowed("POST", "/api/projects/p/library/f/submit")
     actor = User(uid, "bound_member", "user", None)
     project = (
         await client.post(
@@ -53,7 +56,23 @@ async def test_project_library_permissions_and_live_references(env_with_provider
     file = await upload(owner, "notes.txt", folder)
     url = root + "/" + file
     assert (await client.get(root, headers=member)).status_code == 403
+    await role("admin")
+    own = await upload(member, "contribution.txt")
+    assert (await client.post(root + "/" + private + "/submit", headers=member)).status_code == 404
+    assert (await client.post(root + "/" + own + "/submit", headers=member)).status_code == 204
+    asset = next(
+        i for i in (await client.get(root, headers=member)).json()["items"] if i["project_owned"]
+    )
+    assert asset["id"] != own
+    assert (await client.delete("/api/library/items/" + own, headers=member)).status_code == 204
+    assert (await client.delete("/api/library/trash/" + own, headers=member)).status_code == 204
     await role("viewer")
+    assert (
+        await client.get(root + "/" + asset["id"] + "/download", headers=owner)
+    ).content == b"current"
+    assert (
+        await client.get("/api/library/items/" + asset["id"] + "/file", headers=member)
+    ).status_code == 404
     assert (await client.get(root, headers=member)).json()["can_manage"] is False
     assert [
         item["id"]
@@ -104,7 +123,7 @@ async def test_project_library_permissions_and_live_references(env_with_provider
     assert (await client.post(move, headers=owner, json={"parent_id": folder})).is_success
     original = f"/api/library/items/{folder}"
     assert (await client.delete(original, headers=owner)).status_code == 204
-    assert (await client.get(root, headers=member)).json()["items"] == []
+    assert (await client.get(root, headers=member)).json()["items"] == [asset]
     with pytest.raises(OctopError):
         refresh()
     assert (await client.post(original + "/restore", headers=owner)).status_code == 200
@@ -126,13 +145,14 @@ async def test_project_library_permissions_and_live_references(env_with_provider
     ).status_code == 204
     assert (await client.get(url + "/download", headers=member)).status_code == 403
     assert [item["id"] for item in (await client.get(root, headers=owner)).json()["items"]] == [
-        file
+        asset["id"],
+        file,
     ]
     with pytest.raises(OctopError):
         refresh()
     assert (await client.delete(original, headers=owner)).status_code == 204
     assert (await client.delete("/api/library/trash/" + folder, headers=owner)).status_code == 204
-    assert (await client.get(root, headers=owner)).json()["items"] == []
+    assert (await client.get(root, headers=owner)).json()["items"] == [asset]
 
 
 async def test_project_library_docs(env):

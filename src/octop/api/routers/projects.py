@@ -401,3 +401,18 @@ async def reference_library(
 ) -> DocumentReference:
     response.headers["Cache-Control"] = "private, no-store"
     return await asyncio.to_thread(_service(server).library_reference, project_id, user, item_id)
+
+
+@router.post(
+    "/library/{item_id}/submit",
+    status_code=204,
+    summary="Submit an independent project-owned copy",
+    description="Managers may submit their own file. The copy remains accessible to the project after the author leaves or deletes the original.",
+)
+async def submit_asset(
+    project_id: str,
+    item_id: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_service(server).submit_asset, project_id, user, item_id)

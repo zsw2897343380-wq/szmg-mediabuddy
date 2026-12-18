@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { Alert, Modal, Spin } from "antd";
 import { projectLibraryApi } from "../api/modules/projectLibrary";
+import { readPassage } from "../api/modules/drafts";
 import { referenceSources } from "../api/modules/referenceSources";
 import { ReferencePicker } from "./ReferencePicker";
 import {
@@ -28,8 +29,11 @@ import styles from "./MediaReference.module.less";
 function CurrentDocument({ snapshot }: { snapshot: MediaSnapshot }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [doc, setDoc] =
-    useState<Awaited<ReturnType<typeof referenceSources.document>>>();
+  const [doc, setDoc] = useState<{
+    title: string;
+    content: string;
+    truncated: boolean;
+  }>();
   const [failed, setFailed] = useState(false);
   const id = snapshot.sourceId;
   const project =
@@ -38,9 +42,18 @@ function CurrentDocument({ snapshot }: { snapshot: MediaSnapshot }) {
     if (!open || !id) return;
     const ctrl = new AbortController();
     const [, projectId, itemId] = id.split(":");
-    const load = project
-      ? projectLibraryApi.reference(projectId, itemId, ctrl.signal)
-      : referenceSources.document(id, undefined, ctrl.signal);
+    const revision = snapshot.pinnedVersion || snapshot.revisionId;
+    const load =
+      revision || snapshot.offset !== undefined
+        ? readPassage(
+            project ? itemId : id,
+            project ? projectId : null,
+            revision || "",
+            snapshot.offset ?? 0,
+          )
+        : project
+        ? projectLibraryApi.reference(projectId, itemId, ctrl.signal)
+        : referenceSources.document(id, undefined, ctrl.signal);
     void load
       .then((result) => {
         if (!ctrl.signal.aborted) setDoc(result);
@@ -49,7 +62,14 @@ function CurrentDocument({ snapshot }: { snapshot: MediaSnapshot }) {
         if (!ctrl.signal.aborted) setFailed(true);
       });
     return () => ctrl.abort();
-  }, [id, open, project]);
+  }, [
+    id,
+    open,
+    project,
+    snapshot.offset,
+    snapshot.revisionId,
+    snapshot.pinnedVersion,
+  ]);
   if (!id || (!project && snapshot.kind !== "library")) return null;
   return (
     <>
@@ -62,7 +82,9 @@ function CurrentDocument({ snapshot }: { snapshot: MediaSnapshot }) {
           setOpen(true);
         }}
       >
-        {t("projectLibrary.latest")}
+        {snapshot.revisionId || snapshot.pinnedVersion
+          ? t("revision.original")
+          : t("projectLibrary.latest")}
       </button>
       {open && (
         <Modal
@@ -75,7 +97,11 @@ function CurrentDocument({ snapshot }: { snapshot: MediaSnapshot }) {
             <Alert type="error" message={t("mediaReference.failed")} />
           ) : doc ? (
             <>
-              <p>{t("projectLibrary.historyHint")}</p>
+              {snapshot.paragraph ? (
+                <p>{t("revision.line", { n: snapshot.paragraph })}</p>
+              ) : (
+                <p>{t("projectLibrary.historyHint")}</p>
+              )}
               {doc.truncated && <strong>{t("mediaReference.excerpt")}</strong>}
               <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                 {doc.content}
@@ -169,7 +195,13 @@ export function useMediaReference(
   const incoming = location.state?.librarySources as
     | {
         userId: number;
-        sources: { id: string; name: string; projectId?: string | null }[];
+        sources: {
+          id: string;
+          name: string;
+          projectId?: string | null;
+          pinnedVersion?: string;
+          offset?: number;
+        }[];
       }
     | undefined;
   const pendingSources = useRef(incoming);
@@ -189,14 +221,18 @@ export function useMediaReference(
     pendingSources.current = undefined;
     setExtra(
       pending.userId === userId
-        ? pending.sources.map(({ id, name, projectId }) => ({
-            kind: projectId ? "project" : "library",
-            sourceId: projectId
-              ? "project-library:" + projectId + ":" + id
-              : id,
-            title: name,
-            fields: { [translate.current("mediaReference.source")]: name },
-          }))
+        ? pending.sources.map(
+            ({ id, name, projectId, pinnedVersion, offset }) => ({
+              pinnedVersion,
+              offset,
+              kind: projectId ? "project" : "library",
+              sourceId: projectId
+                ? "project-library:" + projectId + ":" + id
+                : id,
+              title: name,
+              fields: { [translate.current("mediaReference.source")]: name },
+            }),
+          )
         : [],
     );
   }, [userId, incoming]);

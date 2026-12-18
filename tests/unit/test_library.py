@@ -204,6 +204,25 @@ def test_size_limit_and_file_parent(library) -> None:
     assert error.value.code == ErrorCode.LIBRARY_PARENT_INVALID
 
 
+def test_versions_upgrade_keeps_links_and_grants(library):
+    service, services, alice, bob = library
+    services.agent_repo.create(agent_id="proj", user_id=alice, name="P", kind="project")
+    file = service.upload(alice, "old.txt", None, b"v1")
+    service.share(alice, file.id, "bob", "viewer")
+    service.update(alice, file.id, name=None, favorite=True)
+    assert services.repos.project_repo.bind_library("proj", file.id, alice)
+    with services.db.transaction() as conn:
+        conn.execute("DROP TABLE library_versions")
+        conn.execute("UPDATE _schema_version SET version=41")
+    run_migrations(services.db)
+    run_migrations(services.db)
+    (v,) = services.library_repo.versions(file.id)
+    assert v["revision"] == 1 and v["author"] == "alice"
+    assert service.download(alice, file.id)[0].favorite
+    assert not service.download(bob, file.id)[0].can_edit
+    assert service.read_original(services.repos.project_repo.library_file("proj", file.id)) == b"v1"
+
+
 def test_schema_31_upgrade_preserves_existing_items(library) -> None:
     service, services, alice, _ = library
     file = service.upload(alice, "saved.txt", None, b"saved")
@@ -213,7 +232,7 @@ def test_schema_31_upgrade_preserves_existing_items(library) -> None:
     run_migrations(services.db)
     assert service.download(alice, file.id)[1] == b"saved"
     with services.db.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 41
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 42
 
 
 def test_schema_31_creates_personal_library(library) -> None:
@@ -272,3 +291,38 @@ def test_library_reference_refresh_respects_renames_and_revocation(library) -> N
     service.unshare(alice, file.id, bob)
     with pytest.raises(OctopError):
         refresh_references(services, user, resolved)
+
+
+def test_pinned_and_live_positions(library):
+    from octop.infra.library.versions import Change, Versions
+
+    service, services, alice, _ = library
+    user = User(alice, "alice", "admin", None, locale="en")
+    file = service.upload(alice, "a.txt", None, b"first\nold")
+    v = Versions(services, user, file.id, None)
+    base = v.history().versions[0].version_id
+    v.change(Change(base=base, text="first\nnew"))
+    for pin in [base, None]:
+        msg = (
+            SINGLE_MARKER
+            + "scope\n"
+            + json.dumps(
+                {
+                    "snapshot": {
+                        "kind": "library",
+                        "sourceId": file.id,
+                        "pinnedVersion": pin,
+                        "offset": 6,
+                    },
+                    "allowWeb": False,
+                }
+            )
+        )
+        result = json.loads(refresh_references(services, user, msg).splitlines()[-1])["snapshot"]
+        assert result["paragraph"] == 2 and result["offset"] == 6
+        assert ("old" if pin else "new") in result["fields"].values()
+        assert (result["revisionId"] == base) == bool(pin)
+        service.delete(alice, file.id)
+        with pytest.raises(OctopError):
+            refresh_references(services, user, msg)
+        service.restore(alice, file.id)

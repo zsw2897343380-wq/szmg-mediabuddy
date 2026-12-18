@@ -5,7 +5,13 @@ export const maxReferences = 8;
 export const maxReferenceBytes = 256 * 1024;
 
 export function referenceKey(item: MediaSnapshot) {
-  return item.kind + ":" + (item.sourceId || JSON.stringify(item));
+  return (
+    item.kind +
+    ":" +
+    (item.sourceId || JSON.stringify(item)) +
+    (item.pinnedVersion ? ":" + item.pinnedVersion : "") +
+    (item.offset === undefined ? "" : ":" + item.offset)
+  );
 }
 
 const batchMarker = "\n\n【Octop 业务引用 v2】\n";
@@ -40,6 +46,11 @@ function valid(item: MediaSnapshot) {
     typeof item.title === "string" &&
     item.title.trim() &&
     (item.sourceId === undefined || typeof item.sourceId === "string") &&
+    (item.offset === undefined ||
+      (Number.isSafeInteger(item.offset) && item.offset >= 0)) &&
+    (item.pinnedVersion === undefined ||
+      typeof item.pinnedVersion === "string") &&
+    (item.revisionId === undefined || typeof item.revisionId === "string") &&
     item.fields &&
     typeof item.fields === "object" &&
     !Array.isArray(item.fields) &&

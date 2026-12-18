@@ -8,9 +8,9 @@ import json
 from octop.i18n import tr
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
-from octop.infra.library.service import LibraryService
+from octop.infra.library.versions import Versions
 from octop.infra.projects import ProjectService
-from octop.infra.references import document_reference
+from octop.infra.references import document_text
 from octop.infra.users.identity import User
 
 # Matches dashboard/src/utils/mediaReference.ts. Old non-library snapshots stay intact.
@@ -44,15 +44,40 @@ def refresh_references(services: SharedServices, user: User, text: str) -> str:
             project_id, _, item_id = source.removeprefix("project-library:").partition(":")
             if not project_id or not item_id:
                 raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
-            name, content = ProjectService(services).reference_source(project_id, user, item_id)
+            if ProjectService(services).library_role(project_id, user) == "viewer":
+                raise OctopError.localized(ErrorCode.FORBIDDEN)
+            versions = Versions(services, user, item_id, project_id)
         elif item.get("kind") == "library":
-            row, content = LibraryService(services).download(user.id, source)
-            name = row.name
+            versions = Versions(services, user, source, None)
         else:
             continue
-        doc = document_reference(name, content)
+        pinned = item.get("pinnedVersion")
+        offset = item.get("offset", 0)
+        if (
+            (pinned is not None and (not isinstance(pinned, str) or not pinned))
+            or type(offset) is not int
+            or offset < 0
+        ):
+            raise OctopError.localized(ErrorCode.SLASH_BAD_ARGS)
+        revision = pinned or versions.history().versions[0].version_id
+        name = versions.row.name
+        content = versions.read(revision)
+        body = document_text(name, content)
+        if offset and offset >= len(body):
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
+        excerpt = body[offset : offset + (4000 if "offset" in item else 20000)]
+        position: dict[str, object] = {
+            "revisionId": revision,
+            "paragraph": body.count("\n", 0, offset) + 1,
+        }
+        if pinned:
+            position["pinnedVersion"] = pinned
+        if "offset" in item:
+            position["offset"] = offset
         label = tr(
-            "library_reference.excerpt" if doc.truncated else "library_reference.content",
+            "library_reference.excerpt"
+            if len(excerpt) < len(body)
+            else "library_reference.content",
             user.locale,
         )
         kind = item["kind"]
@@ -62,7 +87,8 @@ def refresh_references(services: SharedServices, user: User, text: str) -> str:
             sourceId=source,
             title=name,
             version=hashlib.sha256(content).hexdigest(),
-            fields={tr("library_reference.source", user.locale): name, label: doc.content},
+            fields={tr("library_reference.source", user.locale): name, label: excerpt},
+            **position,
         )
         changed = True
     if not changed:

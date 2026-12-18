@@ -205,3 +205,58 @@ export const libraryApi = {
     );
   },
 };
+
+export interface Filing {
+  version_id: string;
+  parent: string | null;
+  target: string | null;
+  summary: string;
+  tags: string;
+  topic: string;
+  acknowledge: boolean;
+  folders: { id: string; name: string; shared: boolean; conflict: boolean }[];
+  matched: string;
+  shared: boolean;
+  duplicates: string[];
+}
+export const filingApi = {
+  preview: (id: string) =>
+    request<Filing>("/library/organize/" + encodeURIComponent(id), {
+      cache: "no-store",
+    }),
+  apply: (
+    id: string,
+    { version_id, parent, target, summary, tags, topic, acknowledge }: Filing,
+  ) =>
+    request<void>("/library/organize/" + encodeURIComponent(id), {
+      method: "POST",
+      body: JSON.stringify({
+        version_id,
+        parent,
+        target,
+        summary,
+        tags,
+        topic,
+        acknowledge,
+      }),
+    }),
+};
+
+export interface ImportResult {
+  conflict: boolean;
+  digest: string;
+  duplicates: string[];
+  item_id?: string | null;
+}
+export function importTreeFile(
+  file: File,
+  parent: string | null,
+  commit: boolean,
+) {
+  const data = new FormData();
+  data.append("file", file);
+  data.append("path", file.webkitRelativePath);
+  data.append("commit", String(commit));
+  if (parent) data.append("parent", parent);
+  return requestUpload<ImportResult>("/library/organize/import/tree", data);
+}

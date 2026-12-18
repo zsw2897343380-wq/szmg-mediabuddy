@@ -7,6 +7,7 @@ from typing import Any
 
 from octop.infra.db.pool import DatabasePool
 from octop.infra.db.repos._base import DbRow, map_rows, now_ts
+from octop.infra.utils.ulid import new_ulid
 
 # UNION deduplicates overlapping grants, including an owner who can see every node.
 _ACCESS = """WITH RECURSIVE seeds(item_id, permission) AS (
@@ -99,6 +100,7 @@ class LibraryItemRow:
     can_edit: bool = True
     can_manage: bool = True
     can_delete: bool = True
+    project_owned: bool = False
 
     @classmethod
     def from_row(cls, row: DbRow) -> LibraryItemRow:
@@ -258,6 +260,115 @@ class LibraryRepo:
             ).fetchone()
         return row is not None
 
+    def cached_text(self, version: str, name: str) -> str | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT body FROM library_text_cache WHERE version_id=? AND filename=?",
+                (version, name),
+            ).fetchone()
+        return row["body"] if row else None
+
+    def cache_text(self, version: str, name: str, text: str) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO library_text_cache(version_id,filename,body) SELECT version_id,?,? FROM library_versions WHERE version_id=? ON CONFLICT(version_id) DO UPDATE SET filename=excluded.filename,body=excluded.body",
+                (name, text, version),
+            )
+
+    def descendants(self, user: int, folder: str) -> set[str]:
+        with self._db.connect() as conn:
+            if not self._get(conn, user, folder):
+                return set()
+            rows = conn.execute(
+                """WITH RECURSIVE descendants(item_id) AS (
+                 SELECT library_item_id FROM library_items WHERE parent_id=? AND deleted_at IS NULL
+                 UNION SELECT i.library_item_id FROM library_items i JOIN descendants d ON i.parent_id=d.item_id
+                 WHERE i.deleted_at IS NULL) SELECT item_id FROM descendants""",
+                (folder,),
+            ).fetchall()
+        return {r["item_id"] for r in rows}
+
+    def append_version(
+        self,
+        item_id: str,
+        actor: int,
+        project_id: str | None,
+        base: str,
+        content: bytes,
+        origin: str,
+        note: str,
+    ) -> str:
+        version = new_ulid()
+        ts = now_ts()
+        with self._db.transaction() as conn:
+            if project_id:
+                lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
+                if not conn.execute(
+                    "SELECT asset_id FROM project_assets WHERE asset_id=? AND project_id=?" + lock,
+                    (item_id, project_id),
+                ).fetchone():
+                    raise PermissionError
+            elif not self._locked(conn, actor, item_id).can_edit:
+                raise PermissionError
+            row = conn.execute(
+                """INSERT INTO library_versions(version_id,item_id,asset_id,revision,base_version,author_id,created_at,origin,note,size_bytes,payload)
+              SELECT ?,item_id,asset_id,revision+1,version_id,?,?,?,?,?,? FROM library_versions
+              WHERE (item_id=? OR asset_id=?) AND version_id=? ON CONFLICT DO NOTHING RETURNING version_id""",
+                (version, actor, ts, origin, note, len(content), content, item_id, item_id, base),
+            ).fetchone()
+            if not row:
+                raise FileExistsError
+            if project_id:
+                conn.execute(
+                    "UPDATE project_assets SET size_bytes=?,updated_at=? WHERE asset_id=?",
+                    (len(content), ts, item_id),
+                )
+            else:
+                conn.execute(
+                    "UPDATE library_items SET size_bytes=?,updated_at=? WHERE library_item_id=?",
+                    (len(content), ts, item_id),
+                )
+        return version
+
+    def payload(self, item_id: str, version_id: str | None = None) -> bytes | None:
+        query = "SELECT payload FROM library_versions WHERE (item_id=? OR asset_id=?)"
+        params = [item_id, item_id]
+        if version_id:
+            query += " AND version_id=?"
+            params.append(version_id)
+        with self._db.connect() as conn:
+            row = conn.execute(query + " ORDER BY revision DESC LIMIT 1", params).fetchone()
+        if not row and version_id:
+            raise LookupError(item_id)
+        return bytes(row["payload"]) if row and row["payload"] is not None else None
+
+    def versions(self, item_id: str) -> list[dict[str, Any]]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT v.version_id,v.revision,v.base_version,v.created_at,v.origin,v.note,v.size_bytes,u.username AS author FROM library_versions v LEFT JOIN users u ON u.id=v.author_id WHERE v.item_id=? OR v.asset_id=? ORDER BY revision DESC",
+                (item_id, item_id),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def personal_items(
+        self, owner: int, kind: str, size: int | None = None
+    ) -> list[LibraryItemRow]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT * FROM library_items WHERE owner_user_id=? AND deleted_at IS NULL AND kind=?"
+                + (" AND size_bytes=?" if size is not None else "")
+                + " ORDER BY name",
+                (owner, kind, size) if size is not None else (owner, kind),
+            ).fetchall()
+        return [LibraryItemRow.from_row(r) for r in rows]
+
+    def annotation(self, version: str) -> dict[str, str]:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT summary,tags,topic FROM library_annotations WHERE version_id=?", (version,)
+            ).fetchone()
+        return dict(row) if row else {}
+
     def owned_child(self, owner: int, parent: str | None, name: str) -> LibraryItemRow | None:
         with self._db.connect() as conn:
             row = conn.execute(
@@ -327,6 +438,11 @@ class LibraryRepo:
             ).fetchone()
             if row is None:
                 return None
+            if kind == "file":
+                conn.execute(
+                    "INSERT INTO library_versions(version_id,item_id,revision,author_id,created_at,origin,size_bytes) VALUES (?,?,1,?,?,?,?)",
+                    (new_ulid(), item_id, actor, ts, "draft" if draft else "upload", size_bytes),
+                )
             if draft:
                 conn.execute(
                     "INSERT INTO library_drafts(library_item_id,thread_id,message_id,sources_json) VALUES (?,?,?,?)",
@@ -382,7 +498,15 @@ class LibraryRepo:
         ).fetchone():
             raise FileExistsError("library name already exists")
 
-    def move(self, user_id: int, item_id: str, parent_id: str | None) -> LibraryItemRow:
+    def move(
+        self,
+        user_id: int,
+        item_id: str,
+        parent_id: str | None,
+        *,
+        annotation: tuple[str, str, str, str] | None = None,
+        expected_parent: str | None = None,
+    ) -> LibraryItemRow:
         with self._db.transaction() as conn:
             current = self._locked(conn, user_id, item_id)
             if not current.can_manage:
@@ -397,6 +521,22 @@ class LibraryRepo:
                 if parent is None or parent.kind != "folder" or parent.owner_user_id != user_id:
                     raise ValueError("invalid library destination")
                 ancestor = parent.parent_id
+            if annotation:
+                head = conn.execute(
+                    "SELECT version_id FROM library_versions WHERE item_id=? ORDER BY revision DESC LIMIT 1",
+                    (item_id,),
+                ).fetchone()
+                if (
+                    not head
+                    or head["version_id"] != annotation[0]
+                    or current.parent_id != expected_parent
+                ):
+                    raise RuntimeError("stale preview")
+                conn.execute(
+                    """INSERT INTO library_annotations(version_id,summary,tags,topic) VALUES(?,?,?,?)
+                    ON CONFLICT(version_id) DO UPDATE SET summary=excluded.summary,tags=excluded.tags,topic=excluded.topic""",
+                    annotation,
+                )
             self._check_name(conn, user_id, parent_id, current.name, item_id)
             conn.execute(
                 "UPDATE library_items SET parent_id = ?, updated_at = ? WHERE library_item_id = ?",
