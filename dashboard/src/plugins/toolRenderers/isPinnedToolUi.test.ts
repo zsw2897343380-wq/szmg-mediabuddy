@@ -37,6 +37,29 @@ describe("isPinnedToolUiMessage", () => {
     expect(isPinnedToolUiMessage(msg)).toBe(true);
   });
 
+  it("keeps successful draft cards visible when the process summary closes", () => {
+    const receipt = {
+      kind: "library_draft",
+      name: "Article.md",
+      id: "f",
+      project_id: "p",
+    };
+    const msg = (status: number, name = "octop_api") =>
+      ({
+        id: "draft",
+        role: "assistant",
+        content: "",
+        timestamp: 0,
+        toolData: {
+          name,
+          arguments: "{}",
+          output: JSON.stringify({ status, body: receipt }),
+        },
+      }) as ChatMessage;
+    expect(isPinnedToolUiMessage(msg(201))).toBe(true);
+    expect(isPinnedToolUiMessage(msg(409))).toBe(false);
+    expect(isPinnedToolUiMessage(msg(201, "echo"))).toBe(false);
+  });
   it("does not pin plain tool output", () => {
     const msg = {
       id: "2",

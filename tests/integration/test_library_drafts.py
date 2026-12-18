@@ -122,6 +122,15 @@ async def test_conversation_drafts(env_with_provider):
     assert doc["content"] == "# Article\nBody"
     assert doc["sources"] == [{"kind": "library", "title": "Source", "source_id": "source"}]
     assert doc["message_id"] == "ai"
+    echoed = await invoke(ROOT, {"title": "Echo", "content": "# Article\n\nBody"})
+    restored = await invoke(ROOT + "/" + echoed["id"])
+    assert restored["content"] == doc["content"]
+    assert restored["message_id"] == "ai"
+    assert restored["sources"] == doc["sources"]
+    revised = await invoke(ROOT, {"title": "Revision", "content": "# Article\nNew body"})
+    changed = await invoke(ROOT + "/" + revised["id"])
+    assert changed["content"] == "# Article\nNew body"
+    assert not changed["sources"] and changed["message_id"] is None
     assert (
         await client.post(ROOT, headers=reader, json={**data, "thread_id": "article"})
     ).status_code == 403

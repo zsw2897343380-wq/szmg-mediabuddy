@@ -1,4 +1,17 @@
+import type { DraftReceipt } from "../../api/modules/drafts";
 import type { OctopUiHint, ParsedToolOutput } from "./types";
+
+export function savedDraft(output: unknown): DraftReceipt | null {
+  if (!output || typeof output !== "object") return null;
+  const { status, body } = output as { status?: number; body?: DraftReceipt };
+  return status === 201 &&
+    body?.kind === "library_draft" &&
+    typeof body.id === "string" &&
+    typeof body.name === "string" &&
+    (body.project_id === null || typeof body.project_id === "string")
+    ? body
+    : null;
+}
 
 function asOctopUi(value: unknown): OctopUiHint | undefined {
   if (!value || typeof value !== "object") return undefined;

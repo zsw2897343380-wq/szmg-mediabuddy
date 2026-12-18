@@ -257,9 +257,12 @@ class DraftService:
                 if data.get("tool_calls"):
                     continue
                 content = re.sub(r"<think>.*?(?:</think>|\Z)", "", content, flags=re.S).strip()
-                if text is not None and content != text.strip():
+                # A model may echo the original with extra paragraph breaks.
+                if text is not None and re.sub(r"\n{2,}", "\n", content) != re.sub(
+                    r"\n{2,}", "\n", text.strip()
+                ):
                     continue
-                text = text or content
+                text = content
                 message_id = row.message_id
                 matched = True
         visible = re.sub(r"<think>.*?(?:</think>|\Z)", "", text or "", flags=re.S).strip()

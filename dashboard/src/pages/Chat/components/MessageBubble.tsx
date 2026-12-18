@@ -1,7 +1,8 @@
 import { ReferenceCard } from "../../../components/MediaReference";
 import { readReference, withReference } from "../../../utils/mediaReference";
 import { memo, useMemo, useState, useCallback, useRef, useEffect } from "react";
-import { SaveReply, DraftCard, savedDraft } from "./SaveReply";
+import { SaveReply, DraftCard } from "./SaveReply";
+import { savedDraft } from "../../../plugins/toolRenderers/parseToolOutput";
 import { Image, Tooltip } from "antd";
 import { message as antMessage } from "@/utils/antdMessage";
 

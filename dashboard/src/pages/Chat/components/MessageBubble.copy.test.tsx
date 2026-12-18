@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { savedDraft } from "./SaveReply";
+import { savedDraft } from "../../../plugins/toolRenderers/parseToolOutput";
 import MessageBubble from "./MessageBubble";
 import type { ChatMessage } from "../hooks/useChat";
 
