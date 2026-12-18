@@ -70,6 +70,56 @@ class ProjectRepo:
     def __init__(self, db: DatabasePool) -> None:
         self._db = db
 
+    def create_invite(
+        self, project_id: str, inviter: int, digest: str, role: str, mode: str, expires: int
+    ) -> None:
+        with self._db.transaction() as conn:
+            conn.execute(
+                "DELETE FROM project_invitations WHERE project_id=? AND expires_at<=?",
+                (project_id, now_ts()),
+            )
+            conn.execute(
+                "INSERT INTO project_invitations(token_hash,project_id,inviter_id,role,mode,expires_at) VALUES (?,?,?,?,?,?)",
+                (digest, project_id, inviter, role, mode, expires),
+            )
+
+    def revoke_invites(self, project_id: str) -> None:
+        with self._db.transaction() as conn:
+            conn.execute("DELETE FROM project_invitations WHERE project_id=?", (project_id,))
+
+    def invitation(
+        self, project_id: str, digest: str, uid: int, submit: bool
+    ) -> dict[str, Any] | None:
+        with self._db.transaction() as conn:
+            if submit:
+                # Serialize joins with membership removal and other submissions.
+                conn.execute(
+                    "UPDATE project_invitations SET role=role WHERE project_id=?", (project_id,)
+                )
+            row = conn.execute(
+                "SELECT i.role,i.mode,i.expires_at,COALESCE(NULLIF(u.display_name,''),u.username) AS inviter,"
+                "a.name AS project_name,a.user_id AS owner_id,r.state,"
+                "(SELECT COUNT(*) FROM project_members WHERE project_id=i.project_id) + 1 AS member_count,"
+                "(SELECT role FROM project_members WHERE project_id=i.project_id AND user_id=?) AS current_role "
+                "FROM project_invitations i JOIN users u ON i.inviter_id=u.id JOIN agents a ON i.project_id=a.agent_id "
+                "LEFT JOIN project_join_requests r ON r.token_hash=i.token_hash AND r.user_id=? "
+                "WHERE i.project_id=? AND i.token_hash=? AND i.expires_at>? AND a.enabled=1 AND a.kind='project'",
+                (uid, uid, project_id, digest, now_ts()),
+            ).fetchone()
+            if not row or row["state"] == "removed":
+                return None
+            result = dict(row)
+            if row["owner_id"] == uid or row["current_role"]:
+                result["state"] = "joined"
+            elif submit and not row["state"]:
+                conn.execute(
+                    "INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,?) ON CONFLICT(project_id,user_id) DO NOTHING",
+                    (project_id, uid, row["role"]),
+                )
+                result["state"] = "joined"
+                result["member_count"] += 1
+            return result
+
     def members(self, project_id: str) -> list[dict[str, Any]]:
         with self._db.connect() as conn:
             rows = conn.execute(
@@ -116,7 +166,18 @@ class ProjectRepo:
 
     def set_member(self, project_id: str, user_id: int, role: str | None) -> None:
         with self._db.transaction() as conn:
+            if role != "admin":
+                conn.execute(
+                    "DELETE FROM project_invitations WHERE project_id=? AND inviter_id=?",
+                    (project_id, user_id),
+                )
             if role is None:
+                conn.execute(
+                    "INSERT INTO project_join_requests(token_hash,user_id,state,requested_at) "
+                    "SELECT token_hash,?,'removed',? FROM project_invitations WHERE project_id=? "
+                    "ON CONFLICT(token_hash,user_id) DO UPDATE SET state='removed'",
+                    (user_id, now_ts(), project_id),
+                )
                 conn.execute(
                     "DELETE FROM project_task_members WHERE user_id=? AND thread_id IN "
                     "(SELECT thread_id FROM threads WHERE agent_id=?)",

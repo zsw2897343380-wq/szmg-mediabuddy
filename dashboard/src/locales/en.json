@@ -13,7 +13,7 @@
     "leave": "Leave project",
     "removeConfirm": "Remove direct access for {{name}}?",
     "leaveConfirm": "Leave this project?",
-    "hint": "Viewers can read plans and shared tasks. Editors can create plans and run tasks. Managers can also manage plans and non-manager members. Links grant no access.",
+    "hint": "Viewers can read plans and shared tasks. Editors can create plans and run tasks. Managers can also manage plans and non-manager members.",
     "inherited": "Group or public access remains in effect after removing an invitation.",
     "readOnly": "You can read plans and shared tasks. Ask the project owner for edit access."
   },
@@ -35,6 +35,25 @@
     "confirm": "Remove direct access for {{name}}?",
     "hint": "The highest permission applies. Change inherited access on the parent folder or space.",
     "owner": "Owner"
+  },
+  "projectInvite": {
+    "title": "Project invitation",
+    "source": "{{name}} invited you to join",
+    "join": "Join project",
+    "direct": "Join directly",
+    "mode": "Anyone with the link",
+    "role": "Role after joining",
+    "members": "Current members",
+    "expires": "Expires",
+    "open": "Open project",
+    "joined": "Joined project",
+    "invalid": "This link is invalid, expired or revoked. Ask for a new invitation.",
+    "copy": "Copy link",
+    "copied": "Invitation link copied",
+    "revoke": "Revoke links",
+    "confirm": "Revoke all outstanding links? Existing members keep access.",
+    "done": "Invitation links revoked",
+    "warning": "Links expire in 7 days. Members may use project skills and experts. Share with care."
   },
   "projects": {
     "more": "More actions",

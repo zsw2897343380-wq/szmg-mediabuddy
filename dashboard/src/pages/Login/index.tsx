@@ -127,6 +127,10 @@ export default function LoginPage() {
   const { t } = useTranslation();
   const { isDark } = useTheme();
   const navigate = useNavigate();
+  const invitation = window.location.hash.slice(1);
+  const destination = /^\/projects\/join\/[\w-]+#[\w-]{43}$/.test(invitation)
+    ? invitation
+    : "/chat";
   const [searchParams] = useSearchParams();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -183,12 +187,12 @@ export default function LoginPage() {
         return;
       }
       setAuthToken(issued.access_token, true);
-      navigate("/chat", { replace: true });
+      navigate(destination, { replace: true });
     });
     return () => {
       cancelled = true;
     };
-  }, [navigate]);
+  }, [navigate, destination]);
 
   useEffect(() => {
     let cancelled = false;
@@ -314,7 +318,7 @@ export default function LoginPage() {
       setMfaCode("");
       const applied = await applyUserLocale(locale);
       void refreshServerLabels(applied);
-      navigate("/chat", { replace: true });
+      navigate(destination, { replace: true });
     },
     [navigate, remember],
   );
@@ -431,7 +435,7 @@ export default function LoginPage() {
         return;
       }
       setAuthToken(issued.access_token, true);
-      navigate("/chat", { replace: true });
+      navigate(destination, { replace: true });
     } finally {
       setLocalLoading(false);
     }

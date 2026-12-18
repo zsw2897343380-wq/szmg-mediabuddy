@@ -1,7 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import {
   Alert,
-  App,
   Avatar,
   Button,
   Input,
@@ -11,7 +10,7 @@ import {
   Spin,
   Tag,
 } from "antd";
-import { Users, Link2, UserPlus, Ellipsis } from "lucide-react";
+import { Users, UserPlus, Ellipsis } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import {
@@ -22,7 +21,7 @@ import {
 import type { OctopAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { apiErrorMessage } from "../../utils/apiError";
-import { copyText } from "../../utils/copyText";
+import InvitationLinks from "./InvitationLinks";
 import styles from "./ProjectMembers.module.less";
 
 export default function ProjectMembers({
@@ -39,7 +38,6 @@ export default function ProjectMembers({
   const { t } = useTranslation();
   const translate = useRef(t);
   translate.current = t;
-  const { message } = App.useApp();
   const user = useCurrentUser();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -105,14 +103,6 @@ export default function ProjectMembers({
       setBusy(false);
     }
   }
-  async function copy() {
-    const ok = await copyText(
-      new URL("/projects/" + encodeURIComponent(id), window.location.origin)
-        .href,
-    );
-    if (ok) message.success(t("common.copied"));
-    else message.error(t("common.copyFailed"));
-  }
   return (
     <>
       <Button
@@ -168,6 +158,7 @@ export default function ProjectMembers({
             </Button>
           </form>
         )}
+        {manage && <InvitationLinks key={id} id={id} />}
         <p className={styles.hint}>{t("projectMembers.hint")}</p>
         {project.visibility !== "owner" && project.visibility && (
           <Alert type="info" message={t("projectMembers.inherited")} />
@@ -252,13 +243,6 @@ export default function ProjectMembers({
           </ul>
         )}
         <div className={styles.footer}>
-          <Button
-            type="text"
-            icon={<Link2 size={15} />}
-            onClick={() => void copy()}
-          >
-            {t("common.copyLink")}
-          </Button>
           {canManage && (
             <Button
               type="link"

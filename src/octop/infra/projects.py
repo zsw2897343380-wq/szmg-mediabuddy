@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
+import secrets
+import time
 from datetime import date
 from typing import Literal
 
@@ -70,6 +73,16 @@ class ProjectMember(BaseModel):
     role: Literal["owner", "admin", "editor", "viewer"]
 
 
+class ProjectInvitation(BaseModel):
+    project_name: str
+    inviter: str
+    role: Literal["viewer", "editor"]
+    mode: Literal["direct"]
+    member_count: int
+    expires_at: int
+    state: Literal["joined"] | None
+
+
 class ProjectService:
     def __init__(self, services: SharedServices) -> None:
         self._services = services
@@ -87,6 +100,37 @@ class ProjectService:
         if user.is_admin or project.user_id == user.id:
             return "owner"
         return self._repo.member_role(project.agent_id, user.id) or "editor"
+
+    def _require_manager(self, project_id: str, user: User) -> None:
+        if self._role(self._project(project_id, user), user) not in ("owner", "admin"):
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+
+    def create_invite(self, project_id: str, user: User, role: str, mode: str) -> str:
+        self._require_manager(project_id, user)
+        token = secrets.token_urlsafe(32)
+        self._repo.create_invite(
+            project_id,
+            user.id,
+            hashlib.sha256(token.encode()).hexdigest(),
+            role,
+            mode,
+            int(time.time()) + 7 * 86400,
+        )
+        return token
+
+    def revoke_invites(self, project_id: str, user: User) -> None:
+        self._require_manager(project_id, user)
+        self._repo.revoke_invites(project_id)
+
+    def invitation(
+        self, project_id: str, user: User, token: str, submit: bool
+    ) -> ProjectInvitation:
+        row = self._repo.invitation(
+            project_id, hashlib.sha256(token.encode()).hexdigest(), user.id, submit
+        )
+        if not row:
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
+        return ProjectInvitation.model_validate(row)
 
     def members(self, project_id: str, user: User) -> list[ProjectMember]:
         project = self._project(project_id, user)

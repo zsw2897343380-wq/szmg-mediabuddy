@@ -1,0 +1,42 @@
+.links,
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.links {
+  margin: 16px 0 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--fn-bg-secondary);
+  border: 1px solid var(--fn-border-secondary);
+}
+.line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.stage {
+  padding: clamp(16px, 10vh, 110px) 16px;
+  overflow: auto;
+}
+.card {
+  margin: auto;
+  max-width: 430px;
+  box-sizing: border-box;
+  padding: 28px;
+  border-radius: 20px;
+  border: 1px solid var(--fn-border-secondary);
+  background: var(--fn-bg-primary);
+  overflow-wrap: anywhere;
+}
+.card h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+.card > button {
+  margin-top: 14px;
+}

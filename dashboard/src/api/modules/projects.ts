@@ -34,7 +34,36 @@ export interface ProjectMember {
 }
 const membersPath = (id: string) =>
   "/projects/" + encodeURIComponent(id) + "/members";
+export type JoinMode = "direct";
+export interface Invitation {
+  project_name: string;
+  inviter: string;
+  member_count: number;
+  expires_at: number;
+  role: "editor" | "viewer";
+  mode: JoinMode;
+  state: "joined" | null;
+}
+const invites = (id: string) =>
+  "/projects/" + encodeURIComponent(id) + "/invitations";
 export const projectsApi = {
+  createLink: (id: string, role: Invitation["role"], mode: JoinMode) =>
+    request<{ token: string }>(invites(id), {
+      method: "POST",
+      body: JSON.stringify({ role, mode }),
+    }),
+  revokeLinks: (id: string) => request<void>(invites(id), { method: "DELETE" }),
+  invitation: (
+    id: string,
+    token: string,
+    action: "preview" | "join",
+    signal?: AbortSignal,
+  ) =>
+    request<Invitation>(invites(id) + "/" + action, {
+      method: "POST",
+      body: JSON.stringify({ token }),
+      signal,
+    }),
   shareTask: (id: string, threadId: string, user_ids: number[]) =>
     request<void>(
       "/projects/" +

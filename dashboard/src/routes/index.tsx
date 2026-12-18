@@ -5,6 +5,7 @@ import { Navigate, useLocation } from "react-router-dom";
 // Lazy-loaded pages — Common
 const CapabilityCenter = lazy(() => import("../pages/CapabilityCenter"));
 const AssistantsPage = lazy(() => import("../pages/Assistants"));
+const ProjectJoin = lazy(() => import("../pages/Projects/ProjectJoin"));
 const ProjectsPage = lazy(() => import("../pages/Projects"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
 const KnowledgeBasesPage = lazy(() => import("../pages/KnowledgeBases"));
@@ -194,6 +195,7 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/assistants", element: <AssistantsPage /> },
   { path: "/experts", element: <CapabilityCenter /> },
   { path: "/projects", element: <ProjectsPage /> },
+  { path: "/projects/join/:projectId", element: <ProjectJoin /> },
   { path: "/projects/:projectId", element: <ProjectsPage /> },
   { path: "/tasks", element: <CronJobsPage /> },
   { path: "/connectors", element: <CapabilityCenter /> },

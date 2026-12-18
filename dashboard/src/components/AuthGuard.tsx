@@ -37,6 +37,12 @@ interface AuthGuardProps {
  */
 export default function AuthGuard({ children }: AuthGuardProps) {
   const navigate = useNavigate();
+  const invitePath = window.location.pathname.match(
+    /\/projects\/join\/[\w-]+$/,
+  )?.[0];
+  const loginPath = invitePath
+    ? "/login#" + invitePath + window.location.hash
+    : "/login";
   const navigateRef = useRef(navigate);
   navigateRef.current = navigate;
 
@@ -74,7 +80,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
             setAuthed(false);
             // Stay on the spinner until navigation away completes — do not
             // flip ``checking`` off or children would mount and 401→/login.
-            navigateRef.current("/login", { replace: true });
+            navigateRef.current(loginPath, { replace: true });
           }
           return;
         }
@@ -99,7 +105,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
             return;
           }
           setAuthed(false);
-          navigateRef.current("/login", { replace: true });
+          navigateRef.current(loginPath, { replace: true });
         }
       } catch (err) {
         if (cancelled) return;
@@ -117,7 +123,7 @@ export default function AuthGuard({ children }: AuthGuardProps) {
     return () => {
       cancelled = true;
     };
-  }, [retryKey]);
+  }, [retryKey, loginPath]);
 
   if (offline) {
     return (

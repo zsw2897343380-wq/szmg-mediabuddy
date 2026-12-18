@@ -1,0 +1,47 @@
+"""Project invite lifecycle with distinct authenticated non-admin accounts."""
+
+import pytest
+
+from tests.support.auth import create_user
+
+
+@pytest.fixture
+async def invitation_pair(env_with_provider):
+    client, _, admin = env_with_provider
+    owner = await create_user(client, admin, username="invite_owner")
+    peer = await create_user(client, admin, username="invite_peer")
+    p = await client.post(
+        "/api/agents", headers=owner, json={"kind": "project", "name": "Invitation demo"}
+    )
+    assert p.status_code == 201
+    pid = p.json()["agent_id"]
+    return client, owner, peer, f"/api/projects/{pid}"
+
+
+@pytest.mark.asyncio
+async def test_direct_invitation(invitation_pair, monkeypatch):
+    c, a, b, base = invitation_pair
+    url = base + "/invitations"
+    opts = {"role": "viewer", "mode": "direct"}
+    assert (await c.post(url, headers=b, json=opts)).status_code == 403
+    assert (await c.post(url, headers=a, json={**opts, "role": "admin"})).status_code == 422
+    issued = await c.post(url, headers=a, json=opts)
+    assert issued.headers["cache-control"] == "no-store"
+    token = issued.json()
+    assert (await c.post(url + "/preview", json=token)).status_code == 401
+    assert (await c.post(url + "/preview", headers=b, json={"token": "x" * 43})).status_code == 404
+    view = (await c.post(url + "/preview", headers=b, json=token)).json()
+    assert view["state"] is None and view["role"] == "viewer" and view["member_count"] == 1
+    assert (await c.get(base + "/members", headers=b)).status_code == 403
+    for _ in range(2):
+        assert (await c.post(url + "/join", headers=b, json=token)).json()["state"] == "joined"
+    assert (await c.get(base + "/members", headers=b)).json()[1]["role"] == "viewer"
+    assert (await c.delete(url, headers=b)).status_code == 403
+    assert (await c.delete(base + "/members?username=invite_peer", headers=a)).status_code == 204
+    assert (await c.post(url + "/join", headers=b, json=token)).status_code == 404
+    fresh = (await c.post(url, headers=a, json=opts)).json()
+    assert (await c.delete(url, headers=a)).status_code == 204
+    assert (await c.post(url + "/join", headers=b, json=fresh)).status_code == 404
+    fresh = (await c.post(url, headers=a, json=opts)).json()
+    monkeypatch.setattr("octop.infra.db.repos.projects.now_ts", lambda: view["expires_at"] + 100)
+    assert (await c.post(url + "/join", headers=b, json=fresh)).status_code == 404

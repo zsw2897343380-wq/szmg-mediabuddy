@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
@@ -12,6 +13,7 @@ from octop.infra.projects import (
     MemberRole,
     PlanStatus,
     ProjectActivityList,
+    ProjectInvitation,
     ProjectMember,
     ProjectPlan,
     ProjectPlanContent,
@@ -31,6 +33,75 @@ class ProjectPlanUpdate(ProjectPlanContent):
 def _service(server: OctopServer) -> ProjectService:
     assert server.services is not None
     return ProjectService(server.services)
+
+
+class InviteOptions(BaseModel):
+    role: Literal["viewer", "editor"]
+    mode: Literal["direct"]
+
+
+class InvitationToken(BaseModel):
+    token: str = Field(
+        min_length=43, max_length=43, description="Secret from the invitation URL fragment."
+    )
+
+
+@router.post(
+    "/invitations",
+    summary="Generate a seven-day project invitation",
+    response_model=InvitationToken,
+)
+async def create_invite(
+    project_id: str,
+    body: InviteOptions,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> InvitationToken:
+    response.headers["Cache-Control"] = "no-store"
+    token = await asyncio.to_thread(
+        _service(server).create_invite, project_id, user, body.role, body.mode
+    )
+    return InvitationToken(token=token)
+
+
+@router.delete(
+    "/invitations", summary="Revoke all outstanding project invitations", status_code=204
+)
+async def revoke_invites(
+    project_id: str, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> None:
+    await asyncio.to_thread(_service(server).revoke_invites, project_id, user)
+
+
+@router.post(
+    "/invitations/preview",
+    summary="Preview a project invitation without joining",
+    response_model=ProjectInvitation,
+)
+async def preview_invite(
+    project_id: str,
+    body: InvitationToken,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> ProjectInvitation:
+    response.headers["Cache-Control"] = "no-store"
+    return await asyncio.to_thread(_service(server).invitation, project_id, user, body.token, False)
+
+
+@router.post(
+    "/invitations/join", summary="Accept a project invitation", response_model=ProjectInvitation
+)
+async def join_project(
+    project_id: str,
+    body: InvitationToken,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> ProjectInvitation:
+    response.headers["Cache-Control"] = "no-store"
+    return await asyncio.to_thread(_service(server).invitation, project_id, user, body.token, True)
 
 
 class TaskAudience(BaseModel):
