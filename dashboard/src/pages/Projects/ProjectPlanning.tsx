@@ -2,19 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
-  Drawer,
+  Dropdown,
   Empty,
   Form,
   Input,
   Modal,
   Pagination,
-  Popconfirm,
   Select,
   Spin,
   Tabs,
   Tag,
 } from "antd";
-import { Plus, RefreshCw } from "lucide-react";
+import { Ellipsis, Plus, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   projectPlansApi,
@@ -188,16 +187,6 @@ export default function ProjectPlanning({
           ]}
         />
       )}
-      {discussion && (
-        <Drawer
-          open
-          width={540}
-          title={t("discussion.plan") + " · " + discussion.title}
-          onClose={() => setDiscussion(undefined)}
-        >
-          <Discussion project={projectId} kind="plan" target={discussion.id} />
-        </Drawer>
-      )}
       <div className={styles.toolbar}>
         {tab === "plans" && (
           <Select<PlanStatus | "">
@@ -252,11 +241,87 @@ export default function ProjectPlanning({
               {plans.items.map((plan) => (
                 <li key={plan.id} className={styles.item}>
                   <div className={styles.body}>
-                    <h3>{plan.title}</h3>
-                    <div className={styles.meta}>
+                    <div className={styles.heading}>
+                      <h3>{plan.title}</h3>
                       <Tag color={statusColors[plan.status]}>
                         {t(`projectPlanning.status.${plan.status}`)}
                       </Tag>
+                      <div className={styles.actions}>
+                        <Button
+                          size="small"
+                          type={discussion?.id === plan.id ? "primary" : "text"}
+                          icon={<MessageSquare size={15} />}
+                          aria-label={t("discussion.plan")}
+                          aria-expanded={discussion?.id === plan.id}
+                          onClick={() =>
+                            setDiscussion(
+                              discussion?.id === plan.id ? undefined : plan,
+                            )
+                          }
+                        >
+                          {previews.some((c) => c.plan_id === plan.id) ? (
+                            <CommentCount plan={plan.id} />
+                          ) : (
+                            t("discussion.comment")
+                          )}
+                        </Button>
+                        {onReference && (
+                          <Button
+                            size="small"
+                            type="text"
+                            onClick={() => onReference(plan)}
+                          >
+                            {t("library.addToChat")}
+                          </Button>
+                        )}
+                        {plan.can_edit && (
+                          <>
+                            <Button
+                              size="small"
+                              disabled={busy}
+                              onClick={() => edit(plan)}
+                            >
+                              {t("common.edit")}
+                            </Button>
+
+                            <Dropdown
+                              trigger={["click"]}
+                              menu={{
+                                items: [
+                                  {
+                                    key: "delete",
+                                    danger: true,
+                                    label: t("common.delete"),
+                                    onClick: () =>
+                                      Modal.confirm({
+                                        title: t(
+                                          "projectPlanning.deleteConfirm",
+                                        ),
+                                        okText: t("common.delete"),
+                                        cancelText: t("common.cancel"),
+                                        okButtonProps: { danger: true },
+                                        onOk: () => remove(plan),
+                                      }),
+                                  },
+                                ],
+                              }}
+                            >
+                              <Button
+                                size="small"
+                                type="text"
+                                disabled={busy}
+                                aria-label={t("discussion.options")}
+                                icon={<Ellipsis size={16} />}
+                              />
+                            </Dropdown>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    {plan.description && (
+                      <p className={styles.description}>{plan.description}</p>
+                    )}
+                    <div className={styles.meta}>
                       <span>
                         {t("projectPlanning.creator", {
                           name: plan.creator_name,
@@ -268,56 +333,21 @@ export default function ProjectPlanning({
                         </span>
                       )}
                     </div>
-                    <Button
-                      type="link"
-                      icon={<MessageSquare size={15} />}
-                      size="small"
-                      onClick={() => setDiscussion(plan)}
-                    >
-                      {t("discussion.plan")}
-                      <CommentCount plan={plan.id} />
-                    </Button>
-                    {plan.description && (
-                      <p className={styles.description}>{plan.description}</p>
+                    {discussion?.id === plan.id ? (
+                      <Discussion
+                        project={projectId}
+                        kind="plan"
+                        target={plan.id}
+                      />
+                    ) : (
+                      previews
+                        .filter((c) => c.plan_id === plan.id)
+                        .slice(0, 1)
+                        .map((c) => (
+                          <PreviewLine key={c.comment_id} row={c} compact />
+                        ))
                     )}
-                    {previews
-                      .filter((c) => c.plan_id === plan.id)
-                      .slice(0, 1)
-                      .map((c) => (
-                        <PreviewLine key={c.comment_id} row={c} />
-                      ))}
                   </div>
-                  {onReference && (
-                    <Button
-                      size="small"
-                      type="text"
-                      onClick={() => onReference(plan)}
-                    >
-                      {t("library.addToChat")}
-                    </Button>
-                  )}
-                  {plan.can_edit && (
-                    <div className={styles.actions}>
-                      <Button
-                        size="small"
-                        disabled={busy}
-                        onClick={() => edit(plan)}
-                      >
-                        {t("common.edit")}
-                      </Button>
-                      <Popconfirm
-                        title={t("projectPlanning.deleteConfirm")}
-                        onConfirm={() => remove(plan)}
-                        okText={t("common.delete")}
-                        cancelText={t("common.cancel")}
-                        okButtonProps={{ danger: true }}
-                      >
-                        <Button danger size="small" disabled={busy}>
-                          {t("common.delete")}
-                        </Button>
-                      </Popconfirm>
-                    </div>
-                  )}
                 </li>
               ))}
             </ul>

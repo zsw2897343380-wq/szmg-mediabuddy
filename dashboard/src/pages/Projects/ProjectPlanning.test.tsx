@@ -63,7 +63,7 @@ describe("ProjectPlanning", () => {
       await screen.findByRole("button", { name: "discussion.plan" }),
     );
     expect(
-      await screen.findByText("discussion.plan · Acceptance checks"),
+      await within(screen.getByRole("listitem")).findByText("discussion.empty"),
     ).toBeVisible();
   });
   const getComputedStyle = window.getComputedStyle;

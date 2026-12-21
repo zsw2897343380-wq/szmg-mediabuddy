@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, ValidationError
 
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
@@ -16,7 +16,31 @@ from octop.infra.users.identity import User
 Topic = Literal["project", "plan", "version"]
 
 
+class Anchor(BaseModel):
+    start: int = Field(ge=0, strict=True)
+    end: int = Field(gt=0, strict=True)
+    exact: str = Field(min_length=1, max_length=4000)
+    color: Literal["yellow", "red", "green", "blue"]
+    style: Literal["highlight", "underline"]
+    prefix: str = ""
+    suffix: str = ""
+
+    def validate_text(self, text: str) -> None:
+        # DOM text positions count UTF-16 units. Reject split surrogate pairs.
+        raw = text.encode("utf-16-le")
+        lo, hi = self.start * 2, self.end * 2
+        if (
+            not lo < hi <= len(raw)
+            or not self.exact.strip()
+            or raw[lo:hi] != self.exact.encode("utf-16-le")
+        ):
+            raise OctopError.localized(ErrorCode.PROJECT_COMMENT_INVALID)
+        self.prefix = raw[max(0, lo - 128) : lo].decode("utf-16-le", "ignore")[-32:]
+        self.suffix = raw[hi : hi + 128].decode("utf-16-le", "ignore")[:32]
+
+
 class Comment(BaseModel):
+    anchor: Anchor | None
     comment_id: str
     parent_id: str | None
     author: str
@@ -52,6 +76,7 @@ class DiscussionState(BaseModel):
     members: list[ProjectMember]
     writable: bool
     paragraphs: list[str]
+    text: str
 
 
 class Discussion:
@@ -85,9 +110,9 @@ class Discussion:
     def previews(self) -> list[CommentPreview]:
         return [CommentPreview.model_validate(r) for r in self.repo.comment_previews(self.pid)]
 
-    def _paragraphs(self) -> list[str]:
+    def _text(self) -> str:
         if not self.asset:
-            return []
+            return ""
         versions = Versions(self.services, self.user, self.asset, self.pid)
         try:
             text = (
@@ -99,7 +124,11 @@ class Discussion:
                 ErrorCode.ATTACHMENT_TOO_LARGE,
             ):
                 raise
-            return []
+            return ""
+        return text.replace("\r\n", "\n").replace("\r", "\n")
+
+    @staticmethod
+    def _paragraphs(text: str) -> list[str]:
         return [line.strip()[:240] for line in text.splitlines() if line.strip()]
 
     def _members(self) -> list[ProjectMember]:
@@ -110,6 +139,8 @@ class Discussion:
     def state(self) -> DiscussionState:
         comments = []
         for row in self.repo.comments(self.scope):
+            if row["anchor"]:
+                row["anchor"] = Anchor.model_validate_json(row["anchor"])
             row["mentions"] = json.loads(row["mentions"])
             comments.append(
                 Comment.model_validate(
@@ -121,11 +152,13 @@ class Discussion:
                     }
                 )
             )
+        text = self._text()
         return DiscussionState(
             comments=comments,
             members=self._members(),
             writable=self.writable,
-            paragraphs=self._paragraphs(),
+            text=text,
+            paragraphs=self._paragraphs(text),
         )
 
     def post(
@@ -136,11 +169,23 @@ class Discussion:
         paragraph: int | None,
         filename: str | None,
         data: bytes | None,
+        anchor: str | None = None,
     ) -> None:
         if not self.writable:
             raise OctopError.localized(ErrorCode.FORBIDDEN)
         invalid = ErrorCode.PROJECT_COMMENT_INVALID
-        if not body.strip() and not data or "\x00" in body:
+        excerpt = ""
+        if anchor is not None:
+            if parent or paragraph or not self.asset:
+                raise OctopError.localized(invalid)
+            try:
+                selection = Anchor.model_validate_json(anchor)
+            except ValidationError as exc:
+                raise OctopError.localized(invalid) from exc
+            selection.validate_text(self._text())
+            anchor = selection.model_dump_json()
+            excerpt = selection.exact[:240]
+        if not body.strip() and not data and not anchor or "\x00" in body:
             raise OctopError.localized(invalid)
         if filename is not None and (
             not filename.strip() or len(filename) > 255 or any(c in filename for c in "/\\\r\n\x00")
@@ -149,9 +194,8 @@ class Discussion:
         names = {m.user_id: m.username for m in self._members()}
         if not set(mentions) <= names.keys():
             raise OctopError.localized(invalid)
-        excerpt = ""
         if paragraph is not None:
-            lines = self._paragraphs()
+            lines = self._paragraphs(self._text())
             if parent or not 1 <= paragraph <= len(lines):
                 raise OctopError.localized(invalid)
             excerpt = lines[paragraph - 1]
@@ -166,6 +210,7 @@ class Discussion:
             excerpt,
             filename,
             data,
+            anchor,
         ):
             raise OctopError.localized(invalid)
 

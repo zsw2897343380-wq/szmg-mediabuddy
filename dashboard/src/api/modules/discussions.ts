@@ -1,7 +1,15 @@
 import { request, requestBlob, requestUpload } from "../request";
 import type { ProjectMember } from "./projects";
 
+export interface Anchor {
+  start: number;
+  end: number;
+  exact: string;
+  style: "highlight" | "underline";
+  color: "yellow" | "green" | "red" | "blue";
+}
 export interface CommentRow {
+  anchor?: Anchor | null;
   comment_id: string;
   parent_id: string | null;
   author: string;
@@ -19,6 +27,7 @@ export interface DiscussionState {
   members: ProjectMember[];
   writable: boolean;
   paragraphs: string[];
+  text: string;
 }
 export type Topic = "project" | "plan" | "version";
 export function discussions(project: string, kind: Topic, target: string) {
@@ -38,12 +47,14 @@ export function discussions(project: string, kind: Topic, target: string) {
       file?: File,
       parent?: string,
       paragraph?: number,
+      anchor?: Anchor,
     ) => {
       const form = new FormData();
       form.append("body", body);
       for (const id of mentions) form.append("mentions", String(id));
       if (file) form.append("file", file);
       if (parent) form.append("parent", parent);
+      if (anchor) form.append("anchor", JSON.stringify(anchor));
       if (paragraph) form.append("paragraph", String(paragraph));
       return requestUpload<void>(base, form);
     },

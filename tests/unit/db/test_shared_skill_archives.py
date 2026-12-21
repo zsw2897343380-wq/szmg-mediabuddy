@@ -30,6 +30,6 @@ def test_v33_archive_migration_preserves_legacy_skills_and_restarts(tmp_path, mo
     assert row["archive_root"] == ""
     assert SharedSkillRepo(pool).files("legacy") == [("SKILL.md", b"# Legacy")]
     with pool.connect() as conn:
-        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 44
+        assert conn.execute("SELECT version FROM _schema_version").fetchone()[0] == 45
         assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     pool.close()

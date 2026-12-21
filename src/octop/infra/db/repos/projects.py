@@ -759,7 +759,8 @@ class ProjectRepo:
     def comments(self, scope: tuple[str, str, str]) -> list[dict[str, Any]]:
         with self._db.connect() as conn:
             rows = conn.execute(
-                "SELECT comment_id,parent_id,author_id,author,body,mentions,paragraph,excerpt,filename,created_at,resolved_by FROM project_comments WHERE "
+                "SELECT comment_id,parent_id,author_id,author,body,mentions,paragraph,excerpt,filename,created_at,resolved_by, "
+                "(SELECT anchor FROM project_annotations a WHERE a.comment_id=project_comments.comment_id) AS anchor FROM project_comments WHERE "
                 + self._comment_scope
                 + " ORDER BY id",
                 scope,
@@ -788,6 +789,7 @@ class ProjectRepo:
         excerpt: str,
         filename: str | None,
         data: bytes | None,
+        anchor: str | None,
     ) -> str | None:
         pid, plan, version = scope
         with self._db.transaction() as conn:
@@ -823,6 +825,10 @@ class ProjectRepo:
                     now_ts(),
                 ),
             )
+            if anchor:
+                conn.execute(
+                    "INSERT INTO project_annotations(comment_id,anchor) VALUES(?,?)", (cid, anchor)
+                )
             return cid
 
     def resolve_comment(
@@ -851,7 +857,7 @@ class ProjectRepo:
                 )
                 SELECT c.comment_id,c.plan_id,c.version_id,c.paragraph,c.resolved_by,
                        p.title AS plan_title,a.asset_id,a.name AS filename,v.revision,
-                       t.total,m.author,m.created_at,substr(m.body,1,160) AS preview,m.filename AS attachment
+                       t.total,m.author,m.created_at,substr(COALESCE(NULLIF(m.body,''),m.excerpt),1,160) AS preview,m.filename AS attachment
                 FROM threads t JOIN project_comments c ON c.comment_id=t.root
                 JOIN project_comments m ON m.id=t.latest
                 LEFT JOIN project_plans p ON p.plan_id=c.plan_id AND p.project_id=c.project_id

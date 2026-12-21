@@ -87,7 +87,13 @@ export function RecentComments({ start }: { start: () => void }) {
   );
 }
 
-export function PreviewLine({ row: c }: { row: Preview }) {
+export function PreviewLine({
+  row: c,
+  compact,
+}: {
+  row: Preview;
+  compact?: boolean;
+}) {
   const { project, readOnly } = useComments(),
     { t } = useTranslation(),
     zone = useServerTimezone();
@@ -112,8 +118,8 @@ export function PreviewLine({ row: c }: { row: Preview }) {
           className={styles.summary}
           onClick={() => setMode(mode ? undefined : "view")}
         >
-          <span className={styles.source}>{title}</span>
-          <span className={styles.snippet}>
+          {!compact && <span className={styles.source}>{title}</span>}
+          <span className={compact ? styles.shortSnippet : styles.snippet}>
             <b>{c.author}</b>　{c.preview || c.attachment}
           </span>
           <small>

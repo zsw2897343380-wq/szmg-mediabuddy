@@ -265,6 +265,7 @@ async def test_version_comments(work):
     ]
     assert (await c.get(base + second, headers=viewer)).json()["comments"] == []
     old = (await c.get(path, headers=viewer)).json()
+    assert old["text"] == "headline\n\nsecond paragraph"
     assert old["paragraphs"] == ["headline", "second paragraph"]
     comment = old["comments"][0]
     assert comment["excerpt"] == "second paragraph"
@@ -283,3 +284,65 @@ async def test_version_comments(work):
     assert (
         await c.get("/api/projects/" + pid2 + "/discussions/version/" + first, headers=owner)
     ).status_code == 404
+
+
+async def test_version_anchor(work):
+    import json
+
+    c, owner, writer, viewer, _, pid, root = work
+    text = "甲😀第一段\n第二段尾"
+    await c.post(root + "/assets/upload", headers=owner, files={"file": ("a.md", text.encode())})
+    asset = (await c.get(root + "/library", headers=owner)).json()["items"][0]["id"]
+    versions = "/api/library/versions/" + asset + "?project_id=" + pid
+    first = (await c.get(versions, headers=owner)).json()["versions"][0]["version_id"]
+    path = root + "/discussions/version/" + first
+    anchor = {
+        "start": 3,
+        "end": 10,
+        "exact": "第一段\n第二段",
+        "style": "underline",
+        "color": "red",
+    }
+    data = {"anchor": json.dumps(anchor)}
+    assert (await c.post(path, headers=viewer, data=data)).status_code == 403
+    for delta in [{"start": 2}, {"end": 99}, {"color": "orange"}, {"exact": "错误"}]:
+        assert (
+            await c.post(path, headers=writer, data={"anchor": json.dumps(anchor | delta)})
+        ).status_code == 400
+    assert (await c.post(path, headers=writer, data=data)).status_code == 204
+    members = (await c.get(path, headers=writer)).json()["members"]
+    uid = next(m["user_id"] for m in members if m["username"] == "chief")
+    response = await c.post(
+        path,
+        headers=writer,
+        data=data | {"mentions": uid, "body": "review"},
+        files={"file": ("note.txt", b"example")},
+    )
+    assert response.status_code == 204
+    annotated = (await c.get(path, headers=viewer)).json()["comments"][1]
+    assert annotated["mentions"] == ["chief"]
+    download = path + "/" + annotated["comment_id"] + "/attachment"
+    assert (await c.get(download, headers=viewer)).content == b"example"
+    row = (await c.get(path, headers=viewer)).json()["comments"][0]
+    assert row["anchor"] == anchor | {"prefix": "甲😀", "suffix": "尾"}
+    cid = row["comment_id"]
+    assert (await c.post(path, headers=writer, data=data | {"parent": cid})).status_code == 400
+    assert (
+        await c.post(path, headers=owner, data={"body": "reply", "parent": cid})
+    ).status_code == 204
+    assert (
+        await c.patch(path + "/" + cid, headers=writer, json={"resolved": True})
+    ).status_code == 204
+    assert (
+        await c.patch(path + "/" + cid, headers=viewer, json={"resolved": False})
+    ).status_code == 403
+    assert (
+        await c.patch(path + "/" + cid, headers=owner, json={"resolved": False})
+    ).status_code == 204
+    second = (await c.post(versions, headers=owner, json={"base": first, "text": "new"})).json()[
+        "version_id"
+    ]
+    assert (await c.get(root + "/discussions/version/" + second, headers=owner)).json()[
+        "comments"
+    ] == []
+    assert (await c.get(path, headers=viewer)).json()["comments"][0]["anchor"] == row["anchor"]

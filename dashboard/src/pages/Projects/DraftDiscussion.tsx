@@ -62,7 +62,14 @@ export default function DraftDiscussion({
       {open && (
         <Drawer
           open
-          width={560}
+          width="100%"
+          styles={{
+            body: {
+              padding: "12px 20px",
+              display: "flex",
+              flexDirection: "column",
+            },
+          }}
           title={t("discussion.draft") + " · " + name}
           onClose={() => setOpen(false)}
         >
@@ -76,7 +83,7 @@ export default function DraftDiscussion({
           ) : (
             <>
               <Select
-                style={{ width: "100%", marginBottom: 16 }}
+                style={{ width: "min(100%, 320px)", marginBottom: 12 }}
                 aria-label={t("discussion.version")}
                 disabled={!!version}
                 value={selected}
@@ -93,6 +100,7 @@ export default function DraftDiscussion({
               {selected && (
                 <Discussion
                   key={selected}
+                  review
                   project={project}
                   kind="version"
                   target={selected}

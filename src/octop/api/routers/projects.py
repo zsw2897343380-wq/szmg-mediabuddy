@@ -583,6 +583,11 @@ async def post_comment(
     parent: str | None = Form(None),
     mentions: list[int] = Form(default_factory=list),
     paragraph: int | None = Form(None, ge=1),
+    anchor: str | None = Form(
+        None,
+        max_length=50000,
+        description="JSON selection with UTF-16 start/end, exact text, color and style",
+    ),
     file: UploadFile | None = File(None),
     topic: Discussion = Depends(_discussion),
     user: User = Depends(current_user),
@@ -595,7 +600,7 @@ async def post_comment(
         else None
     )
     await asyncio.to_thread(
-        topic.post, body, parent, mentions, paragraph, file.filename if file else None, data
+        topic.post, body, parent, mentions, paragraph, file.filename if file else None, data, anchor
     )
 
 

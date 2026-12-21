@@ -1,10 +1,12 @@
-import { useState, useEffect, useMemo } from "react";
+import Manuscript, { matches } from "./Manuscript";
+import { useRef, useState, useEffect, useMemo } from "react";
 import { Alert, Button, Input, Select, Space, Spin, Tag, Upload } from "antd";
 import { Paperclip, RefreshCw, Reply, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import {
   discussions,
   type CommentRow,
+  type Anchor,
   type DiscussionState,
   type Topic,
 } from "../../api/modules/discussions";
@@ -21,12 +23,14 @@ export default function Discussion({
   target = project,
   thread,
   replying,
+  review,
 }: {
   project: string;
   kind?: Topic;
   target?: string;
   thread?: string;
   replying?: boolean;
+  review?: boolean;
 }) {
   const { t } = useTranslation(),
     zone = useServerTimezone();
@@ -40,8 +44,20 @@ export default function Discussion({
     [tick, setTick] = useState(0);
   const [replyId, setReplyId] = useState(replying ? thread : undefined);
   const index = useComments();
+  const reviewRef = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState<string>();
+  function locate(id: string, toText: boolean) {
+    setActive(id);
+    const target = reviewRef.current?.querySelector(
+      toText
+        ? 'mark[data-ids~="' + id + '"]'
+        : 'article[data-thread="' + id + '"]',
+    );
+    target?.scrollIntoView?.({ block: "center" });
+  }
+  const [anchor, setAnchor] = useState<Anchor>();
   const [posted, setPosted] = useState(0);
-  const [openOnly, setOpenOnly] = useState(false);
+  const [filter, setFilter] = useState<"all" | "open" | "closed">("all");
   useEffect(() => {
     const ctrl = new AbortController();
     setError(undefined);
@@ -82,9 +98,15 @@ export default function Discussion({
     paragraph?: number,
   ) {
     return run(async () => {
-      await api.post(body, mentions, file, parent, paragraph);
+      if (anchor && !parent)
+        await api.post(body, mentions, file, undefined, undefined, anchor);
+      else await api.post(body, mentions, file, parent, paragraph);
       if (parent) setReplyId(undefined);
-      else setPosted((n) => n + 1);
+      else {
+        if (filter === "closed") setFilter("all");
+        setAnchor(undefined);
+        setPosted((n) => n + 1);
+      }
       refresh();
     });
   }
@@ -94,7 +116,7 @@ export default function Discussion({
         (c) =>
           !c.parent_id &&
           (!thread || c.comment_id === thread) &&
-          (!openOnly || !c.resolved_by),
+          (filter === "all" || (filter === "closed") === !!c.resolved_by),
       )
       .reverse() ?? [];
   const replies = new Map<string, CommentRow[]>();
@@ -123,6 +145,22 @@ export default function Discussion({
             </Tag>
           )}
         </Space>
+        {c.anchor &&
+          (review && state && matches(state.text, c.anchor) ? (
+            <button
+              className={styles.jump}
+              type="button"
+              onClick={() => locate(c.comment_id, true)}
+              title={t("discussion.locate")}
+            >
+              <span className={styles.quote}>{c.anchor.exact}</span>
+            </button>
+          ) : (
+            <blockquote className={styles.quote}>
+              {review && <small>{t("discussion.detached")} · </small>}
+              {c.anchor.exact}
+            </blockquote>
+          ))}
         {c.paragraph && (
           <blockquote>
             {t("discussion.paragraph", { n: c.paragraph })} · {c.excerpt}
@@ -157,25 +195,25 @@ export default function Discussion({
       </div>
     );
   }
-  return (
+  const feed = (
     <section className={styles.feed}>
       {!thread && (
         <div className={styles.tools}>
-          <Space>
-            <Button
-              type={!openOnly ? "primary" : "text"}
-              size="small"
-              onClick={() => setOpenOnly(false)}
-            >
-              {t("discussion.all")}
-            </Button>
-            <Button
-              type={openOnly ? "primary" : "text"}
-              size="small"
-              onClick={() => setOpenOnly(true)}
-            >
-              {t("discussion.open")}
-            </Button>
+          <Space size={2} wrap>
+            {(["all", "open", "closed"] as const).map((value) => (
+              <Button
+                key={value}
+                size="small"
+                aria-pressed={filter === value}
+                type={filter === value ? "primary" : "text"}
+                onClick={() => {
+                  setFilter(value);
+                  setActive(undefined);
+                }}
+              >
+                {t("discussion." + value)}
+              </Button>
+            ))}
           </Space>
           <Button
             disabled={busy}
@@ -197,6 +235,8 @@ export default function Discussion({
       {state?.writable && !thread && (
         <Composer
           key={posted}
+          anchor={anchor}
+          cancel={() => setAnchor(undefined)}
           state={state}
           kind={kind}
           busy={busy}
@@ -204,10 +244,22 @@ export default function Discussion({
         />
       )}
       {state && !roots.length && (
-        <p>{t(openOnly ? "discussion.noneOpen" : "discussion.empty")}</p>
+        <p>
+          {t(
+            filter === "closed"
+              ? "discussion.noneClosed"
+              : filter === "open"
+              ? "discussion.noneOpen"
+              : "discussion.empty",
+          )}
+        </p>
       )}
       {roots.map((c) => (
-        <article key={c.comment_id}>
+        <article
+          key={c.comment_id}
+          data-thread={c.comment_id}
+          data-active={active === c.comment_id}
+        >
           {message(c)}
           {replies.get(c.comment_id)?.map(message)}
           <Space>
@@ -254,9 +306,30 @@ export default function Discussion({
       ))}
     </section>
   );
+  if (!review || !state) return feed;
+  return (
+    <div ref={reviewRef} className={styles.review}>
+      {state.text ? (
+        <Manuscript
+          text={state.text}
+          comments={roots}
+          writable={state.writable && !busy}
+          choose={setAnchor}
+          active={active}
+          locate={(id) => locate(id, false)}
+        />
+      ) : (
+        <div className={styles.paper}>
+          <Alert type="info" message={t("discussion.noText")} />
+        </div>
+      )}
+      <aside>{feed}</aside>
+    </div>
+  );
 }
 
 function Composer({
+  anchor,
   state,
   kind,
   busy,
@@ -264,6 +337,7 @@ function Composer({
   reply,
   cancel,
 }: {
+  anchor?: Anchor;
   state: DiscussionState;
   kind: Topic;
   busy: boolean;
@@ -278,6 +352,15 @@ function Composer({
   cancel?: () => void;
 }) {
   const { t } = useTranslation();
+  const input = useRef<React.ComponentRef<typeof Input.TextArea>>(null);
+  useEffect(() => {
+    if (anchor) {
+      input.current?.focus();
+      input.current?.resizableTextArea?.textArea.scrollIntoView?.({
+        block: "nearest",
+      });
+    }
+  }, [anchor]);
   const [body, setBody] = useState(""),
     [file, setFile] = useState<File>(),
     [mentions, setMentions] = useState<number[]>([]),
@@ -289,6 +372,13 @@ function Composer({
           {t("discussion.respond", { name: reply.author })} ·{" "}
           {reply.body.slice(0, 40) || reply.filename}
         </Tag>
+      ) : anchor ? (
+        <div>
+          <blockquote className={styles.quote}>{anchor.exact}</blockquote>
+          <Button disabled={busy} size="small" onClick={cancel}>
+            {t("common.cancel")}
+          </Button>
+        </div>
       ) : (
         kind === "version" && (
           <Select
@@ -309,6 +399,7 @@ function Composer({
         )
       )}
       <Input.TextArea
+        ref={input}
         autoFocus={!!reply}
         aria-label={t(reply ? "discussion.reply" : "discussion.prompt")}
         placeholder={
@@ -355,7 +446,7 @@ function Composer({
         <Button
           type="primary"
           loading={busy}
-          disabled={!body.trim() && !file}
+          disabled={!body.trim() && !file && !anchor}
           onClick={() =>
             void send(
               body.trim(),
@@ -366,7 +457,13 @@ function Composer({
             )
           }
         >
-          {t(reply ? "discussion.reply" : "discussion.post")}
+          {t(
+            reply
+              ? "discussion.reply"
+              : anchor && !body.trim() && !file
+              ? "discussion.saveMark"
+              : "discussion.post",
+          )}
         </Button>
       </div>
       {file && (
