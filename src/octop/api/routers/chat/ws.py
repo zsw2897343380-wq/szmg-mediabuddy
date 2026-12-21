@@ -27,7 +27,7 @@ from octop.infra.bridge.ids import parse_bridge_agent_id
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.steer import SteerAdmitOk, SteerAdmitReject, SteerCoordinator
 from octop.infra.gateway.steer.types import preview_text
-from octop.infra.gateway.threads import thread_visible_to
+from octop.infra.gateway.threads import task_editable_by, thread_visible_to
 from octop.infra.gateway.ws import WS_CHANNEL_ID
 
 logger = logging.getLogger(__name__)
@@ -85,8 +85,6 @@ async def dashboard_chat_ws(
     try:
         agent_row = require_agent_row(agent_id, user=user, as_user=None, server=server)
     except OctopError as exc:
-        from octop.infra.errors import ErrorCode  # noqa: PLC0415
-
         code = 4003 if exc.code == ErrorCode.FORBIDDEN else 4404
         await websocket.close(code=code, reason=str(exc.code.value))
         return
@@ -137,6 +135,12 @@ async def dashboard_chat_ws(
                         assert_agent_access(server, agent_id, user)
                     else:
                         require_agent_participant(agent_id, user=user, server=server, as_user=None)
+                        if is_project:
+                            task = gateway.thread_registry.get_thread(
+                                str(payload.get("thread_id") or "").strip()
+                            )
+                            if task is None or not task_editable_by(task, user.id):
+                                raise OctopError.localized(ErrorCode.FORBIDDEN)
                 except OctopError:
                     await websocket.close(code=4003)
                     return

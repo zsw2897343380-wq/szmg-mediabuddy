@@ -71,6 +71,10 @@ export interface OctopThread {
   /** Shared with other users who can open this expert. */
   contributed?: boolean;
   recipient_ids?: number[];
+  task_editor?: boolean;
+  task_assigned?: boolean;
+  lead_name?: string | null;
+  review_status?: "submit" | "return" | "final" | "withdraw" | null;
   /** False when the thread was contributed by someone else. */
   owned?: boolean;
 }

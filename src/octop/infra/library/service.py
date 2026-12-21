@@ -12,6 +12,7 @@ from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.file_storage.service import FileStorageService
 from octop.infra.library.blobs import LibraryBlobs
+from octop.infra.users.identity import InviteCandidate
 from octop.infra.utils.ulid import new_ulid
 
 logger = logging.getLogger(__name__)
@@ -287,6 +288,10 @@ class LibraryService:
             raise OctopError.localized(ErrorCode.LIBRARY_NAME_TAKEN) from exc
         except ValueError as exc:
             raise OctopError.localized(ErrorCode.LIBRARY_PARENT_INVALID) from exc
+
+    def invite_candidates(self, user_id: int, item_id: str) -> list[InviteCandidate]:
+        self.shares(user_id, item_id)
+        return [InviteCandidate(**row) for row in self._users.invite_candidates(user_id)]
 
     def shares(self, user_id: int, item_id: str) -> list[dict[str, Any]]:
         try:

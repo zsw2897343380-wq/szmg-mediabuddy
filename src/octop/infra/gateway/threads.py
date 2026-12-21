@@ -536,6 +536,10 @@ def _new_thread_id() -> str:
     return f"thr_{new_ulid()}"
 
 
+def task_editable_by(row: ThreadRow, user_id: int) -> bool:
+    return row.user_id == user_id or user_id in getattr(row, "task_editors", ())
+
+
 def thread_visible_to(row: ThreadRow, user_id: int) -> bool:
     """Owner, or anyone who can open an expert that this thread was contributed to.
 
@@ -543,7 +547,7 @@ def thread_visible_to(row: ThreadRow, user_id: int) -> bool:
     Those stay private to the owner.
     """
     recipients = getattr(row, "recipient_ids", ())
-    return row.user_id == user_id or (
+    return task_editable_by(row, user_id) or (
         bool(getattr(row, "contributed", False)) and (not recipients or user_id in recipients)
     )
 

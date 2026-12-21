@@ -94,6 +94,11 @@ export const projectsApi = {
         "/members",
       { method: "PUT", body: JSON.stringify({ user_ids }) },
     ),
+  candidates: (id: string, signal: AbortSignal) =>
+    request<{ username: string; display_name: string | null }[]>(
+      membersPath(id) + "/candidates",
+      { signal, cache: "no-store" },
+    ),
   members: (id: string, signal?: AbortSignal) =>
     request<ProjectMember[]>(membersPath(id), { signal, cache: "no-store" }),
   invite: (id: string, username: string, role: ProjectRole) =>

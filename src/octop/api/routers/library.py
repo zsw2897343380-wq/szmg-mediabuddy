@@ -47,7 +47,7 @@ from octop.infra.library.versions import (
 from octop.infra.projects import ProjectLibraryItem
 from octop.infra.references import DocumentReference, document_reference
 from octop.infra.server import OctopServer
-from octop.infra.users.identity import User
+from octop.infra.users.identity import InviteCandidate, User
 
 router = APIRouter(prefix="/library")
 
@@ -359,6 +359,15 @@ async def visit_item(
 ) -> Response:
     await asyncio.get_running_loop().run_in_executor(None, _service(server).visit, user.id, item_id)
     return Response(status_code=204)
+
+
+@router.get(
+    "/items/{item_id}/shares/candidates", summary="List active accounts for library invitations"
+)
+async def library_candidates(
+    item_id: str, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> list[InviteCandidate]:
+    return await asyncio.to_thread(_service(server).invite_candidates, user.id, item_id)
 
 
 @router.get(

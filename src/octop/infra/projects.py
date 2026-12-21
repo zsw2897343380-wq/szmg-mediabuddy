@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import mimetypes
 import secrets
 import time
 from datetime import date
@@ -14,10 +15,10 @@ from octop.infra.db.repos.agents import AgentRow
 from octop.infra.db.repos.projects import ProjectPlanRow
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
-from octop.infra.library.service import LibraryService
+from octop.infra.library.service import LibraryService, _name
 from octop.infra.references import DocumentReference, document_reference
 from octop.infra.users.access import user_may_access_agent
-from octop.infra.users.identity import User
+from octop.infra.users.identity import InviteCandidate, User
 
 PlanStatus = Literal["todo", "in_progress", "done"]
 
@@ -105,6 +106,17 @@ class ProjectLibraryItem(BaseModel):
     updated_at: int
 
 
+class AssetPlacement(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    parent_id: str | None = Field(None, min_length=1)
+
+
+class AssetFolder(BaseModel):
+    id: str
+    parent_id: str | None
+    name: str
+
+
 class ProjectLibraryList(BaseModel):
     items: list[ProjectLibraryItem]
     can_manage: bool
@@ -131,6 +143,12 @@ class ProjectService:
     def library_role(self, project_id: str, user: User) -> str:
         return self._role(self._project(project_id, user), user)
 
+    def invite_candidates(self, project_id: str, user: User) -> list[InviteCandidate]:
+        self.require_manager(project_id, user)
+        return [
+            InviteCandidate(**row) for row in self._services.user_repo.invite_candidates(user.id)
+        ]
+
     def require_manager(self, project_id: str, user: User) -> None:
         if self._role(self._project(project_id, user), user) not in ("owner", "admin"):
             raise OctopError.localized(ErrorCode.FORBIDDEN)
@@ -142,6 +160,47 @@ class ProjectService:
             items=[ProjectLibraryItem.model_validate(row) for row in rows],
             can_manage=role in ("owner", "admin"),
         )
+
+    def folders(self, pid: str, user: User) -> list[AssetFolder]:
+        self.require_manager(pid, user)
+        return [
+            AssetFolder(id=a.id, name=a.name, parent_id=a.parent_id)
+            for a in self._repo.assets(pid)
+            if a.kind == "folder"
+        ]
+
+    def manage_asset(
+        self,
+        pid: str,
+        user: User,
+        placement: AssetPlacement | None,
+        asset: str | None = None,
+        content: bytes | None = None,
+    ) -> None:
+        self.require_manager(pid, user)
+        try:
+            if placement is None:
+                assert asset
+                self._repo.delete_asset(pid, asset)
+                return
+            name = _name(placement.name)
+            self._repo.write_asset(
+                pid,
+                user.id,
+                asset,
+                placement.parent_id,
+                name,
+                mimetypes.guess_type(name)[0] or "application/octet-stream",
+                content,
+            )
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.PROJECT_ASSET_IN_USE) from exc
+        except FileExistsError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_NAME_TAKEN) from exc
+        except ValueError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_PARENT_INVALID) from exc
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
 
     def submit_asset(self, project_id: str, user: User, item_id: str) -> None:
         self.require_manager(project_id, user)

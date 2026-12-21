@@ -3,7 +3,6 @@ import {
   Alert,
   Avatar,
   Button,
-  Input,
   Modal,
   Popconfirm,
   Select,
@@ -21,6 +20,7 @@ import {
 import type { OctopAgent } from "../../context/AgentContext";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { apiErrorMessage } from "../../utils/apiError";
+import InviteAccount from "../../components/InviteAccount";
 import ProjectApplications from "./ProjectApplications";
 import InvitationLinks from "./InvitationLinks";
 import styles from "./ProjectMembers.module.less";
@@ -139,17 +139,20 @@ export default function ProjectMembers({
             className={styles.invite}
             onSubmit={(e) => {
               e.preventDefault();
-              void change(name.trim(), role);
+              if (!loading && name) void change(name, role);
             }}
           >
-            <Input
-              placeholder={t("projectMembers.account")}
-              aria-label={t("projectMembers.account")}
-              value={name}
-              maxLength={128}
-              disabled={busy}
-              onChange={(e) => setName(e.target.value)}
-            />
+            {open && (
+              <InviteAccount
+                label={t("projectMembers.account")}
+                scope={id}
+                load={projectsApi.candidates}
+                excluded={rows.map((m) => m.username)}
+                value={name}
+                disabled={busy || loading}
+                onChange={setName}
+              />
+            )}
             <Select
               aria-label={t("projectMembers.role")}
               value={role}

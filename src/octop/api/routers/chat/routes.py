@@ -243,7 +243,7 @@ async def resume_hitl(
     from octop.api.routers.chat.history import _require_thread  # noqa: PLC0415
 
     require_agent_participant(agent_id, user=user, as_user=None, server=server)
-    thread_row = _require_thread(server, agent_id, body.thread_id, user, None)
+    thread_row = _require_thread(server, agent_id, body.thread_id, user, None, participate=True)
     processor = server.app_runtime.gateway.processor
     hitl_coordinator = processor.hitl_coordinator
     requested_id = (body.pending_id or "").strip()

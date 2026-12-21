@@ -18,12 +18,17 @@ async def test_team_space_viewer_editor_and_revocation(env) -> None:
     assert space["is_space"] and space["can_manage"] and space["can_edit"]
     space_id = space["id"]
     shares_url = f"/api/library/items/{space_id}/shares"
+    candidates = shares_url + "/candidates"
+    rows = (await client.get(candidates, headers=alice)).json()
+    names = {row["username"] for row in rows}
+    assert "library-member" in names and "library-owner" not in names
     shared = await client.put(
         shares_url, headers=alice, json={"username": "library-member", "permission": "viewer"}
     )
     assert shared.status_code == 200, shared.text
     assert shared.json()[0]["permission"] == "viewer"
     assert shared.json()[0]["username"] == "library-member"
+    assert (await client.get(candidates, headers=bob)).status_code == 403
     assert (await client.get(shares_url, headers=bob)).status_code == 403
     assert (await client.get(shares_url, headers=admin)).status_code == 404
 

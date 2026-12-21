@@ -1,3 +1,4 @@
+import AssetActions from "./AssetActions";
 import LibrarySearch from "../../components/LibrarySearch";
 import RevisionDialog from "../../components/RevisionDialog";
 import { useEffect, useState } from "react";
@@ -111,6 +112,16 @@ export default function ProjectLibrary({
           <p>{t(picking ? "projectLibrary.warning" : "projectLibrary.hint")}</p>
         </div>
         {!picking && <LibrarySearch key={projectId} project={projectId} />}
+        {!picking &&
+          !readOnly &&
+          listing?.canManage &&
+          (!parent || parent.project_owned) && (
+            <AssetActions
+              project={projectId}
+              parent={parent?.id}
+              changed={() => setRevision((n) => n + 1)}
+            />
+          )}
         {picking ? (
           <Button disabled={busy} onClick={() => navigate([], false)}>
             {t("library.cancel")}
@@ -218,6 +229,17 @@ export default function ProjectLibrary({
               </Button>
             </>
           )}
+          {!picking &&
+            !readOnly &&
+            listing?.canManage &&
+            item.project_owned && (
+              <AssetActions
+                project={projectId}
+                parent={parent?.id}
+                node={item}
+                changed={() => setRevision((n) => n + 1)}
+              />
+            )}
           {picking && !readOnly && item.can_manage && item.kind === "file" && (
             <Popconfirm
               title={t("projectLibrary.submitHint", { name: item.name })}

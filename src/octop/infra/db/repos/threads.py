@@ -56,6 +56,8 @@ class ThreadRow:
     hitl_policy: str | None = None
     contributed: bool = False
     recipient_ids: tuple[int, ...] = ()
+    task_editors: tuple[int, ...] = ()
+    task_lead: int | None = None
 
     @classmethod
     def from_row(cls, r: DbRow) -> ThreadRow:
@@ -208,9 +210,24 @@ class ThreadRepo:
 
     @staticmethod
     def _with_recipients(conn: Any, rows: list[ThreadRow]) -> list[ThreadRow]:
-        ids = [r.thread_id for r in rows if not r.contributed]
+        ids = [r.thread_id for r in rows]
         if not ids:
             return rows
+        editors: dict[str, list[int]] = {}
+        leads: dict[str, int] = {}
+        for item in conn.execute(
+            f"SELECT thread_id,user_id,role FROM project_task_roles WHERE thread_id IN ({sql_in_placeholders(len(ids))})",
+            ids,
+        ).fetchall():
+            editors.setdefault(item["thread_id"], []).append(int(item["user_id"]))
+            if item["role"] == "lead":
+                leads[item["thread_id"]] = int(item["user_id"])
+        rows = [
+            replace(r, task_editors=tuple(editors[r.thread_id]), task_lead=leads.get(r.thread_id))
+            if r.thread_id in editors
+            else r
+            for r in rows
+        ]
         recipients: dict[str, list[int]] = {}
         for item in conn.execute(
             f"SELECT thread_id,user_id FROM project_task_members WHERE thread_id IN ({sql_in_placeholders(len(ids))}) ORDER BY user_id",
@@ -219,7 +236,7 @@ class ThreadRepo:
             recipients.setdefault(item["thread_id"], []).append(int(item["user_id"]))
         return [
             replace(r, contributed=True, recipient_ids=tuple(recipients[r.thread_id]))
-            if r.thread_id in recipients
+            if not r.contributed and r.thread_id in recipients
             else r
             for r in rows
         ]
@@ -308,17 +325,18 @@ class ThreadRepo:
         with self._db.connect() as conn:
             rows = conn.execute(
                 "SELECT * FROM threads WHERE agent_id = ? "
-                "AND (user_id = ? OR contributed = 1 OR EXISTS (SELECT 1 FROM project_task_members pm WHERE pm.thread_id=threads.thread_id AND pm.user_id=?)) "
+                "AND (user_id = ? OR contributed = 1 OR EXISTS (SELECT 1 FROM project_task_members pm WHERE pm.thread_id=threads.thread_id AND pm.user_id=?) OR EXISTS (SELECT 1 FROM project_task_roles tr WHERE tr.thread_id=threads.thread_id AND tr.user_id=?)) "
                 "ORDER BY pinned DESC, "
                 "CASE WHEN last_active > 0 THEN last_active ELSE created_at END DESC, "
                 "thread_id DESC LIMIT ?",
-                (agent_id, user_id, user_id, limit),
+                (agent_id, user_id, user_id, user_id, limit),
             ).fetchall()
             result = self._with_recipients(conn, map_rows(rows, ThreadRow))
             return [
                 r
                 for r in result
                 if r.user_id == user_id
+                or user_id in r.task_editors
                 or (r.contributed and (not r.recipient_ids or user_id in r.recipient_ids))
             ]
 

@@ -35,6 +35,7 @@ export interface Session {
   contributed?: boolean;
   /** False when another user contributed this conversation. */
   owned?: boolean;
+  task_editor?: boolean;
 }
 
 /** Result of probing whether a thread exists for the current agent. */
@@ -64,6 +65,7 @@ export function toSession(row: {
   unread_count?: number;
   contributed?: boolean;
   owned?: boolean;
+  task_editor?: boolean;
 }): Session {
   const hasActivity =
     Boolean(row.has_messages) || Boolean(row.title) || row.last_active > 0;
@@ -102,6 +104,7 @@ export function toSession(row: {
     unreadCount: row.unread_count ?? 0,
     contributed: Boolean(row.contributed),
     owned: row.owned !== false,
+    task_editor: row.task_editor,
   };
 }
 

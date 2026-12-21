@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   usage: vi.fn(),
   visit: vi.fn(),
   createSpace: vi.fn(),
+  candidates: vi.fn(),
   shares: vi.fn(),
   share: vi.fn(),
   unshare: vi.fn(),
@@ -175,6 +176,9 @@ beforeEach(() => {
   });
   mocks.visit.mockResolvedValue(undefined);
   mocks.createSpace.mockResolvedValue({ ...folder, is_space: true });
+  mocks.candidates.mockResolvedValue([
+    { username: "bob", display_name: "Bob Lee" },
+  ]);
   mocks.shares.mockResolvedValue([]);
   mocks.share.mockResolvedValue([
     {
@@ -561,7 +565,10 @@ describe("personal library", () => {
     const dialog = await screen.findByRole("dialog");
     const username = within(dialog).getByLabelText("library.shareUsername");
     await waitFor(() => expect(username).not.toBeDisabled());
-    fireEvent.change(username, { target: { value: " bob " } });
+    expect(
+      within(dialog).getByRole("option", { name: "Bob Lee · bob" }),
+    ).toBeInTheDocument();
+    fireEvent.change(username, { target: { value: "bob" } });
     fireEvent.click(
       within(dialog).getByRole("button", { name: "library.grantShare" }),
     );

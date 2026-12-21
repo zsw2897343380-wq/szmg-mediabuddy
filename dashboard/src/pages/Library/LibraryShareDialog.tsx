@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Input, Modal, Popconfirm, Select, Spin } from "antd";
+import { Alert, Button, Modal, Popconfirm, Select, Spin } from "antd";
 import { useTranslation } from "react-i18next";
 import {
   libraryApi,
   type LibraryItem,
   type LibraryShare,
 } from "../../api/modules/library";
+import InviteAccount from "../../components/InviteAccount";
 import { apiErrorMessage } from "../../utils/apiError";
 import styles from "./index.module.less";
 
@@ -124,13 +125,17 @@ export default function LibraryShareDialog({
           <label htmlFor="library-share-username">
             {t("library.shareUsername")}
           </label>
-          <Input
+          <InviteAccount
             id="library-share-username"
+            label={t("library.shareUsername")}
+            scope={item.id}
+            load={libraryApi.candidates}
+            excluded={shares
+              .filter((s) => s.source_id === item.id)
+              .map((s) => s.username)}
             value={username}
-            maxLength={128}
-            autoComplete="off"
             disabled={busy || loading}
-            onChange={(event) => setUsername(event.target.value)}
+            onChange={setUsername}
           />
         </div>
         <div className={styles.shareControls}>

@@ -1,3 +1,4 @@
+import TaskWork from "./TaskWork";
 import ProjectTaskShare from "./ProjectTaskShare";
 import { useEffect, useState } from "react";
 import {
@@ -646,18 +647,51 @@ function ProjectDetail({ id }: { id: string }) {
                         </Tag>
                         <span>
                           {t(
-                            thread.contributed
+                            thread.task_assigned
+                              ? "projectWork.assigned"
+                              : thread.contributed
                               ? thread.owned && !thread.recipient_ids?.length
                                 ? "projectSharing.everyone"
                                 : "projects.sharedTask"
                               : "projects.privateTask",
                           )}
                         </span>
+                        {thread.lead_name && (
+                          <span>
+                            {t("projectWork.lead")} · {thread.lead_name}
+                          </span>
+                        )}
+                        {thread.review_status && (
+                          <Tag
+                            color={
+                              thread.review_status === "final"
+                                ? "green"
+                                : thread.review_status === "return"
+                                ? "orange"
+                                : "blue"
+                            }
+                          >
+                            {t(
+                              "projectWork." +
+                                {
+                                  submit: "pending",
+                                  return: "returnedShort",
+                                  withdraw: "draftOnly",
+                                  final: "approved",
+                                }[thread.review_status],
+                            )}
+                          </Tag>
+                        )}
                         <span>
                           {formatServerDateTime(thread.last_active, timeZone)}
                         </span>
                       </div>
                     </div>
+                    <TaskWork
+                      project={id}
+                      thread={thread}
+                      refresh={() => setRevision((n) => n + 1)}
+                    />
                     {project.project_role !== "viewer" &&
                       thread.owned === true &&
                       (project.is_shared || thread.contributed) && (

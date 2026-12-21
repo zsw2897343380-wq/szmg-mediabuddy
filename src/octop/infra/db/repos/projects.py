@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from octop.infra.db.pool import DatabasePool
-from octop.infra.db.repos._base import DbRow, map_rows, now_ts
+from octop.infra.db.repos._base import DbRow, map_rows, now_ts, sql_in_placeholders
 from octop.infra.db.repos.library import LibraryItemRow
 from octop.infra.utils.ulid import new_ulid
 
@@ -108,6 +108,7 @@ class ProjectRepo:
         asset = new_ulid()
         ts = now_ts()
         with self._db.transaction() as conn:
+            self._lock_project(conn, project_id)
             row = conn.execute(
                 """INSERT INTO project_assets(asset_id,project_id,source_item,source_version,name,name_key,mime_type,size_bytes,created_at,updated_at)
             SELECT ?,?,library_item_id,?,name,name_key,mime_type,?,?,? FROM library_items WHERE library_item_id=? AND owner_user_id=? AND deleted_at IS NULL
@@ -121,11 +122,93 @@ class ProjectRepo:
                 (new_ulid(), asset, actor, ts, len(content), content),
             )
 
+    def _lock_project(self, conn: Any, pid: str) -> None:
+        if self._db.dialect == "postgresql":
+            conn.execute("SELECT id FROM agents WHERE agent_id=? FOR UPDATE", (pid,))
+
+    def write_asset(
+        self,
+        pid: str,
+        actor: int,
+        asset: str | None,
+        parent: str | None,
+        name: str,
+        mime: str = "",
+        content: bytes | None = None,
+    ) -> str:
+        with self._db.transaction() as conn:
+            self._lock_project(conn, pid)
+            cursor = parent
+            while cursor:
+                if cursor == asset:
+                    raise ValueError
+                node = conn.execute(
+                    "SELECT l.parent_id FROM project_asset_locations l JOIN project_assets a ON a.asset_id=l.asset_id WHERE a.project_id=? AND l.asset_id=? AND l.kind='folder'",
+                    (pid, cursor),
+                ).fetchone()
+                if not node:
+                    raise ValueError
+                cursor = node["parent_id"]
+            key = (parent + "/" if parent else "") + name.casefold()
+            ts = now_ts()
+            if asset:
+                if conn.execute(
+                    "SELECT 1 FROM project_assets WHERE project_id=? AND name_key=? AND asset_id<>?",
+                    (pid, key, asset),
+                ).fetchone():
+                    raise FileExistsError
+                if not conn.execute(
+                    "UPDATE project_assets SET name=?,name_key=?,mime_type=?,updated_at=? WHERE project_id=? AND asset_id=? RETURNING asset_id",
+                    (name, key, mime, ts, pid, asset),
+                ).fetchone():
+                    raise LookupError
+                conn.execute(
+                    "INSERT INTO project_asset_locations(asset_id,parent_id,kind) VALUES(?,?,'file') ON CONFLICT(asset_id) DO UPDATE SET parent_id=excluded.parent_id",
+                    (asset, parent),
+                )
+                return asset
+            asset = new_ulid()
+            if not conn.execute(
+                """INSERT INTO project_assets(asset_id,project_id,source_item,source_version,name,name_key,mime_type,size_bytes,created_at,updated_at)
+                VALUES(?,?,'','',?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING asset_id""",
+                (asset, pid, name, key, mime, len(content or b""), ts, ts),
+            ).fetchone():
+                raise FileExistsError
+            conn.execute(
+                "INSERT INTO project_asset_locations(asset_id,parent_id,kind) VALUES(?,?,?)",
+                (asset, parent, "folder" if content is None else "file"),
+            )
+            if content is not None:
+                conn.execute(
+                    "INSERT INTO library_versions(version_id,asset_id,revision,author_id,created_at,origin,size_bytes,payload) VALUES (?,?,1,?,?,'upload',?,?)",
+                    (new_ulid(), asset, actor, ts, len(content), content),
+                )
+            return asset
+
+    def delete_asset(self, pid: str, asset: str) -> None:
+        with self._db.transaction() as conn:
+            self._lock_project(conn, pid)
+            if not conn.execute(
+                "SELECT 1 FROM project_assets WHERE project_id=? AND asset_id=?", (pid, asset)
+            ).fetchone():
+                raise LookupError
+            if conn.execute(
+                "SELECT 1 FROM project_asset_locations WHERE parent_id=?", (asset,)
+            ).fetchone():
+                raise ValueError
+            if conn.execute(
+                "SELECT 1 FROM project_task_reviews WHERE asset_id=?", (asset,)
+            ).fetchone():
+                raise PermissionError
+            conn.execute(
+                "DELETE FROM project_assets WHERE project_id=? AND asset_id=?", (pid, asset)
+            )
+
     def assets(self, project_id: str, item_id: str | None = None) -> list[LibraryItemRow]:
         with self._db.connect() as conn:
             rows = conn.execute(
-                "SELECT * FROM project_assets WHERE project_id=?"
-                + (" AND asset_id=?" if item_id else "")
+                "SELECT a.*,l.parent_id,COALESCE(l.kind,'file') AS kind FROM project_assets a LEFT JOIN project_asset_locations l ON a.asset_id=l.asset_id WHERE a.project_id=?"
+                + (" AND a.asset_id=?" if item_id else "")
                 + " ORDER BY name_key",
                 (project_id, item_id) if item_id else (project_id,),
             ).fetchall()
@@ -133,9 +216,9 @@ class ProjectRepo:
             LibraryItemRow(
                 id=r["asset_id"],
                 owner_user_id=0,
-                parent_id=None,
+                parent_id=r["parent_id"],
                 name=r["name"],
-                kind="file",
+                kind=r["kind"],
                 mime_type=r["mime_type"],
                 size_bytes=r["size_bytes"],
                 favorite=False,
@@ -167,7 +250,7 @@ class ProjectRepo:
                 sql + " AND i.deleted_at IS NULL ORDER BY i.kind DESC,i.name_key,i.library_item_id",
                 args,
             ).fetchall()
-        return (self.assets(project_id) if parent_id is None else []) + map_rows(
+        return [a for a in self.assets(project_id) if a.parent_id == parent_id] + map_rows(
             rows, LibraryItemRow
         )
 
@@ -188,7 +271,9 @@ class ProjectRepo:
                 (project_id, "%" + escaped + "%", limit + offset),
             ).fetchall()
         hits = map_rows(rows, LibraryItemRow) + [
-            a for a in self.assets(project_id) if query.casefold() in a.name.casefold()
+            a
+            for a in self.assets(project_id)
+            if a.kind == "file" and query.casefold() in a.name.casefold()
         ]
         return sorted(hits, key=lambda a: (a.updated_at, a.id), reverse=True)[
             offset : offset + limit
@@ -204,7 +289,7 @@ class ProjectRepo:
         if row:
             return LibraryItemRow.from_row(row)
         assets = self.assets(project_id, item_id)
-        return assets[0] if assets else None
+        return assets[0] if assets and assets[0].kind == "file" else None
 
     def create_invite(
         self, project_id: str, inviter: int, digest: str, role: str, mode: str, expires: int
@@ -359,8 +444,140 @@ class ProjectRepo:
                 )
             return True
 
+    def returned_to(self, pid: str, asset: str, uid: int) -> bool:
+        """A reviewer can send the same file back to an active task author or contributor."""
+        with self._db.connect() as conn:
+            return (
+                conn.execute(
+                    """SELECT 1 FROM project_task_reviews r
+              JOIN project_task_log l ON l.thread_id=r.thread_id AND l.revision=r.revision
+              JOIN threads t ON t.thread_id=r.thread_id
+              JOIN project_members m ON m.project_id=t.agent_id AND m.user_id=r.submitter
+              WHERE t.agent_id=? AND r.asset_id=? AND r.submitter=? AND m.role='editor' AND l.action='return'
+              AND (t.user_id=? OR EXISTS (SELECT 1 FROM project_task_roles p WHERE p.thread_id=t.thread_id AND p.user_id=?))
+              AND NOT EXISTS (SELECT 1 FROM project_task_reviews newer WHERE newer.thread_id=r.thread_id AND newer.revision>r.revision)
+              LIMIT 1""",
+                    (pid, asset, uid, uid, uid),
+                ).fetchone()
+                is not None
+            )
+
+    def review_history(self, tid: str) -> list[dict[str, Any]]:
+        with self._db.connect() as conn:
+            return [
+                dict(r)
+                for r in conn.execute(
+                    """SELECT r.*,v.revision AS number,a.name,l.action,l.details,l.created_at,l.actor
+                FROM project_task_reviews r JOIN project_task_log l ON r.thread_id=l.thread_id AND r.revision=l.revision
+                JOIN project_assets a ON r.asset_id=a.asset_id JOIN library_versions v ON r.version_id=v.version_id
+                WHERE r.thread_id=? ORDER BY r.revision DESC""",
+                    (tid,),
+                ).fetchall()
+            ]
+
+    def record_review(
+        self,
+        pid: str,
+        tid: str,
+        rev: int,
+        actor: str,
+        action: str,
+        details: str,
+        asset: str,
+        version: str,
+        submitter: int,
+        reviewer: int,
+    ) -> None:
+        with self._db.transaction() as conn:
+            self._lock_project(conn, pid)
+            self._record(conn, tid, rev, actor, action, details)
+            if not conn.execute(
+                """INSERT INTO project_task_reviews(thread_id,revision,asset_id,version_id,submitter,reviewer)
+                SELECT ?,?,a.asset_id,v.version_id,?,? FROM project_assets a JOIN library_versions v ON a.asset_id=v.asset_id
+                WHERE a.project_id=? AND a.asset_id=? AND v.version_id=? RETURNING revision""",
+                (tid, rev + 1, submitter, reviewer, pid, asset, version),
+            ).fetchone():
+                raise LookupError
+
+    def task_badges(self, pid: str, tids: list[str]) -> dict[str, dict[str, Any]]:
+        if not tids:
+            return {}
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                f"""SELECT t.thread_id,u.username AS lead_name,
+                (SELECT l.action FROM project_task_reviews r JOIN project_task_log l
+                 ON r.thread_id=l.thread_id AND r.revision=l.revision
+                 WHERE r.thread_id=t.thread_id ORDER BY r.revision DESC LIMIT 1) AS review_status
+                FROM threads t LEFT JOIN project_task_roles p ON t.thread_id=p.thread_id AND p.role='lead'
+                LEFT JOIN users u ON p.user_id=u.id
+                WHERE t.agent_id=? AND t.thread_id IN ({sql_in_placeholders(len(tids))})""",
+                (pid, *tids),
+            ).fetchall()
+        return {
+            r["thread_id"]: {"lead_name": r["lead_name"], "review_status": r["review_status"]}
+            for r in rows
+        }
+
+    def task_log(self, tid: str) -> list[dict[str, Any]]:
+        with self._db.connect() as conn:
+            return [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT revision,actor,action,details,created_at FROM project_task_log WHERE thread_id=? ORDER BY revision DESC",
+                    (tid,),
+                ).fetchall()
+            ]
+
+    @staticmethod
+    def _record(conn: Any, tid: str, rev: int, actor: str, action: str, details: str) -> None:
+        if not conn.execute(
+            "INSERT INTO project_task_log(thread_id,revision,actor,action,details,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING revision",
+            (tid, rev + 1, actor, action, details, now_ts()),
+        ).fetchone():
+            raise FileExistsError
+
+    def assign(
+        self,
+        pid: str,
+        tid: str,
+        rev: int,
+        actor: str,
+        action: str,
+        details: str,
+        lead: int | None,
+        peers: set[int],
+    ) -> None:
+        with self._db.transaction() as conn:
+            self._lock_project(conn, pid)
+            self._record(conn, tid, rev, actor, action, details)
+            if action == "brief":
+                return
+            conn.execute("DELETE FROM project_task_roles WHERE thread_id=?", (tid,))
+            for uid in peers | ({lead} if lead else set()):
+                if not conn.execute(
+                    """INSERT INTO project_task_roles(thread_id,user_id,role)
+                    SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM agents WHERE agent_id=? AND user_id=?)
+                    OR EXISTS (SELECT 1 FROM project_members WHERE project_id=? AND user_id=? AND role IN ('editor','admin'))
+                    RETURNING thread_id""",
+                    (tid, uid, "lead" if uid == lead else "collaborator", pid, uid, pid, uid),
+                ).fetchone():
+                    raise FileExistsError
+
     def set_member(self, project_id: str, user_id: int, role: str | None) -> None:
         with self._db.transaction() as conn:
+            self._lock_project(conn, project_id)
+            if role in (None, "viewer"):
+                removed = conn.execute(
+                    "DELETE FROM project_task_roles WHERE user_id=? AND thread_id IN (SELECT thread_id FROM threads WHERE agent_id=?) RETURNING thread_id",
+                    (user_id, project_id),
+                ).fetchall()
+                for item in removed:
+                    tid = item["thread_id"]
+                    rev = conn.execute(
+                        "SELECT COALESCE(MAX(revision),0) AS rev FROM project_task_log WHERE thread_id=?",
+                        (tid,),
+                    ).fetchone()["rev"]
+                    self._record(conn, tid, rev, "", "revoke", str(user_id))
             if role != "admin":
                 # A departing/demoted manager can no longer revoke their own grants.
                 conn.execute(

@@ -2156,6 +2156,7 @@ function ChatPageInner() {
               isTeam={isTeamChat}
               disabled={
                 activeAgent?.project_role === "viewer" ||
+                activeSession?.task_editor === false ||
                 reference.blocked ||
                 (Boolean(reference.card) &&
                   (isStreaming || membersStillTalking)) ||

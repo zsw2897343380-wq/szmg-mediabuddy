@@ -1,4 +1,4 @@
-import { request, requestBlob } from "../request";
+import { request, requestBlob, requestUpload } from "../request";
 import type { LibraryItem } from "./library";
 
 export type ProjectLibraryItem = Pick<
@@ -11,7 +11,34 @@ const root = (projectId: string) =>
 const item = (projectId: string, itemId: string) =>
   root(projectId) + "/" + encodeURIComponent(itemId);
 
+export type AssetFolder = {
+  id: string;
+  name: string;
+  parent_id: string | null;
+};
+const assets = (pid: string) =>
+  "/projects/" + encodeURIComponent(pid) + "/assets";
 export const projectLibraryApi = {
+  folders: (pid: string) =>
+    request<AssetFolder[]>(assets(pid) + "/folders", { cache: "no-store" }),
+  place: (pid: string, name: string, parent_id: string | null, id?: string) =>
+    request<void>(
+      assets(pid) + (id ? "/" + encodeURIComponent(id) : "/folders"),
+      {
+        method: id ? "PATCH" : "POST",
+        body: JSON.stringify({ name, parent_id }),
+      },
+    ),
+  remove: (pid: string, id: string) =>
+    request<void>(assets(pid) + "/" + encodeURIComponent(id), {
+      method: "DELETE",
+    }),
+  upload: (pid: string, file: File, parent?: string) => {
+    const data = new FormData();
+    data.append("file", file);
+    if (parent) data.append("parent_id", parent);
+    return requestUpload<void>(assets(pid) + "/upload", data);
+  },
   list: (projectId: string, parentId?: string, signal?: AbortSignal) =>
     request<{ items: ProjectLibraryItem[]; can_manage: boolean }>(
       root(projectId) +

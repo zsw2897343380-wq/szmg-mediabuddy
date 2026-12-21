@@ -5,12 +5,17 @@ from __future__ import annotations
 import asyncio
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from octop.api.common.content_disposition import content_disposition
+from octop.api.common.managed_upload import ManagedUploadRoute
+from octop.api.common.upload_limit import read_upload_capped
 from octop.api.deps import current_user, get_server
+from octop.infra.project_work import Assignment, ProjectWork, ReviewChange, TaskState
 from octop.infra.projects import (
+    AssetFolder,
+    AssetPlacement,
     MemberRole,
     PlanStatus,
     ProjectActivityList,
@@ -25,13 +30,18 @@ from octop.infra.projects import (
 )
 from octop.infra.references import DocumentReference
 from octop.infra.server import OctopServer
-from octop.infra.users.identity import User
+from octop.infra.users.identity import InviteCandidate, User
 
-router = APIRouter(prefix="/projects/{project_id}")
+router = APIRouter(prefix="/projects/{project_id}", route_class=ManagedUploadRoute)
 
 
 class ProjectPlanUpdate(ProjectPlanContent):
     version: int = Field(ge=1, description="Version last read; stale changes return 409.")
+
+
+def _work(server: OctopServer) -> ProjectWork:
+    assert server.services is not None
+    return ProjectWork(server.services)
 
 
 def _service(server: OctopServer) -> ProjectService:
@@ -181,6 +191,13 @@ async def share_task(
 class MemberChange(BaseModel):
     username: str = Field(min_length=1, max_length=255, description="Local account name.")
     role: MemberRole
+
+
+@router.get("/members/candidates", summary="List active accounts for project invitations")
+async def project_candidates(
+    project_id: str, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> list[InviteCandidate]:
+    return await asyncio.to_thread(_service(server).invite_candidates, project_id, user)
 
 
 @router.get(
@@ -416,3 +433,111 @@ async def submit_asset(
     server: OctopServer = Depends(get_server),
 ) -> None:
     await asyncio.to_thread(_service(server).submit_asset, project_id, user, item_id)
+
+
+@router.get(
+    "/assets/folders", summary="List project-owned destinations", response_model=list[AssetFolder]
+)
+async def asset_folders(
+    project_id: str, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> list[AssetFolder]:
+    return await asyncio.to_thread(_service(server).folders, project_id, user)
+
+
+@router.post("/assets/folders", summary="Create a folder in project storage", status_code=204)
+async def create_asset_folder(
+    project_id: str,
+    body: AssetPlacement,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_service(server).manage_asset, project_id, user, body)
+
+
+@router.post("/assets/upload", summary="Upload a project-owned file", status_code=204)
+async def upload_asset(
+    project_id: str,
+    file: UploadFile = File(...),
+    parent_id: str | None = Form(None),
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    assert server.services is not None
+    service = _service(server)
+    await asyncio.to_thread(service.require_manager, project_id, user)
+    data = await read_upload_capped(file, max_bytes=server.services.config.max_upload_bytes)
+    await asyncio.to_thread(
+        service.manage_asset,
+        project_id,
+        user,
+        AssetPlacement(name=file.filename or "upload", parent_id=parent_id),
+        None,
+        data,
+    )
+
+
+@router.patch("/assets/{asset_id}", summary="Move or rename a project asset", status_code=204)
+async def move_asset(
+    project_id: str,
+    asset_id: str,
+    body: AssetPlacement,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_service(server).manage_asset, project_id, user, body, asset_id)
+
+
+@router.delete(
+    "/assets/{asset_id}", summary="Delete a file or empty project folder", status_code=204
+)
+async def delete_asset(
+    project_id: str,
+    asset_id: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_service(server).manage_asset, project_id, user, None, asset_id)
+
+
+@router.get(
+    "/tasks/{thread_id}/work",
+    summary="Show task roles, brief and handover history",
+    response_model=TaskState,
+)
+async def task_work(
+    project_id: str,
+    thread_id: str,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> TaskState:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await asyncio.to_thread(_work(server).state, project_id, thread_id, user)
+
+
+@router.post(
+    "/tasks/{thread_id}/work", summary="Assign, hand off, leave or edit a task", status_code=204
+)
+async def change_task(
+    project_id: str,
+    thread_id: str,
+    body: Assignment,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_work(server).change, project_id, thread_id, user, body)
+
+
+@router.post(
+    "/tasks/{thread_id}/work/review",
+    summary="Submit, return, withdraw or finalize a pinned project revision",
+    status_code=204,
+)
+async def review_version(
+    project_id: str,
+    thread_id: str,
+    body: ReviewChange,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_work(server).review, project_id, thread_id, user, body)

@@ -59,7 +59,17 @@ class Versions:
             projects = ProjectService(services)
             role = projects.library_role(project_id, user)
             row = services.repos.project_repo.library_file(project_id, item_id)
-            self.editable = bool(row and row.project_owned and role in ("owner", "admin"))
+            self.editable = bool(
+                row
+                and row.project_owned
+                and (
+                    role in ("owner", "admin")
+                    or (
+                        role == "editor"
+                        and services.repos.project_repo.returned_to(project_id, item_id, user.id)
+                    )
+                )
+            )
         else:
             row = self.repo.get(user.id, item_id)
             self.editable = bool(row and row.can_edit)

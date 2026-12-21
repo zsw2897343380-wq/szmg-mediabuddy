@@ -119,6 +119,11 @@ export const libraryApi = {
       },
     );
   },
+  candidates: (id: string, signal: AbortSignal) =>
+    request<{ username: string; display_name: string | null }[]>(
+      `/library/items/${encodeURIComponent(id)}/shares/candidates`,
+      { signal, cache: "no-store" },
+    ),
   shares(id: string, signal?: AbortSignal) {
     return request<LibraryShare[]>(
       `/library/items/${encodeURIComponent(id)}/shares`,

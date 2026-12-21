@@ -334,6 +334,14 @@ class UserRepo:
         with self._db.transaction() as conn:
             conn.execute(f"UPDATE users SET {', '.join(fields)} WHERE id = ?", params)
 
+    def invite_candidates(self, actor: int) -> builtins.list[dict[str, Any]]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT username, display_name FROM users WHERE disabled=0 AND id<>? ORDER BY username",
+                (actor,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def list(
         self,
         *,

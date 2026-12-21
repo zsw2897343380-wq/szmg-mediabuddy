@@ -29,6 +29,7 @@ vi.mock("../../hooks/useCurrentUser", () => ({
 }));
 vi.mock("../../api/modules/projects", () => ({
   projectsApi: {
+    candidates: async () => [{ username: "bob", display_name: "Bob Lee" }],
     members: async () => [],
     applications: async () => [
       {
@@ -293,6 +294,22 @@ describe("ProjectWorkbench", () => {
       screen.queryByRole("button", { name: "projects.newTask" }),
     ).toBeNull();
     expect(screen.getByText("projectMembers.readOnly")).toBeVisible();
+  });
+  it("searches existing accounts before enabling invitations", async () => {
+    const user = userEvent.setup();
+    mount();
+    await user.click(
+      screen.getByRole("button", { name: "projectMembers.invite" }),
+    );
+    const picker = await screen.findByRole("combobox", {
+      name: "projectMembers.account",
+    });
+    await waitFor(() => expect(picker).toBeEnabled());
+    const invite = screen.getByRole("button", { name: "projectMembers.add" });
+    await user.type(picker, "lee");
+    expect(invite).toBeDisabled();
+    await user.click(await screen.findByText("Bob Lee · bob"));
+    expect(invite).toBeEnabled();
   });
   it("routes access settings and allows restoring the collapsed configuration panel", async () => {
     const user = userEvent.setup();

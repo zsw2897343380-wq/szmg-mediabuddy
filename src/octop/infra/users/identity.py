@@ -13,6 +13,12 @@ class Role(StrEnum):
     USER = "user"
 
 
+@dataclass(frozen=True)
+class InviteCandidate:
+    username: str
+    display_name: str | None
+
+
 @dataclass
 class User:
     id: int

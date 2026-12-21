@@ -28,7 +28,12 @@ from octop.infra.agents.threads.fork import fork_dashboard_thread
 from octop.infra.agents.workspace.dir import agent_facing_workspace_dir_from_config
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.gateway.hitl.coordinator import pending_hitl_payload
-from octop.infra.gateway.threads import ThreadRegistry, thread_row_has_messages, thread_visible_to
+from octop.infra.gateway.threads import (
+    ThreadRegistry,
+    task_editable_by,
+    thread_row_has_messages,
+    thread_visible_to,
+)
 from octop.infra.history.trajectory.service import TrajectoryService
 from octop.infra.utils.locale import resolve_request_locale
 
@@ -201,14 +206,15 @@ def _require_thread(
     as_user: int | None,
     *,
     write: bool = False,
+    participate: bool = False,
 ) -> Any:
     """Load a thread the caller may open.
 
     ``write`` is the owner's management actions (rename, delete, fork, contribute).
     A contributed thread stays readable and continuable by anyone who can open the expert.
     """
-    check = require_agent_participant if write else require_agent_row
-    check(agent_id, user=user, as_user=as_user, server=server)
+    check = require_agent_participant if write or participate else require_agent_row
+    agent = check(agent_id, user=user, as_user=as_user, server=server)
     row = server.app_runtime.gateway.thread_registry.get_thread(thread_id)
     if row is None or row.agent_id != agent_id:
         raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"thread {thread_id!r} not found")
@@ -216,6 +222,12 @@ def _require_thread(
     if write:
         if row.user_id != effective_uid:
             raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
+    elif (
+        participate
+        and getattr(agent, "kind", None) == "project"
+        and not task_editable_by(row, effective_uid)
+    ):
+        raise OctopError.localized(ErrorCode.FORBIDDEN)
     elif not thread_visible_to(row, effective_uid):
         raise OctopError(ErrorCode.FORBIDDEN, "thread not owned by user")
     return row
@@ -234,11 +246,16 @@ async def list_threads(
     ``turn_active`` is true while a turn is still streaming; ``awaiting_user``
     is true when the thread is paused on a HITL approval or question.
     """
-    require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    agent_row = require_agent_row(agent_id, user=user, as_user=as_user, server=server)
     thread_registry = server.app_runtime.gateway.thread_registry
     effective_uid = as_user if as_user is not None else user.id
     rows = thread_registry.list_visible_threads(
         agent_id=agent_id, user_id=effective_uid, limit=limit
+    )
+    badges = (
+        server.services.repos.project_repo.task_badges(agent_id, [r.thread_id for r in rows])
+        if getattr(agent_row, "kind", None) == "project"
+        else {}
     )
     bound = thread_registry.get_bound_thread_id(
         ThreadRegistry.dashboard_key(agent_id=agent_id, user_id=effective_uid)
@@ -283,6 +300,16 @@ async def list_threads(
             if r.user_id == effective_uid
             else [],
             "owned": r.user_id == effective_uid,
+            **(
+                {
+                    **badges.get(r.thread_id, {}),
+                    "task_editor": effective_uid in getattr(r, "task_editors", ())
+                    or r.user_id == effective_uid,
+                    "task_assigned": bool(getattr(r, "task_editors", ())),
+                }
+                if getattr(agent_row, "kind", None) == "project"
+                else {}
+            ),
             "model_ref": r.model_ref,
             "reasoning_mode": r.reasoning_mode,
             "reasoning_effort": r.reasoning_effort,
@@ -609,7 +636,7 @@ async def cancel_thread_turn(
     second surface, that frame is a no-op and the UI looks frozen — so Stop is
     also routed over HTTP, which always reaches the server.
     """
-    _require_thread(server, agent_id, thread_id, user, as_user)
+    _require_thread(server, agent_id, thread_id, user, as_user, participate=True)
     gateway = server.app_runtime.gateway
     steer = getattr(gateway, "steer", None)
     if steer is not None:
