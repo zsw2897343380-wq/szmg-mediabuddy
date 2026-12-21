@@ -128,7 +128,9 @@ export default function LoginPage() {
   const { isDark } = useTheme();
   const navigate = useNavigate();
   const invitation = window.location.hash.slice(1);
-  const destination = /^\/projects\/join\/[\w-]+#[\w-]{43}$/.test(invitation)
+  const destination = /^\/(?:projects|library)\/join\/[\w-]+#[\w-]{43}$/.test(
+    invitation,
+  )
     ? invitation
     : "/chat";
   const [searchParams] = useSearchParams();
@@ -320,7 +322,7 @@ export default function LoginPage() {
       void refreshServerLabels(applied);
       navigate(destination, { replace: true });
     },
-    [navigate, remember],
+    [navigate, remember, destination],
   );
 
   // Conditional UI: passkeys appear in the username autofill when available.

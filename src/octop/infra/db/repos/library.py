@@ -11,10 +11,17 @@ from octop.infra.db.repos._base import DbRow, map_rows, now_ts
 from octop.infra.utils.ulid import new_ulid
 
 # UNION deduplicates overlapping grants, including an owner who can see every node.
-_ACCESS = """WITH RECURSIVE seeds(item_id, permission) AS (
+_ACCESS = """WITH RECURSIVE direct_access(item_id, permission) AS (
+    SELECT s.library_item_id, CASE WHEN a.user_id IS NOT NULL THEN 3
+        WHEN s.permission = 'editor' THEN 2 ELSE 1 END
+    FROM library_shares s LEFT JOIN library_space_admins a
+        ON a.library_item_id=s.library_item_id AND a.user_id=s.user_id WHERE s.user_id = ?
+    UNION SELECT s.library_item_id, CASE WHEN s.permission='editor' THEN 2 ELSE 1 END
+    FROM library_group_shares s JOIN user_group g ON g.user_group_id=s.user_group_id AND g.enabled=1
+    JOIN user_group_member m ON m.user_group_id=g.user_group_id WHERE m.user_id=?
+), seeds(item_id, permission) AS (
     SELECT library_item_id, 2 FROM library_items WHERE owner_user_id = ?
-    UNION SELECT library_item_id, CASE WHEN permission = 'editor' THEN 2 ELSE 1 END
-    FROM library_shares WHERE user_id = ?
+    UNION SELECT item_id, permission FROM direct_access
 ), grants(item_id, permission) AS (
     SELECT item_id, permission FROM seeds
     UNION SELECT child.library_item_id, grants.permission FROM library_items child
@@ -31,11 +38,11 @@ space_items(item_id) AS (
         COALESCE(NULLIF(u.display_name, ''), u.username) AS owner_name,
         CASE WHEN pr.item_id IS NOT NULL THEN p.name ELSE '' END AS parent_name,
         CASE WHEN sp.library_item_id IS NOT NULL THEN 1 ELSE 0 END AS is_space,
-        CASE WHEN r.permission = 2 THEN 1 ELSE 0 END AS can_edit,
+        CASE WHEN r.permission >= 2 THEN 1 ELSE 0 END AS can_edit,
+        CASE WHEN r.permission = 3 OR i.owner_user_id = ? THEN 1 ELSE 0 END AS can_share,
         CASE WHEN i.owner_user_id = ? THEN 1 ELSE 0 END AS can_manage,
-        CASE WHEN i.owner_user_id = ? OR (r.permission = 2 AND NOT EXISTS (
-            SELECT 1 FROM library_shares direct WHERE direct.library_item_id = i.library_item_id
-            AND direct.user_id = ?)) THEN 1 ELSE 0 END AS can_delete
+        CASE WHEN i.owner_user_id = ? OR (r.permission = 3 AND sp.library_item_id IS NULL) OR (r.permission = 2 AND NOT EXISTS (
+            SELECT 1 FROM direct_access direct WHERE direct.item_id = i.library_item_id)) THEN 1 ELSE 0 END AS can_delete
     FROM library_items i JOIN rights r ON r.item_id = i.library_item_id
     JOIN users u ON u.id = i.owner_user_id
     LEFT JOIN library_items p ON p.library_item_id = COALESCE(i.parent_id, i.trash_parent_id)
@@ -100,6 +107,7 @@ class LibraryItemRow:
     is_space: bool = False
     can_edit: bool = True
     can_manage: bool = True
+    can_share: bool = False
     can_delete: bool = True
     project_owned: bool = False
 
@@ -123,6 +131,7 @@ class LibraryItemRow:
             accessed_at=data.get("accessed_at"),
             is_space=bool(data.get("is_space", False)),
             can_edit=bool(data.get("can_edit", True)),
+            can_share=bool(data.get("can_share", False)),
             can_manage=bool(data.get("can_manage", True)),
             can_delete=bool(data.get("can_delete", True)),
         )
@@ -143,7 +152,7 @@ class LibraryRepo:
     def _get(self, conn: Any, user_id: int, item_id: str) -> LibraryItemRow | None:
         row = conn.execute(
             _ACCESS + "SELECT * FROM visible WHERE deleted_at IS NULL AND library_item_id = ?",
-            [user_id] * 6 + [item_id],
+            [user_id] * 7 + [item_id],
         ).fetchone()
         return LibraryItemRow.from_row(row) if row is not None else None
 
@@ -181,7 +190,7 @@ class LibraryRepo:
         sort: str = "name",
     ) -> tuple[list[LibraryItemRow], int]:
         clauses: list[str] = [] if view == "trash" else ["deleted_at IS NULL"]
-        params: list[object] = [user_id] * 6
+        params: list[object] = [user_id] * 7
         if view == "trash":
             clauses.extend(["deleted_at IS NOT NULL", "parent_id IS NULL", "owner_user_id = ?"])
             params.append(user_id)
@@ -201,10 +210,7 @@ class LibraryRepo:
             clauses.append("owner_user_id <> ?")
             params.append(user_id)
             if not query:
-                clauses.append(
-                    "library_item_id IN (SELECT library_item_id FROM library_shares WHERE user_id = ?)"
-                )
-                params.append(user_id)
+                clauses.append("library_item_id IN (SELECT item_id FROM direct_access)")
         elif view == "spaces":
             clauses.append(
                 "library_item_id IN (SELECT item_id FROM space_items)" if query else "is_space = 1"
@@ -254,6 +260,7 @@ class LibraryRepo:
                 UNION SELECT i.library_item_id,i.parent_id FROM library_items i JOIN path p
                 ON p.parent_id=i.library_item_id)
                 SELECT 1 FROM path WHERE item_id IN (SELECT library_item_id FROM library_shares)
+                OR item_id IN (SELECT library_item_id FROM library_group_shares)
                 OR item_id IN (SELECT library_item_id FROM library_spaces)
                 OR item_id IN (SELECT library_item_id FROM project_library WHERE project_id<>?)
                 LIMIT 1""",
@@ -540,6 +547,12 @@ class LibraryRepo:
                     ON CONFLICT(version_id) DO UPDATE SET summary=excluded.summary,tags=excluded.tags,topic=excluded.topic""",
                     annotation,
                 )
+            if current.parent_id != parent_id:
+                conn.execute(
+                    self._TREE
+                    + "DELETE FROM library_invitations WHERE inviter_id<>? AND library_item_id IN (SELECT library_item_id FROM subtree)",
+                    (item_id, user_id),
+                )
             self._check_name(conn, user_id, parent_id, current.name, item_id)
             conn.execute(
                 "UPDATE library_items SET parent_id = ?, updated_at = ? WHERE library_item_id = ?",
@@ -560,6 +573,11 @@ class LibraryRepo:
             current = self._locked(conn, user_id, item_id)
             if not current.can_delete:
                 raise PermissionError("library owner required to remove a shared root")
+            conn.execute(
+                self._TREE
+                + "DELETE FROM library_invitations WHERE library_item_id IN (SELECT library_item_id FROM subtree)",
+                (item_id,),
+            )
             # Detach each deletion so purging its former parent cannot cascade into it.
             conn.execute(
                 self._TREE + "UPDATE library_items SET deleted_at = ? "
@@ -618,33 +636,173 @@ class LibraryRepo:
                 (item_id, user_id, now_ts()),
             )
 
+    _SOURCES = """WITH RECURSIVE sources(item_id, parent_id, name) AS (
+                    SELECT library_item_id, parent_id, name FROM library_items WHERE library_item_id = ?
+                    UNION SELECT p.library_item_id, p.parent_id, p.name FROM library_items p
+                    JOIN sources child ON child.parent_id = p.library_item_id WHERE p.owner_user_id = ?
+                )
+"""
+
+    def invitation_status(self, user_id: int, item_id: str) -> dict[str, Any] | None:
+        with self._db.connect() as conn:
+            item = self._get(conn, user_id, item_id)
+            if not item or not item.can_share:
+                raise PermissionError
+            row = conn.execute(
+                "SELECT permission, expires_at FROM library_invitations WHERE library_item_id=?",
+                (item_id,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def replace_invitation(
+        self, user_id: int, item_id: str, digest: str | None, permission: str, expires: int
+    ) -> None:
+        with self._db.transaction() as conn:
+            if not self._locked(conn, user_id, item_id).can_share:
+                raise PermissionError
+            conn.execute("DELETE FROM library_invitations WHERE library_item_id=?", (item_id,))
+            if digest:
+                conn.execute(
+                    "INSERT INTO library_invitations(library_item_id,token_hash,inviter_id,permission,expires_at) VALUES (?,?,?,?,?)",
+                    (item_id, digest, user_id, permission, expires),
+                )
+
+    def invitation(
+        self, user_id: int, item_id: str, digest: str, accept: bool
+    ) -> dict[str, Any] | None:
+        with self._db.transaction() as conn:
+            owner = conn.execute(
+                "SELECT owner_user_id FROM library_items WHERE library_item_id=? AND deleted_at IS NULL",
+                (item_id,),
+            ).fetchone()
+            if not owner:
+                return None
+            if accept:
+                self._lock(conn, owner["owner_user_id"])
+            row = conn.execute(
+                """
+                SELECT i.name,i.kind,i.owner_user_id,v.inviter_id,v.permission,v.expires_at,
+                    COALESCE(NULLIF(u.display_name,''),u.username) AS inviter,
+                    CASE WHEN sp.library_item_id IS NULL THEN 0 ELSE 1 END AS is_space,
+                    EXISTS(SELECT 1 FROM library_invitation_uses WHERE token_hash=v.token_hash AND user_id=?) AS used
+                FROM library_invitations v JOIN library_items i ON i.library_item_id=v.library_item_id
+                JOIN users u ON u.id=v.inviter_id AND u.disabled=0
+                LEFT JOIN library_spaces sp ON sp.library_item_id=i.library_item_id
+                WHERE i.library_item_id=? AND v.token_hash=? AND v.expires_at>? AND i.deleted_at IS NULL
+                """,
+                (user_id, item_id, digest, now_ts()),
+            ).fetchone()
+            if not row:
+                return None
+            issuer = self._get(conn, row["inviter_id"], item_id)
+            if not issuer or not issuer.can_share:
+                return None
+            if row["used"] and not self._get(conn, user_id, item_id):
+                return None
+            if (
+                accept
+                and not row["used"]
+                and user_id not in (row["owner_user_id"], row["inviter_id"])
+            ):
+                conn.execute(
+                    "INSERT INTO library_invitation_uses(token_hash,user_id) VALUES (?,?)",
+                    (digest, user_id),
+                )
+                conn.execute(
+                    "INSERT INTO library_shares(library_item_id,user_id,permission) VALUES (?,?,?) "
+                    "ON CONFLICT(library_item_id,user_id) DO UPDATE SET permission=excluded.permission "
+                    "WHERE library_shares.permission='viewer' AND excluded.permission='editor'",
+                    (item_id, user_id, row["permission"]),
+                )
+            return dict(row)
+
+    def group_access(self, user_id: int, item_id: str) -> dict[str, Any]:
+        with self._db.connect() as conn:
+            current = self._get(conn, user_id, item_id)
+            if not current or not current.can_share:
+                raise PermissionError
+            groups = conn.execute(
+                "SELECT user_group_id AS group_id, name FROM user_group WHERE enabled=1 ORDER BY name"
+            ).fetchall()
+            grants = conn.execute(
+                self._SOURCES
+                + """
+                SELECT g.user_group_id AS group_id,g.name,g.enabled,s.permission,
+                    sources.item_id AS source_id,sources.name AS source_name
+                FROM sources JOIN library_group_shares s ON s.library_item_id=sources.item_id
+                JOIN user_group g ON g.user_group_id=s.user_group_id ORDER BY g.name,sources.item_id""",
+                (item_id, current.owner_user_id),
+            ).fetchall()
+        return {"groups": [dict(row) for row in groups], "grants": [dict(row) for row in grants]}
+
+    def share_group(
+        self, user_id: int, item_id: str, group_id: str, permission: str | None
+    ) -> None:
+        with self._db.transaction() as conn:
+            if not self._locked(conn, user_id, item_id).can_share:
+                raise PermissionError
+            if permission is None:
+                conn.execute(
+                    "DELETE FROM library_group_shares WHERE library_item_id=? AND user_group_id=?",
+                    (item_id, group_id),
+                )
+            elif not conn.execute(
+                "INSERT INTO library_group_shares(library_item_id,user_group_id,permission) "
+                "SELECT ?, user_group_id, ? FROM user_group WHERE user_group_id=? AND enabled=1 "
+                "ON CONFLICT(library_item_id,user_group_id) DO UPDATE SET permission=excluded.permission RETURNING user_group_id",
+                (item_id, permission, group_id),
+            ).fetchone():
+                raise ValueError("inactive group")
+
     def shares(self, user_id: int, item_id: str) -> list[dict[str, Any]]:
         with self._db.connect() as conn:
             current = self._get(conn, user_id, item_id)
             if current is None:
                 raise LookupError("library item missing")
-            if not current.can_manage:
-                raise PermissionError("library owner required")
+            if not current.can_share:
+                raise PermissionError("share manager required")
             rows = conn.execute(
-                """WITH RECURSIVE sources(item_id, parent_id, name) AS (
-                    SELECT library_item_id, parent_id, name FROM library_items WHERE library_item_id = ?
-                    UNION SELECT p.library_item_id, p.parent_id, p.name FROM library_items p
-                    JOIN sources child ON child.parent_id = p.library_item_id WHERE p.owner_user_id = ?
-                )
-                SELECT u.id AS user_id, u.username, COALESCE(u.display_name, u.username) AS display_name,
-                    s.permission, sources.item_id AS source_id, sources.name AS source_name
+                self._SOURCES
+                + """                SELECT u.id AS user_id, u.username, COALESCE(u.display_name, u.username) AS display_name,
+                    CASE WHEN a.user_id IS NOT NULL THEN 'admin' ELSE s.permission END AS permission, sources.item_id AS source_id, sources.name AS source_name
                 FROM sources JOIN library_shares s ON s.library_item_id = sources.item_id
+                LEFT JOIN library_space_admins a ON a.library_item_id=s.library_item_id AND a.user_id=s.user_id
                 JOIN users u ON u.id = s.user_id
                 ORDER BY u.username, sources.item_id""",
-                (item_id, user_id),
+                (item_id, current.owner_user_id),
             ).fetchall()
         return [dict(row) for row in rows]
 
     def share(self, user_id: int, item_id: str, target_id: int, permission: str | None) -> None:
         with self._db.transaction() as conn:
             current = self._locked(conn, user_id, item_id)
-            if not current.can_manage:
-                raise PermissionError("library owner required")
+            if not current.can_share or target_id in (user_id, current.owner_user_id):
+                raise PermissionError
+            admin = conn.execute(
+                "SELECT 1 FROM library_space_admins WHERE library_item_id=? AND user_id=?",
+                (item_id, target_id),
+            ).fetchone()
+            if (admin or permission == "admin") and not (current.is_space and current.can_manage):
+                raise PermissionError
+            if admin and permission != "admin":
+                conn.execute(
+                    "DELETE FROM library_space_admins WHERE library_item_id=? AND user_id=?",
+                    (item_id, target_id),
+                )
+                conn.execute(
+                    "DELETE FROM library_invitations WHERE inviter_id=? AND library_item_id IN ("
+                    + self._TREE
+                    + "SELECT library_item_id FROM subtree)",
+                    (target_id, item_id),
+                )
+            if permission is None or permission == "viewer":
+                # Changing a direct grant must not be reversible with the old invitation.
+                conn.execute(
+                    "INSERT INTO library_invitation_uses(token_hash,user_id) "
+                    "SELECT token_hash,? FROM library_invitations WHERE library_item_id=? "
+                    "AND EXISTS (SELECT 1 FROM users WHERE id=?) ON CONFLICT DO NOTHING",
+                    (target_id, item_id, target_id),
+                )
             if permission is None:
                 conn.execute(
                     "DELETE FROM library_shares WHERE library_item_id = ? AND user_id = ?",
@@ -654,7 +812,12 @@ class LibraryRepo:
                 conn.execute(
                     "INSERT INTO library_shares(library_item_id, user_id, permission) VALUES (?, ?, ?) "
                     "ON CONFLICT (library_item_id, user_id) DO UPDATE SET permission = excluded.permission",
-                    (item_id, target_id, permission),
+                    (item_id, target_id, "editor" if permission == "admin" else permission),
+                )
+            if permission == "admin":
+                conn.execute(
+                    "INSERT INTO library_space_admins(library_item_id,user_id) VALUES (?,?) ON CONFLICT DO NOTHING",
+                    (item_id, target_id),
                 )
 
     def usage(self, user_id: int) -> dict[str, int]:

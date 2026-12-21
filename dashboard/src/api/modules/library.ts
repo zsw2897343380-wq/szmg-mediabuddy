@@ -17,6 +17,7 @@ export interface LibraryItem {
   is_space: boolean;
   can_edit: boolean;
   can_manage: boolean;
+  can_share?: boolean;
   can_delete: boolean;
 }
 
@@ -41,7 +42,29 @@ export interface LibraryShare {
   user_id: number;
   username: string;
   display_name: string | null;
-  permission: "viewer" | "editor";
+  permission: LibraryRole | "admin";
+}
+export type LibraryRole = "viewer" | "editor";
+export interface LibraryGroups {
+  groups: { group_id: string; name: string }[];
+  grants: {
+    group_id: string;
+    name: string;
+    enabled: boolean;
+    permission: LibraryRole;
+    source_id: string;
+    source_name: string;
+  }[];
+}
+export interface LibraryLink {
+  permission: LibraryRole;
+  expires_at: number;
+}
+export interface LibraryInvite extends LibraryLink {
+  name: string;
+  kind: "file" | "folder";
+  is_space: boolean;
+  inviter: string;
 }
 export interface LibraryUsage {
   used_bytes: number;
@@ -58,11 +81,54 @@ export interface LibraryArtifact {
 export interface LibraryListing {
   items: LibraryItem[];
   total: number;
+  current_folder?: LibraryItem | null;
   breadcrumbs: { id: string; name: string }[];
   can_write: boolean;
 }
 
+const itemPath = (id: string) => "/library/items/" + encodeURIComponent(id);
+
 export const libraryApi = {
+  groups(id: string, signal?: AbortSignal) {
+    return request<LibraryGroups>(itemPath(id) + "/groups", {
+      signal,
+      cache: "no-store",
+    });
+  },
+  changeGroup(id: string, group: string, permission: LibraryRole | null) {
+    return request<LibraryGroups>(
+      itemPath(id) + "/groups/" + encodeURIComponent(group),
+      { method: "PUT", body: JSON.stringify({ permission }) },
+    );
+  },
+  linkStatus(id: string, signal?: AbortSignal) {
+    return request<LibraryLink | null>(itemPath(id) + "/invitation", {
+      signal,
+      cache: "no-store",
+    });
+  },
+  createLink(id: string, permission: LibraryRole, days: number) {
+    return request<LibraryLink & { token: string }>(
+      itemPath(id) + "/invitation",
+      { method: "PUT", body: JSON.stringify({ permission, days }) },
+    );
+  },
+  revokeLink(id: string) {
+    return request<void>(itemPath(id) + "/invitation", { method: "DELETE" });
+  },
+  previewLink(id: string, token: string, signal: AbortSignal) {
+    return request<LibraryInvite>(itemPath(id) + "/invitation/preview", {
+      method: "POST",
+      signal,
+      body: JSON.stringify({ token }),
+    });
+  },
+  acceptLink(id: string, token: string) {
+    return request<LibraryInvite & { item: LibraryItem }>(
+      itemPath(id) + "/invitation/accept",
+      { method: "POST", body: JSON.stringify({ token }) },
+    );
+  },
   artifacts(agentId: string, path: string, signal?: AbortSignal) {
     const query = new URLSearchParams({ agent_id: agentId, path });
     return request<{ path: string; items: LibraryArtifact[] }>(

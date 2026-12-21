@@ -95,13 +95,19 @@ function fileSize(bytes: number): string {
 export default function LibraryPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const projectId = useLocation().state?.projectId;
+  const { state } = useLocation();
+  const projectId = state?.projectId;
+  const joined: LibraryItem | undefined = state?.libraryInvitation;
   const [selected, setSelected] = useState<LibraryItem[]>([]);
   const { agents, setActiveAgent } = useAgent();
   const user = useCurrentUser();
   const timezone = useServerTimezone();
-  const [parentId, setParentId] = useState<string | null>(null);
-  const [view, setView] = useState<LibraryView | "artifacts">("recent");
+  const [parentId, setParentId] = useState<string | null>(
+    joined?.kind === "folder" ? joined.id : null,
+  );
+  const [view, setView] = useState<LibraryView | "artifacts">(
+    joined ? (joined.is_space ? "spaces" : "shared") : "recent",
+  );
   const [fileType, setFileType] = useState<LibraryFileType>("all");
   const [sort, setSort] = useState<"name" | "updated" | "accessed">("accessed");
   const [collapsed, setCollapsed] = useState(false);
@@ -128,7 +134,9 @@ export default function LibraryPage() {
   const [busy, setBusy] = useState(false);
   const [dialogError, setDialogError] = useState("");
   const [versionItem, setVersionItem] = useState<string>();
-  const [preview, setPreview] = useState<LibraryItem | null>(null);
+  const [preview, setPreview] = useState<LibraryItem | null>(
+    joined?.kind === "file" ? joined : null,
+  );
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const mutationLock = useRef(false);
@@ -575,6 +583,18 @@ export default function LibraryPage() {
                     {canCreate && view === "mine" && (
                       <ImportTree parent={parentId ?? null} refresh={refresh} />
                     )}
+                    {!loading &&
+                      listing.current_folder?.can_share &&
+                      listing.current_folder.id === parentId && (
+                        <Button
+                          icon={<Users size={16} />}
+                          onClick={() =>
+                            setShareItem(listing.current_folder ?? null)
+                          }
+                        >
+                          {t("libraryAccess.manage")}
+                        </Button>
+                      )}
                     <LibrarySearch key={parentId || view} folder={parentId} />
                     {view === "spaces" && !parentId ? (
                       <Button
@@ -891,6 +911,19 @@ export default function LibraryPage() {
                                 )}
                                 <span title={item.name}>{item.name}</span>
                               </button>
+                              {!trash && item.is_space && item.can_share && (
+                                <Button
+                                  type="text"
+                                  size="small"
+                                  icon={<Users size={15} />}
+                                  aria-label={
+                                    t("libraryAccess.manage") + " " + item.name
+                                  }
+                                  onClick={() => setShareItem(item)}
+                                >
+                                  {t("libraryAccess.manage")}
+                                </Button>
+                              )}
                               {!trash && item.kind === "file" && (
                                 <button
                                   type="button"
@@ -1028,13 +1061,14 @@ export default function LibraryPage() {
                                               },
                                             ]
                                           : []),
-                                        ...(item.can_manage
+                                        ...(item.can_share || item.can_manage
                                           ? [
                                               {
                                                 key: "share",
                                                 label: t("library.share"),
                                               },
-                                              ...(!item.is_space
+                                              ...(item.can_manage &&
+                                              !item.is_space
                                                 ? [
                                                     {
                                                       key: "move",

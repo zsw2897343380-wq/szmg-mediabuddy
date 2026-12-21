@@ -23,6 +23,11 @@ const mocks = vi.hoisted(() => ({
   visit: vi.fn(),
   createSpace: vi.fn(),
   candidates: vi.fn(),
+  groups: vi.fn(),
+  changeGroup: vi.fn(),
+  linkStatus: vi.fn(),
+  createLink: vi.fn(),
+  revokeLink: vi.fn(),
   shares: vi.fn(),
   share: vi.fn(),
   unshare: vi.fn(),
@@ -556,6 +561,105 @@ describe("personal library", () => {
     expect(screen.getByLabelText("library.upload")).toBeDisabled();
   });
 
+  it("lets the owner appoint a space admin and access the group picker", async () => {
+    mocks.list.mockResolvedValue(
+      listing([{ ...folder, is_space: true, can_share: true }]),
+    );
+    mocks.groups.mockResolvedValue({
+      groups: [{ group_id: "desk", name: "News desk" }],
+      grants: [],
+    });
+    mocks.changeGroup.mockResolvedValue({
+      groups: [],
+      grants: [
+        {
+          group_id: "desk",
+          name: "News desk",
+          permission: "viewer",
+          enabled: true,
+          source_id: "folder",
+        },
+      ],
+    });
+    render(<LibraryPage />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "libraryAccess.manage Projects",
+      }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(
+      await dialog.findByRole("option", { name: "libraryAccess.admin" }),
+    ).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("tab", { name: "libraryAccess.groups" }));
+    fireEvent.change(await dialog.findByLabelText("libraryAccess.pickGroup"), {
+      target: { value: "desk" },
+    });
+    fireEvent.click(
+      dialog.getByRole("button", { name: "libraryAccess.grant" }),
+    );
+    await waitFor(() =>
+      expect(mocks.changeGroup).toHaveBeenCalledWith(
+        "folder",
+        "desk",
+        "viewer",
+      ),
+    );
+    expect(await dialog.findByText("News desk")).toBeVisible();
+  });
+  it("offers space admins a link without offering promotion or ownership actions", async () => {
+    mocks.list.mockResolvedValue(
+      listing([
+        {
+          ...folder,
+          is_space: true,
+          can_share: true,
+          can_manage: false,
+          can_delete: false,
+        },
+      ]),
+    );
+    mocks.linkStatus.mockResolvedValue(null);
+    mocks.createLink.mockResolvedValue({
+      permission: "viewer",
+      expires_at: 2000000000,
+      token: "x".repeat(43),
+    });
+    mocks.revokeLink.mockResolvedValue(undefined);
+    render(<LibraryPage />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "libraryAccess.manage Projects",
+      }),
+    );
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(
+      dialog.queryByRole("option", { name: "libraryAccess.admin" }),
+    ).toBeNull();
+    fireEvent.click(dialog.getByRole("tab", { name: "libraryAccess.link" }));
+    fireEvent.click(
+      await dialog.findByRole("button", { name: "libraryAccess.create" }),
+    );
+    await waitFor(() =>
+      expect(mocks.createLink).toHaveBeenCalledWith("folder", "viewer", 7),
+    );
+    const input = await dialog.findByRole("textbox", {
+      name: "libraryAccess.link",
+    });
+    expect(input).toHaveValue(
+      window.location.origin + "/library/join/folder#" + "x".repeat(43),
+    );
+    fireEvent.click(
+      dialog.getByRole("button", { name: "libraryAccess.revoke" }),
+    );
+    expect(mocks.revokeLink).not.toHaveBeenCalled();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "library.revoke" }),
+    );
+    await waitFor(() =>
+      expect(mocks.revokeLink).toHaveBeenCalledWith("folder"),
+    );
+  });
   it("grants an existing account access and revokes it without affecting the owner", async () => {
     render(<LibraryPage />);
     await menu("notes.txt");

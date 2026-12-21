@@ -38,7 +38,7 @@ interface AuthGuardProps {
 export default function AuthGuard({ children }: AuthGuardProps) {
   const navigate = useNavigate();
   const invitePath = window.location.pathname.match(
-    /\/projects\/join\/[\w-]+$/,
+    /\/(?:projects|library)\/join\/[\w-]+$/,
   )?.[0];
   const loginPath = invitePath
     ? "/login#" + invitePath + window.location.hash

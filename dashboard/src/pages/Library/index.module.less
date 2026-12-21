@@ -636,3 +636,29 @@
     order: 0;
   }
 }
+
+.groupPicker {
+  flex: 1;
+  min-width: 0;
+}
+.linkPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  p {
+    margin: 0;
+  }
+  small {
+    color: var(--fn-text-secondary);
+  }
+}
+@media (max-width: 540px) {
+  .shareControls,
+  .shareList li {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .groupPicker {
+    flex-basis: 100%;
+  }
+}

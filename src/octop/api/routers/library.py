@@ -72,6 +72,7 @@ class LibraryItem(BaseModel):
     is_space: bool
     can_edit: bool
     can_manage: bool
+    can_share: bool
     can_delete: bool
 
 
@@ -83,6 +84,7 @@ class LibraryBreadcrumb(BaseModel):
 class LibraryList(BaseModel):
     items: list[LibraryItem]
     total: int
+    current_folder: LibraryItem | None = None
     breadcrumbs: list[LibraryBreadcrumb]
     can_write: bool
 
@@ -101,12 +103,66 @@ class LibraryShare(BaseModel):
     user_id: int
     username: str
     display_name: str
-    permission: Literal["viewer", "editor"]
+    permission: Literal["viewer", "editor", "admin"]
 
 
 class ShareBody(BaseModel):
     username: str = Field(min_length=1, max_length=255, description="An existing local account.")
-    permission: Literal["viewer", "editor"] = "viewer"
+    permission: Literal["viewer", "editor", "admin"] = "viewer"
+
+
+class LinkRole(BaseModel):
+    permission: Literal["viewer", "editor"]
+
+
+class LinkOptions(LinkRole):
+    days: Literal[1, 7, 30] = 7
+
+
+class LinkStatus(LinkRole):
+    expires_at: int = Field(description="Expiry in Unix seconds.")
+
+
+class CreatedLink(LinkStatus):
+    token: str = Field(description="Returned once. Place in the invitation URL fragment.")
+
+
+class LinkToken(BaseModel):
+    token: str = Field(min_length=43, max_length=43)
+
+
+class LinkPreview(LinkStatus):
+    inviter: str
+    name: str
+    kind: Literal["folder", "file"]
+    is_space: bool
+
+
+class AcceptedLink(LinkPreview):
+    item: LibraryItem
+
+
+class GroupOption(BaseModel):
+    group_id: str
+    name: str
+
+
+class GroupGrant(GroupOption):
+    permission: Literal["viewer", "editor"]
+    enabled: bool
+    source_id: str
+    source_name: str
+
+
+class LibraryGroups(BaseModel):
+    groups: list[GroupOption]
+    grants: list[GroupGrant]
+
+
+class GroupChange(BaseModel):
+    permission: Literal["viewer", "editor"] | None = Field(
+        description="Pass null to remove this direct grant."
+    )
 
 
 class MoveBody(BaseModel):
@@ -303,6 +359,9 @@ async def list_items(
     return LibraryList(
         items=[LibraryItem.model_validate(row) for row in items],
         total=total,
+        current_folder=LibraryItem.model_validate(breadcrumbs[-1])
+        if breadcrumbs and breadcrumbs[-1].id == parent_id
+        else None,
         breadcrumbs=[LibraryBreadcrumb(id=row.id, name=row.name) for row in breadcrumbs],
         can_write=view != "trash"
         and await asyncio.get_running_loop().run_in_executor(
@@ -361,6 +420,108 @@ async def visit_item(
     return Response(status_code=204)
 
 
+_LINK = "/items/{item_id}/invitation"
+
+
+@router.get(_LINK, summary="Inspect the current library invitation without revealing its token")
+async def link_status(
+    item_id: str,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> LinkStatus | None:
+    response.headers["Cache-Control"] = "no-store"
+    data = await asyncio.to_thread(_service(server).invitation_status, user.id, item_id)
+    return LinkStatus.model_validate(data) if data else None
+
+
+@router.put(
+    _LINK,
+    summary="Create or reset a role-based library invitation",
+    description="Replaces the previous link for this item. Existing members keep their grants.",
+)
+async def create_link(
+    item_id: str,
+    body: LinkOptions,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> CreatedLink:
+    response.headers["Cache-Control"] = "no-store"
+    return CreatedLink.model_validate(
+        await asyncio.to_thread(
+            _service(server).replace_invitation, user.id, item_id, body.permission, body.days
+        )
+    )
+
+
+@router.delete(
+    _LINK,
+    status_code=204,
+    summary="Revoke the current library link without removing accepted members",
+)
+async def revoke_link(
+    item_id: str, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> None:
+    await asyncio.to_thread(_service(server).replace_invitation, user.id, item_id, None)
+
+
+@router.post(_LINK + "/preview", summary="Preview an invitation without granting access")
+async def preview_link(
+    item_id: str,
+    body: LinkToken,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> LinkPreview:
+    response.headers["Cache-Control"] = "no-store"
+    return LinkPreview.model_validate(
+        await asyncio.to_thread(_service(server).invitation, user.id, item_id, body.token, False)
+    )
+
+
+@router.post(
+    _LINK + "/accept", summary="Accept a library invitation and return the accessible item"
+)
+async def accept_link(
+    item_id: str,
+    body: LinkToken,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> AcceptedLink:
+    response.headers["Cache-Control"] = "no-store"
+    return AcceptedLink.model_validate(
+        await asyncio.to_thread(_service(server).invitation, user.id, item_id, body.token, True)
+    )
+
+
+@router.get("/items/{item_id}/groups", summary="List enabled groups and inherited library grants")
+async def library_groups(
+    item_id: str, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> LibraryGroups:
+    return LibraryGroups.model_validate(
+        await asyncio.to_thread(_service(server).group_access, user.id, item_id)
+    )
+
+
+@router.put(
+    "/items/{item_id}/groups/{group_id}", summary="Set or revoke a direct library group grant"
+)
+async def change_library_group(
+    item_id: str,
+    group_id: str,
+    body: GroupChange,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> LibraryGroups:
+    return LibraryGroups.model_validate(
+        await asyncio.to_thread(
+            _service(server).group_access, user.id, item_id, group_id, body.permission
+        )
+    )
+
+
 @router.get(
     "/items/{item_id}/shares/candidates", summary="List active accounts for library invitations"
 )
@@ -388,7 +549,7 @@ async def list_shares(
     "/items/{item_id}/shares",
     response_model=list[LibraryShare],
     summary="Invite or change a library member",
-    description="Owner only. Viewers can read; editors can upload and change descendants. Only the owner manages invitations or deletes the shared root.",
+    description="Space owners appoint admins. Owners and inherited space admins grant viewer or editor access.",
 )
 async def share_item(
     item_id: str,
@@ -406,7 +567,7 @@ async def share_item(
     "/items/{item_id}/shares/{member_id}",
     status_code=204,
     summary="Revoke a direct library invitation",
-    description="Owner only. Access inherited from another shared ancestor remains effective.",
+    description="Owners and space admins can revoke direct access. Access inherited from another shared ancestor remains effective.",
 )
 async def unshare_item(
     item_id: str,

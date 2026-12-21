@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import mimetypes
+import secrets
+import time
 from io import BytesIO
 from typing import Any, Literal
 
@@ -291,7 +294,62 @@ class LibraryService:
 
     def invite_candidates(self, user_id: int, item_id: str) -> list[InviteCandidate]:
         self.shares(user_id, item_id)
-        return [InviteCandidate(**row) for row in self._users.invite_candidates(user_id)]
+        owner = self._get(user_id, item_id).owner_user_id
+        account = self._users.get(owner)
+        return [
+            InviteCandidate(**row)
+            for row in self._users.invite_candidates(user_id)
+            if account and row["username"] != account.username
+        ]
+
+    def invitation_status(self, user_id: int, item_id: str) -> dict[str, Any] | None:
+        try:
+            return self._repo.invitation_status(user_id, item_id)
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
+
+    def replace_invitation(
+        self, user_id: int, item_id: str, permission: str | None, days: int = 7
+    ) -> dict[str, Any] | None:
+        token = secrets.token_urlsafe(32) if permission else None
+        expires = int(time.time()) + days * 86400
+        try:
+            self._repo.replace_invitation(
+                user_id,
+                item_id,
+                hashlib.sha256(token.encode()).hexdigest() if token else None,
+                permission or "viewer",
+                expires,
+            )
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
+        return {"token": token, "permission": permission, "expires_at": expires} if token else None
+
+    def invitation(self, user_id: int, item_id: str, token: str, accept: bool) -> dict[str, Any]:
+        result = self._repo.invitation(
+            user_id, item_id, hashlib.sha256(token.encode()).hexdigest(), accept
+        )
+        if not result:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND)
+        if accept:
+            result["item"] = self._get(user_id, item_id)
+        return result
+
+    def group_access(
+        self, user_id: int, item_id: str, group_id: str | None = None, permission: str | None = None
+    ) -> dict[str, Any]:
+        try:
+            if group_id is not None:
+                self._repo.share_group(user_id, item_id, group_id, permission)
+            return self._repo.group_access(user_id, item_id)
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_ITEM_NOT_FOUND) from exc
+        except PermissionError as exc:
+            raise OctopError.localized(ErrorCode.FORBIDDEN) from exc
+        except ValueError as exc:
+            raise OctopError.localized(ErrorCode.LIBRARY_MEMBER_INVALID) from exc
 
     def shares(self, user_id: int, item_id: str) -> list[dict[str, Any]]:
         try:
@@ -308,7 +366,7 @@ class LibraryService:
         target = self._users.get_by_username(username.strip())
         if target is None or target.disabled or target.id == user_id:
             raise OctopError.localized(ErrorCode.LIBRARY_MEMBER_INVALID)
-        if permission not in {"viewer", "editor"}:
+        if permission not in {"viewer", "editor", "admin"}:
             raise OctopError.localized(ErrorCode.LIBRARY_MEMBER_INVALID)
         try:
             self._repo.share(user_id, item_id, target.id, permission)

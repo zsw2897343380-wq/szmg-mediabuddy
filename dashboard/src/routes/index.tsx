@@ -5,6 +5,7 @@ import { Navigate, useLocation } from "react-router-dom";
 // Lazy-loaded pages — Common
 const CapabilityCenter = lazy(() => import("../pages/CapabilityCenter"));
 const AssistantsPage = lazy(() => import("../pages/Assistants"));
+const LibraryJoin = lazy(() => import("../pages/Library/LibraryJoin"));
 const ProjectJoin = lazy(() => import("../pages/Projects/ProjectJoin"));
 const ProjectsPage = lazy(() => import("../pages/Projects"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
@@ -177,6 +178,7 @@ export function resolveSelectedKey(pathname: string): string {
     return pathname.split("/")[2] ?? "";
   if (pathToKey[pathname]) return pathToKey[pathname];
   if (pathname.startsWith("/chat/")) return "chat";
+  if (pathname.startsWith("/library/")) return "library";
   if (pathname.startsWith("/projects/")) return "projects";
   if (pathname.startsWith("/workbench/")) return "workbench";
   if (pathname.startsWith("/remote-desktop/")) return "remote-desktop";
@@ -201,6 +203,7 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/connectors", element: <CapabilityCenter /> },
   { path: "/skill-packages", element: <CapabilityCenter /> },
   { path: "/knowledge-bases", element: <KnowledgeBasesPage /> },
+  { path: "/library/join/:itemId", element: <LibraryJoin /> },
   { path: "/library", element: <LibraryPage /> },
   { path: "/bridge", element: <BridgePage /> },
   {
