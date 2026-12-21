@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from octop.infra.db.pool import DatabasePool
+from octop.infra.db.project_events import VISIBLE_EVENT, project_event
 from octop.infra.db.repos._base import DbRow, map_rows, now_ts, sql_in_placeholders
 from octop.infra.db.repos.library import LibraryItemRow
 from octop.infra.utils.ulid import new_ulid
@@ -90,17 +91,29 @@ class ProjectRepo:
                 "INSERT INTO project_library(project_id, library_item_id) "
                 "SELECT ?, library_item_id FROM library_items "
                 "WHERE library_item_id=? AND owner_user_id=? AND deleted_at IS NULL "
-                "ON CONFLICT(project_id,library_item_id) DO UPDATE SET project_id=excluded.project_id",
+                "ON CONFLICT(project_id,library_item_id) DO NOTHING",
                 (project_id, item_id, owner_id),
             )
-            return int(result.rowcount) == 1
+            if result.rowcount:
+                project_event(conn, project_id, owner_id, "file", "bind", item_id)
+                return True
+            return (
+                conn.execute(
+                    "SELECT 1 FROM project_library p JOIN library_items l ON p.library_item_id=l.library_item_id WHERE p.project_id=? AND l.library_item_id=? AND l.owner_user_id=? AND l.deleted_at IS NULL",
+                    (project_id, item_id, owner_id),
+                ).fetchone()
+                is not None
+            )
 
-    def unbind_library(self, project_id: str, item_id: str) -> None:
+    def unbind_library(self, project_id: str, item_id: str, actor: int) -> None:
         with self._db.transaction() as conn:
-            conn.execute(
+            changed = conn.execute(
                 "DELETE FROM project_library WHERE project_id=? AND library_item_id=?",
                 (project_id, item_id),
             )
+
+            if changed.rowcount:
+                project_event(conn, project_id, actor, "file", "unbind", item_id)
 
     def submit_asset(
         self, project_id: str, actor: int, item: LibraryItemRow, version: str, content: bytes
@@ -121,6 +134,8 @@ class ProjectRepo:
                 "INSERT INTO library_versions(version_id,asset_id,revision,author_id,created_at,origin,size_bytes,payload) VALUES (?,?,1,?,?,'submission',?,?)",
                 (new_ulid(), asset, actor, ts, len(content), content),
             )
+
+            project_event(conn, project_id, actor, "file", "submitFile", asset, item.name)
 
     def _lock_project(self, conn: Any, pid: str) -> None:
         if self._db.dialect == "postgresql":
@@ -166,6 +181,7 @@ class ProjectRepo:
                     "INSERT INTO project_asset_locations(asset_id,parent_id,kind) VALUES(?,?,'file') ON CONFLICT(asset_id) DO UPDATE SET parent_id=excluded.parent_id",
                     (asset, parent),
                 )
+                project_event(conn, pid, actor, "file", "move", asset, name)
                 return asset
             asset = new_ulid()
             if not conn.execute(
@@ -183,9 +199,12 @@ class ProjectRepo:
                     "INSERT INTO library_versions(version_id,asset_id,revision,author_id,created_at,origin,size_bytes,payload) VALUES (?,?,1,?,?,'upload',?,?)",
                     (new_ulid(), asset, actor, ts, len(content), content),
                 )
+            project_event(
+                conn, pid, actor, "file", "upload" if content is not None else "folder", asset, name
+            )
             return asset
 
-    def delete_asset(self, pid: str, asset: str) -> None:
+    def delete_asset(self, pid: str, asset: str, actor: int) -> None:
         with self._db.transaction() as conn:
             self._lock_project(conn, pid)
             if not conn.execute(
@@ -200,9 +219,11 @@ class ProjectRepo:
                 "SELECT 1 FROM project_task_reviews WHERE asset_id=?", (asset,)
             ).fetchone():
                 raise PermissionError
-            conn.execute(
-                "DELETE FROM project_assets WHERE project_id=? AND asset_id=?", (pid, asset)
-            )
+            deleted = conn.execute(
+                "DELETE FROM project_assets WHERE project_id=? AND asset_id=? RETURNING name",
+                (pid, asset),
+            ).fetchone()
+            project_event(conn, pid, actor, "file", "removeFile", asset, deleted["name"])
 
     def assets(self, project_id: str, item_id: str | None = None) -> list[LibraryItemRow]:
         with self._db.connect() as conn:
@@ -304,9 +325,14 @@ class ProjectRepo:
                 (digest, project_id, inviter, role, mode, expires),
             )
 
-    def revoke_invites(self, project_id: str) -> None:
+            project_event(conn, project_id, inviter, "member", "invite", managers=True)
+
+    def revoke_invites(self, project_id: str, actor: int) -> None:
         with self._db.transaction() as conn:
-            conn.execute("DELETE FROM project_invitations WHERE project_id=?", (project_id,))
+            if conn.execute(
+                "DELETE FROM project_invitations WHERE project_id=?", (project_id,)
+            ).rowcount:
+                project_event(conn, project_id, actor, "member", "revoke", managers=True)
 
     def invitation(
         self, project_id: str, digest: str, uid: int, submit: bool
@@ -347,12 +373,14 @@ class ProjectRepo:
                         "INSERT INTO project_join_requests(token_hash,user_id,state,requested_at) VALUES(?,?,'pending',?)",
                         (digest, uid, now_ts()),
                     )
+                    project_event(conn, project_id, uid, "member", "apply", managers=True)
                     result["state"] = "pending"
             elif submit and not row["state"]:
                 conn.execute(
                     "INSERT INTO project_members(project_id,user_id,role) VALUES(?,?,?) ON CONFLICT(project_id,user_id) DO NOTHING",
                     (project_id, uid, row["role"]),
                 )
+                project_event(conn, project_id, uid, "member", "join")
                 result["state"] = "joined"
                 result["member_count"] += 1
             return result
@@ -370,7 +398,9 @@ class ProjectRepo:
             ).fetchall()
         return [dict(r) for r in rows]
 
-    def review_application(self, project_id: str, uid: int, digest: str, approve: bool) -> bool:
+    def review_application(
+        self, project_id: str, uid: int, digest: str, approve: bool, actor: int
+    ) -> bool:
         with self._db.transaction() as conn:
             changed = conn.execute(
                 "UPDATE project_join_requests SET state=? WHERE user_id=? AND token_hash=? AND state='pending' "
@@ -398,6 +428,19 @@ class ProjectRepo:
                     "ON CONFLICT(project_id,user_id) DO NOTHING",
                     (uid, digest, project_id),
                 )
+            name = conn.execute("SELECT username FROM users WHERE id=?", (uid,)).fetchone()[
+                "username"
+            ]
+            project_event(
+                conn,
+                project_id,
+                actor,
+                "member",
+                "approve" if approve else "reject",
+                label=name,
+                managers=not approve,
+                direct=[uid],
+            )
             return True
 
     def members(self, project_id: str) -> list[dict[str, Any]]:
@@ -442,6 +485,7 @@ class ProjectRepo:
                     "INSERT INTO project_task_members(thread_id,user_id) VALUES (?,?)",
                     (thread_id, recipient),
                 )
+            project_event(conn, project_id, author, "task", "share", thread_id, direct=recipients)
             return True
 
     def returned_to(self, pid: str, asset: str, uid: int) -> bool:
@@ -499,6 +543,25 @@ class ProjectRepo:
             ).fetchone():
                 raise LookupError
 
+            project_event(
+                conn,
+                pid,
+                actor,
+                "review",
+                action,
+                tid,
+                self._version_label(conn, version),
+                direct=[reviewer, submitter],
+            )
+
+    @staticmethod
+    def _version_label(conn: Any, version: str) -> str:
+        row = conn.execute(
+            "SELECT a.name,v.revision FROM project_assets a JOIN library_versions v ON a.asset_id=v.asset_id WHERE v.version_id=?",
+            (version,),
+        ).fetchone()
+        return f"{row['name']} · V{row['revision']}"
+
     def task_badges(self, pid: str, tids: list[str]) -> dict[str, dict[str, Any]]:
         if not tids:
             return {}
@@ -551,6 +614,7 @@ class ProjectRepo:
             self._lock_project(conn, pid)
             self._record(conn, tid, rev, actor, action, details)
             if action == "brief":
+                project_event(conn, pid, actor, "task", action, tid)
                 return
             conn.execute("DELETE FROM project_task_roles WHERE thread_id=?", (tid,))
             for uid in peers | ({lead} if lead else set()):
@@ -563,9 +627,28 @@ class ProjectRepo:
                 ).fetchone():
                     raise FileExistsError
 
-    def set_member(self, project_id: str, user_id: int, role: str | None) -> None:
+            assigned = peers | ({lead} if lead else set())
+            names = [
+                row["username"]
+                for row in conn.execute(
+                    "SELECT u.username FROM project_task_roles r JOIN users u ON u.id=r.user_id WHERE r.thread_id=? ORDER BY r.role DESC,u.username",
+                    (tid,),
+                ).fetchall()
+            ]
+            project_event(conn, pid, actor, "task", action, tid, ", ".join(names), direct=assigned)
+
+    def set_member(self, project_id: str, user_id: int, role: str | None, actor: int) -> None:
         with self._db.transaction() as conn:
             self._lock_project(conn, project_id)
+            old = conn.execute(
+                "SELECT role FROM project_members WHERE project_id=? AND user_id=?",
+                (project_id, user_id),
+            ).fetchone()
+            if role is None:
+                conn.execute(
+                    "DELETE FROM project_event_inbox WHERE user_id=? AND event_id IN (SELECT event_id FROM project_events WHERE project_id=?)",
+                    (user_id, project_id),
+                )
             if role in (None, "viewer"):
                 removed = conn.execute(
                     "DELETE FROM project_task_roles WHERE user_id=? AND thread_id IN (SELECT thread_id FROM threads WHERE agent_id=?) RETURNING thread_id",
@@ -612,6 +695,20 @@ class ProjectRepo:
                     (project_id, user_id, role),
                 )
 
+            if (old["role"] if old else None) != role:
+                name = conn.execute("SELECT username FROM users WHERE id=?", (user_id,)).fetchone()[
+                    "username"
+                ]
+                project_event(
+                    conn,
+                    project_id,
+                    actor,
+                    "member",
+                    role or "removeMember",
+                    label=name,
+                    direct=[user_id],
+                )
+
     def get(self, project_id: str, plan_id: str) -> ProjectPlanRow | None:
         with self._db.connect() as conn:
             row = conn.execute(
@@ -642,7 +739,9 @@ class ProjectRepo:
         return map_rows(rows, ProjectPlanRow), total
 
     @staticmethod
-    def _activity(conn: Any, row: ProjectPlanRow, actor_name: str, action: str) -> None:
+    def _activity(
+        conn: Any, row: ProjectPlanRow, actor_name: str, action: str, actor_id: int | None = None
+    ) -> None:
         conn.execute(
             "INSERT INTO project_activities(activity_id, project_id, plan_id, actor_name, "
             "action, title, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -656,6 +755,10 @@ class ProjectRepo:
                 row.status,
                 now_ts(),
             ),
+        )
+
+        project_event(
+            conn, row.project_id, actor_id or actor_name, "plan", action, row.id, row.title
         )
 
     def create(
@@ -689,7 +792,7 @@ class ProjectRepo:
                 ),
             ).fetchone()
             result = ProjectPlanRow.from_row(row)
-            self._activity(conn, result, creator_name, "created")
+            self._activity(conn, result, creator_name, "created", creator_user_id)
         return result
 
     def update(
@@ -699,6 +802,7 @@ class ProjectRepo:
         version: int,
         actor_name: str,
         *,
+        actor_id: int | None = None,
         title: str,
         description: str,
         status: str,
@@ -714,10 +818,17 @@ class ProjectRepo:
             if row is None:
                 return None
             result = ProjectPlanRow.from_row(row)
-            self._activity(conn, result, actor_name, "updated")
+            self._activity(conn, result, actor_name, "updated", actor_id)
         return result
 
-    def delete(self, project_id: str, plan_id: str, version: int, actor_name: str) -> bool:
+    def delete(
+        self,
+        project_id: str,
+        plan_id: str,
+        version: int,
+        actor_name: str,
+        actor_id: int | None = None,
+    ) -> bool:
         with self._db.transaction() as conn:
             row = conn.execute(
                 "DELETE FROM project_plans WHERE project_id = ? AND plan_id = ? "
@@ -726,7 +837,7 @@ class ProjectRepo:
             ).fetchone()
             if row is None:
                 return False
-            self._activity(conn, ProjectPlanRow.from_row(row), actor_name, "deleted")
+            self._activity(conn, ProjectPlanRow.from_row(row), actor_name, "deleted", actor_id)
         return True
 
     def activities(
@@ -790,6 +901,7 @@ class ProjectRepo:
         filename: str | None,
         data: bytes | None,
         anchor: str | None,
+        mention_ids: list[int],
     ) -> str | None:
         pid, plan, version = scope
         with self._db.transaction() as conn:
@@ -829,6 +941,24 @@ class ProjectRepo:
                 conn.execute(
                     "INSERT INTO project_annotations(comment_id,anchor) VALUES(?,?)", (cid, anchor)
                 )
+            direct = set(mention_ids)
+            if parent:
+                author_id = conn.execute(
+                    "SELECT author_id FROM project_comments WHERE comment_id=?", (parent,)
+                ).fetchone()["author_id"]
+                if author_id:
+                    direct.add(author_id)
+            project_event(
+                conn,
+                pid,
+                uid,
+                "comment",
+                "reply" if parent else "annotate" if anchor else "post",
+                version or plan or pid,
+                self._version_label(conn, version) if version else "",
+                root=parent or cid,
+                direct=direct,
+            )
             return cid
 
     def resolve_comment(
@@ -836,7 +966,7 @@ class ProjectRepo:
     ) -> bool:
         with self._db.transaction() as conn:
             self._lock_project(conn, scope[0])
-            return (
+            changed = (
                 conn.execute(
                     "UPDATE project_comments SET resolved_by=? WHERE "
                     + self._comment_scope
@@ -847,6 +977,17 @@ class ProjectRepo:
                 ).fetchone()
                 is not None
             )
+            if changed:
+                project_event(
+                    conn,
+                    scope[0],
+                    actor,
+                    "comment",
+                    "resolve" if resolver else "reopen",
+                    scope[2] or scope[1] or scope[0],
+                    root=cid,
+                )
+            return changed
 
     def comment_previews(self, pid: str) -> list[dict[str, Any]]:
         with self._db.connect() as conn:
@@ -869,3 +1010,65 @@ class ProjectRepo:
                 (pid, pid),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def config_event(self, pid: str, actor: int, fields: str) -> None:
+        with self._db.transaction() as conn:
+            project_event(conn, pid, actor, "config", "configure", pid, fields)
+
+    _event_source = (
+        """
+      FROM project_events e JOIN users u ON u.id=?
+      LEFT JOIN project_event_inbox i ON i.event_id=e.event_id AND i.user_id=u.id
+      WHERE e.project_id=? AND (e.managers_only=0 OR ?=1) AND """
+        + VISIBLE_EVENT
+    )
+    _unread = " AND i.user_id IS NOT NULL AND i.read_at IS NULL"
+
+    def events(
+        self, pid: str, uid: int, manager: bool, view: str, category: str, limit: int, offset: int
+    ) -> tuple[list[dict[str, Any]], int, int]:
+        args: tuple[Any, ...] = (uid, pid, int(manager))
+        source = self._event_source
+        with self._db.connect() as conn:
+            unread = conn.execute("SELECT COUNT(*) AS n" + source + self._unread, args).fetchone()[
+                "n"
+            ]
+            if view == "unread":
+                source += self._unread
+            if view == "mine":
+                source += " AND i.direct=1"
+            if category:
+                source += " AND e.category=?"
+                args += (category,)
+            total = conn.execute("SELECT COUNT(*) AS n" + source, args).fetchone()["n"]
+            rows = conn.execute(
+                """SELECT e.event_id,e.actor,e.category,e.action,e.target,e.label,e.created_at,
+                i.direct,i.user_id IS NOT NULL AND i.read_at IS NULL AS unread,
+                (SELECT c.comment_id FROM project_comments c WHERE c.comment_id=e.root_comment) AS comment_id,
+                (SELECT c.plan_id FROM project_comments c WHERE c.comment_id=e.root_comment) AS plan_id,
+                (SELECT c.version_id FROM project_comments c WHERE c.comment_id=e.root_comment) AS version_id,
+                (SELECT a.name FROM project_assets a WHERE a.project_id=e.project_id AND a.asset_id=e.target) AS filename,
+                (SELECT l.kind FROM project_asset_locations l WHERE l.asset_id=e.target) AS asset_kind,
+                (SELECT p.title FROM project_plans p WHERE p.project_id=e.project_id AND p.plan_id=e.target) AS plan_title
+                """
+                + source
+                + " ORDER BY e.id DESC LIMIT ? OFFSET ?",
+                (*args, limit, offset),
+            ).fetchall()
+        return [dict(row) for row in rows], total, unread
+
+    def read_events(self, pid: str, uid: int, manager: bool, eid: str | None) -> int:
+        args: tuple[Any, ...] = (uid, pid, int(manager))
+        source = self._event_source + self._unread
+        if eid:
+            source += " AND e.event_id=?"
+            args += (eid,)
+        with self._db.transaction() as conn:
+            return int(
+                conn.execute(
+                    "UPDATE project_event_inbox SET read_at=? WHERE user_id=? AND event_id IN (SELECT e.event_id"
+                    + source
+                    + ")",
+                    (now_ts(), uid, *args),
+                ).rowcount
+            )

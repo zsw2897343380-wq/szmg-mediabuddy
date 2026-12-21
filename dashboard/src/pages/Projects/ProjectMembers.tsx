@@ -30,11 +30,13 @@ export default function ProjectMembers({
   canManage,
   onChange,
   onAccess,
+  openRequest,
 }: {
   project: OctopAgent;
   canManage: boolean;
   onChange?: () => void;
   onAccess: () => void;
+  openRequest?: number;
 }) {
   const { t } = useTranslation();
   const translate = useRef(t);
@@ -42,6 +44,13 @@ export default function ProjectMembers({
   const user = useCurrentUser();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (openRequest) {
+      setName("");
+      setRole("viewer");
+      setOpen(true);
+    }
+  }, [openRequest]);
   const [rows, setRows] = useState<ProjectMember[]>([]);
   const [name, setName] = useState("");
   const [role, setRole] = useState<ProjectRole>("viewer");

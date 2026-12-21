@@ -76,7 +76,12 @@ def agent_request_allowed(method: str, path: str) -> bool:
     if (
         verb not in READ_METHODS
         and path.startswith("/api/projects/")
-        and ("/work" in path.split("/tasks/")[-1] or "/assets/" in path or "/discussions/" in path)
+        and (
+            "/work" in path.split("/tasks/")[-1]
+            or "/assets/" in path
+            or "/discussions/" in path
+            or "/events/" in path
+        )
     ):
         return False
     if (

@@ -17,10 +17,13 @@ from octop.infra.project_work import Assignment, ProjectWork, ReviewChange, Task
 from octop.infra.projects import (
     AssetFolder,
     AssetPlacement,
+    EventCategory,
+    EventView,
     MemberRole,
     PlanStatus,
     ProjectActivityList,
     ProjectApplication,
+    ProjectFeed,
     ProjectInvitation,
     ProjectLibraryList,
     ProjectMember,
@@ -245,6 +248,20 @@ async def remove_member(
         None, _service(server).change_member, project_id, user, username, None
     )
     return Response(status_code=204)
+
+
+@router.get(
+    "/plans/{plan_id}",
+    response_model=ProjectPlan,
+    summary="Open a visible plan from a project event",
+)
+async def get_plan(
+    project_id: str,
+    plan_id: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> ProjectPlan:
+    return await asyncio.to_thread(_service(server).get_plan, project_id, plan_id, user)
 
 
 @router.get("/plans", response_model=ProjectPlanList, summary="List project plans")
@@ -632,3 +649,45 @@ async def comment_attachment(comment_id: str, topic: Discussion = Depends(_discu
             "X-Content-Type-Options": "nosniff",
         },
     )
+
+
+@router.get(
+    "/events",
+    response_model=ProjectFeed,
+    summary="List visible project events and personal unread count",
+    description="Task events require current task access. Audit view requires a project manager and includes configuration field names only.",
+)
+async def list_events(
+    project_id: str,
+    view: EventView = "all",
+    category: EventCategory = "",
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> ProjectFeed:
+    return await asyncio.to_thread(
+        _service(server).events, project_id, user, view, category, limit, offset
+    )
+
+
+class ReadEvents(BaseModel):
+    event_id: str | None = Field(
+        None,
+        min_length=1,
+        description="Omit to mark all visible project events as read for the current user.",
+    )
+
+
+@router.post(
+    "/events/read",
+    status_code=204,
+    summary="Mark one or all visible project events read for yourself",
+)
+async def read_events(
+    project_id: str,
+    body: ReadEvents,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_service(server).read_events, project_id, user, body.event_id)

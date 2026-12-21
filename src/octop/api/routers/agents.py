@@ -48,6 +48,7 @@ from octop.infra.agents.settings.runtime_limits import (
 )
 from octop.infra.cron.script_policy import can_agent_run_cron_script
 from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.projects import ProjectService
 from octop.infra.users.groups import RESOURCE_EXPERT, GroupAccess
 from octop.infra.users.permissions import user_has_permission
 from octop.infra.utils.locale import resolve_request_locale
@@ -605,6 +606,8 @@ async def patch_agent(
             group_ids=body.group_ids,
             shared=body.is_shared,
         )
+    if getattr(row, "kind", None) == "project":
+        ProjectService(server.services).config_event(agent_id, user, body.model_fields_set)
     return _row_dict(
         row,
         viewer_user_id=user.id,

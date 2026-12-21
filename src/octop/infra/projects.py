@@ -122,6 +122,35 @@ class ProjectLibraryList(BaseModel):
     can_manage: bool
 
 
+EventView = Literal["all", "mine", "unread", "audit"]
+EventCategory = Literal["", "plan", "member", "file", "config", "task", "review", "comment"]
+
+
+class ProjectEvent(BaseModel):
+    event_id: str
+    actor: str
+    category: str
+    action: str
+    target: str
+    label: str
+    created_at: int
+    direct: bool
+    unread: bool
+    comment_id: str | None
+    plan_id: str | None
+    version_id: str | None
+    filename: str | None
+    asset_kind: str | None
+    plan_title: str | None
+
+
+class ProjectFeed(BaseModel):
+    items: list[ProjectEvent]
+    total: int
+    unread: int
+    can_audit: bool
+
+
 class ProjectService:
     def __init__(self, services: SharedServices) -> None:
         self._services = services
@@ -181,7 +210,7 @@ class ProjectService:
         try:
             if placement is None:
                 assert asset
-                self._repo.delete_asset(pid, asset)
+                self._repo.delete_asset(pid, asset, user.id)
                 return
             name = _name(placement.name)
             self._repo.write_asset(
@@ -222,7 +251,7 @@ class ProjectService:
 
     def unbind_library(self, project_id: str, user: User, item_id: str) -> None:
         self.require_manager(project_id, user)
-        self._repo.unbind_library(project_id, item_id)
+        self._repo.unbind_library(project_id, item_id, user.id)
 
     def search_library(
         self, project_id: str, user: User, query: str, offset: int, limit: int
@@ -263,7 +292,7 @@ class ProjectService:
 
     def revoke_invites(self, project_id: str, user: User) -> None:
         self.require_manager(project_id, user)
-        self._repo.revoke_invites(project_id)
+        self._repo.revoke_invites(project_id, user.id)
 
     def invitation(
         self, project_id: str, user: User, token: str, submit: bool
@@ -288,7 +317,7 @@ class ProjectService:
         self.require_manager(project_id, user)
         if uid == user.id:
             raise OctopError.localized(ErrorCode.FORBIDDEN)
-        if not self._repo.review_application(project_id, uid, invitation_id, approve):
+        if not self._repo.review_application(project_id, uid, invitation_id, approve, user.id):
             raise OctopError.localized(ErrorCode.NOT_FOUND)
 
     def members(self, project_id: str, user: User) -> list[ProjectMember]:
@@ -331,7 +360,7 @@ class ProjectService:
             and (role == "admin" or self._repo.member_role(project_id, target.id) == "admin")
         ):
             raise OctopError.localized(ErrorCode.FORBIDDEN)
-        self._repo.set_member(project_id, target.id, role)
+        self._repo.set_member(project_id, target.id, role, user.id)
 
     def share_task(self, project_id: str, user: User, thread_id: str, user_ids: list[int]) -> None:
         project = self._project(project_id, user)
@@ -361,6 +390,13 @@ class ProjectService:
         if not self._can_edit(project, plan, user):
             raise OctopError.localized(ErrorCode.FORBIDDEN)
         return project
+
+    def get_plan(self, pid: str, plan_id: str, user: User) -> ProjectPlan:
+        project = self._project(pid, user)
+        row = self._repo.get(pid, plan_id)
+        if not row:
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
+        return self._view(project, row, user)
 
     def list_plans(
         self, project_id: str, user: User, status: PlanStatus | None, limit: int, offset: int
@@ -393,6 +429,7 @@ class ProjectService:
             plan_id,
             version,
             user.label,
+            actor_id=user.id,
             title=content.title,
             description=content.description,
             status=content.status,
@@ -404,7 +441,7 @@ class ProjectService:
 
     def delete(self, project_id: str, plan_id: str, user: User, version: int) -> None:
         self._editable(project_id, plan_id, user)
-        if not self._repo.delete(project_id, plan_id, version, user.label):
+        if not self._repo.delete(project_id, plan_id, version, user.label, user.id):
             raise OctopError.localized(ErrorCode.CONFIG_CONFLICT)
 
     def activities(
@@ -415,3 +452,34 @@ class ProjectService:
         return ProjectActivityList(
             items=[ProjectActivity.model_validate(row) for row in rows], total=total
         )
+
+    def config_event(self, pid: str, user: User, fields: set[str]) -> None:
+        if fields:
+            self._repo.config_event(pid, user.id, ",".join(sorted(fields)))
+
+    def events(
+        self,
+        pid: str,
+        user: User,
+        view: EventView,
+        category: EventCategory,
+        limit: int,
+        offset: int,
+    ) -> ProjectFeed:
+        manager = self.library_role(pid, user) in ("owner", "admin")
+        if view == "audit" and not manager:
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        rows, total, unread = self._repo.events(
+            pid, user.id, manager, view, category, limit, offset
+        )
+        items = []
+        for row in rows:
+            row["direct"] = bool(row["direct"])
+            if view != "audit" and row["category"] == "config":
+                row["label"] = ""
+            items.append(ProjectEvent.model_validate(row))
+        return ProjectFeed(items=items, total=total, unread=unread, can_audit=manager)
+
+    def read_events(self, pid: str, user: User, eid: str | None) -> None:
+        manager = self.library_role(pid, user) in ("owner", "admin")
+        self._repo.read_events(pid, user.id, manager, eid)

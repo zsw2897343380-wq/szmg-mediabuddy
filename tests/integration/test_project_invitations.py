@@ -57,6 +57,8 @@ async def test_application_requires_approval(invitation_pair):
             url + "/" + action, headers=b, json={**token, "role": "admin", "mode": "direct"}
         )
         assert response.json()["state"] == "pending"
+        log = (await c.get(base + "/events?view=audit", headers=a)).json()["items"]
+        assert sum(row["action"] == "apply" for row in log) == 1
         assert response.json()["mode"] == "approval" and response.json()["role"] == "editor"
         assert (await c.get(base + "/members", headers=b)).status_code == 403
         assert (await c.get(base + "/plans", headers=b)).status_code == 403

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
-import { Alert, Button, Drawer, Input, Spin, Tabs } from "antd";
+import { Alert, Badge, Button, Drawer, Input, Spin, Tabs } from "antd";
 import {
   ArrowUp,
   FolderOpen,
@@ -24,6 +24,7 @@ import LibraryArtifacts from "../Library/LibraryArtifacts";
 import ProjectMembers from "./ProjectMembers";
 import { CommentIndex, RecentComments } from "./CommentIndex";
 import Discussion from "./Discussion";
+import ProjectEvents from "./ProjectEvents";
 import ProjectPlanning from "./ProjectPlanning";
 import ProjectGuide from "./ProjectGuide";
 import styles from "./ProjectWorkbench.module.less";
@@ -71,6 +72,8 @@ export default function ProjectWorkbench({
   const [tab, setTab] = useState(
     location.state?.projectTab === "tasks" ? "tasks" : "activity",
   );
+  const [unread, setUnread] = useState(0);
+  const [openMembers, setOpenMembers] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
@@ -259,6 +262,7 @@ export default function ProjectWorkbench({
           <ProjectMembers
             project={project}
             canManage={canManage}
+            openRequest={openMembers}
             onChange={onMembersChanged}
             onAccess={() => configure("access")}
           />
@@ -308,18 +312,28 @@ export default function ProjectWorkbench({
               items={[
                 {
                   key: "activity",
-                  label: t("projectWorkbench.activity"),
+                  forceRender: true,
+                  label: (
+                    <Badge dot={unread > 0} offset={[5, 0]}>
+                      {t("projectWorkbench.activity")}
+                    </Badge>
+                  ),
                   children: (
                     <>
+                      <ProjectEvents
+                        project={project.agent_id}
+                        active={tab === "activity"}
+                        setUnread={setUnread}
+                        openMembers={() => setOpenMembers((n) => n + 1)}
+                        openAssets={() => setTab("assets")}
+                        openConfig={() =>
+                          canManage ? configure() : setConfigOpen(true)
+                        }
+                      />
                       {tab === "activity" && (
                         <RecentComments start={() => setTab("discussion")} />
                       )}
                       {recentTasks}
-                      <ProjectPlanning
-                        projectId={project.agent_id}
-                        view="activity"
-                        active={tab === "activity"}
-                      />
                     </>
                   ),
                 },

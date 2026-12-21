@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from octop.infra.db.pool import DatabasePool
+from octop.infra.db.project_events import project_event
 from octop.infra.db.repos._base import DbRow, map_rows, now_ts
 from octop.infra.utils.ulid import new_ulid
 
@@ -323,6 +324,7 @@ class LibraryRepo:
                     "UPDATE project_assets SET size_bytes=?,updated_at=? WHERE asset_id=?",
                     (len(content), ts, item_id),
                 )
+                project_event(conn, project_id, actor, "file", "version", item_id)
             else:
                 conn.execute(
                     "UPDATE library_items SET size_bytes=?,updated_at=? WHERE library_item_id=?",

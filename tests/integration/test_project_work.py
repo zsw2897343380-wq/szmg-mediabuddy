@@ -100,7 +100,13 @@ async def test_task_assignment(work):
     assert await change(editor, 2, "brief", note="interview") == 204
     state = (await c.get(path, headers=editor)).json()
     assert state["brief"] == "interview" and state["events"][1]["action"] == "transfer"
+    feed = root + "/events?category=task"
+    assert not (await c.get(feed, headers=viewer)).json()["items"]
+    actions = (await c.get(feed, headers=editor)).json()["items"]
+    assert [x["action"] for x in actions] == ["brief", "transfer", "assign"]
+    assert "interview" not in str(actions) and "handover" not in str(actions)
     assert await change(editor, 3, "leave") == 204
+    assert not (await c.get(feed, headers=editor)).json()["items"]
     assert (await c.get(path, headers=editor)).status_code == 403
     assert (
         await c.put(
@@ -153,6 +159,10 @@ async def test_version_review(work):
         ).status_code
 
     assert await review(writer, "submit", 1) == 204
+    alerts = (await c.get(root + "/events?view=mine&category=review", headers=owner)).json()
+    assert alerts["items"][0]["action"] == "submit"
+    assert alerts["items"][0]["label"] == "brief.md · V1"
+    assert not (await c.get(root + "/events?category=review", headers=viewer)).json()["items"]
     assert await review(writer, "final", 2) == 403
     assert await review(other, "final", 2) == 403
     assert await review(owner, "return", 2) == 400
@@ -346,3 +356,69 @@ async def test_version_anchor(work):
         "comments"
     ] == []
     assert (await c.get(path, headers=viewer)).json()["comments"][0]["anchor"] == row["anchor"]
+
+
+async def test_project_feed(work):
+    c, owner, writer, viewer, other, pid, root = work
+    url = root + "/events"
+    assert (await c.get(url, headers=other)).status_code == 403
+    assert (await c.get(url + "?view=audit", headers=writer)).status_code == 403
+    assert (
+        await c.patch("/api/agents/" + pid, headers=owner, json={"name": "New title"})
+    ).status_code == 200
+    assert (
+        await c.post(root + "/assets/upload", headers=owner, files={"file": ("news.md", b"secret")})
+    ).status_code == 204
+    assert (
+        await c.post(
+            root + "/plans", headers=writer, json={"title": "Plan", "description": "secret"}
+        )
+    ).is_success
+    audit = (await c.get(url + "?view=audit", headers=owner)).json()
+    assert "secret" not in str(audit)
+    assert [x["category"] for x in audit["items"]] == ["plan", "file", "config", "member", "member"]
+    assert audit["items"][2]["label"] == "name"
+    plan_id = audit["items"][0]["target"]
+    assert (await c.get(root + "/plans/" + plan_id, headers=viewer)).json()["title"] == "Plan"
+    assert (await c.get(root + "/plans/" + plan_id, headers=other)).status_code == 403
+    feed = (await c.get(url + "?limit=1&offset=1", headers=viewer)).json()
+    assert feed["total"] == 5 and feed["items"][0]["filename"] == "news.md" and feed["unread"] == 4
+    assert (await c.get(url + "?category=config", headers=writer)).json()["items"][0]["label"] == ""
+    discussion = root + "/discussions/project/" + pid
+    uid = next(
+        m["user_id"]
+        for m in (await c.get(discussion, headers=writer)).json()["members"]
+        if m["username"] == "reader"
+    )
+    assert (
+        await c.post(discussion, headers=writer, data={"body": "secret", "mentions": uid})
+    ).status_code == 204
+    mine = (await c.get(url + "?view=mine", headers=viewer)).json()
+    assert mine["unread"] == 5 and "secret" not in str(mine)
+    event = mine["items"][0]
+    assert event["comment_id"] and event["direct"]
+    assert (await c.post(url + "/read", headers=other, json={})).status_code == 403
+    for _ in range(2):
+        assert (
+            await c.post(url + "/read", headers=viewer, json={"event_id": event["event_id"]})
+        ).status_code == 204
+    assert (await c.get(url + "?view=unread", headers=viewer)).json()["total"] == 4
+    assert (await c.post(url + "/read", headers=viewer, json={})).status_code == 204
+    assert (await c.get(url, headers=viewer)).json()["unread"] == 0
+    assert (await c.get(url, headers=owner)).json()["unread"] == 2
+    await c.delete(root + "/members", headers=owner, params={"username": "reader"})
+    assert (await c.get(url, headers=viewer)).status_code == 403
+
+
+async def test_project_events_openapi(env):
+    from octop.api.app import build_app
+
+    _, server, _ = env
+    paths = build_app(server).openapi()["paths"]
+    for suffix, method in [("events", "get"), ("events/read", "post"), ("plans/{plan_id}", "get")]:
+        op = paths["/api/projects/{project_id}/" + suffix][method]
+        assert op["summary"] and op["tags"]
+        if method == "get":
+            assert op["responses"]["200"]["content"]["application/json"]["schema"]["$ref"]
+        else:
+            assert op["requestBody"]["content"]["application/json"]["schema"]["$ref"]

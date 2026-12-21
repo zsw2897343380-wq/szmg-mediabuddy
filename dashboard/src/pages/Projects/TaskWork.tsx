@@ -1,5 +1,5 @@
 import TaskReview from "./TaskReview";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Button,
   Modal,
@@ -19,20 +19,34 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { formatServerDateTime } from "../../utils/formatMessageTime";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 
-export default function TaskWork({
+interface WorkProps {
+  project: string;
+  thread: Pick<OctopThread, "thread_id" | "title">;
+  refresh: () => void;
+}
+export default function TaskWork(props: WorkProps) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="small" onClick={() => setOpen(true)}>
+        {t("projectWork.work")}
+      </Button>
+      {open && <TaskWorkDialog {...props} close={() => setOpen(false)} />}
+    </>
+  );
+}
+export function TaskWorkDialog({
   project,
   thread,
   refresh,
-}: {
-  project: string;
-  thread: OctopThread;
-  refresh: () => void;
-}) {
+  close,
+  initialTab,
+}: WorkProps & { close: () => void; initialTab?: "team" | "review" }) {
   const { t } = useTranslation(),
     zone = useServerTimezone(),
     tid = thread.thread_id;
-  const [open, setOpen] = useState(false),
-    [state, setState] = useState<TaskState>(),
+  const [state, setState] = useState<TaskState>(),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const [lead, setLead] = useState<number | null>(null),
@@ -70,7 +84,7 @@ export default function TaskWork({
       });
       if (action === "brief") await load();
       else {
-        setOpen(false);
+        close();
         refresh();
       }
     });
@@ -188,77 +202,69 @@ export default function TaskWork({
       )}
     </Space>
   );
+  useEffect(() => {
+    void run(load);
+  }, [project, tid]);
   return (
-    <>
-      <Button
-        size="small"
-        onClick={() => {
-          setOpen(true);
-          setState(undefined);
-          void run(load);
-        }}
-      >
-        {t("projectWork.work")}
-      </Button>
-      <Modal
-        width={620}
-        open={open}
-        title={thread.title || t("projects.untitledTask")}
-        footer={null}
-        onCancel={() => !busy && setOpen(false)}
-        destroyOnClose
-      >
-        {error && (
-          <Alert
-            type="error"
-            message={error}
-            action={
-              <Button onClick={() => void run(load)}>
-                {t("projectWork.reload")}
-              </Button>
-            }
+    <Modal
+      width={620}
+      open
+      title={thread.title || t("projects.untitledTask")}
+      footer={null}
+      onCancel={() => !busy && close()}
+      destroyOnClose
+    >
+      {error && (
+        <Alert
+          type="error"
+          message={error}
+          action={
+            <Button onClick={() => void run(load)}>
+              {t("projectWork.reload")}
+            </Button>
+          }
+        />
+      )}
+      <Spin spinning={busy}>
+        {state && (
+          <Tabs
+            defaultActiveKey={initialTab}
+            items={[
+              { key: "team", label: t("projectWork.people"), children: team },
+              {
+                key: "review",
+                label: t("projectWork.review"),
+                children: (
+                  <TaskReview
+                    project={project}
+                    tid={tid}
+                    state={state}
+                    reload={load}
+                    busy={busy}
+                    run={run}
+                  />
+                ),
+              },
+              {
+                key: "history",
+                label: t("projectWork.history"),
+                children: state.events.map((e) => (
+                  <div
+                    key={e.revision}
+                    style={{ marginBottom: 16, overflowWrap: "anywhere" }}
+                  >
+                    <strong>
+                      {e.actor} · {t("projectWork." + e.action)}
+                    </strong>{" "}
+                    <small>{formatServerDateTime(e.created_at, zone)}</small>
+                    <div style={{ whiteSpace: "pre-wrap" }}>{e.details}</div>
+                  </div>
+                )),
+              },
+            ]}
           />
         )}
-        <Spin spinning={busy}>
-          {state && (
-            <Tabs
-              items={[
-                { key: "team", label: t("projectWork.people"), children: team },
-                {
-                  key: "review",
-                  label: t("projectWork.review"),
-                  children: (
-                    <TaskReview
-                      project={project}
-                      tid={tid}
-                      state={state}
-                      reload={load}
-                      busy={busy}
-                      run={run}
-                    />
-                  ),
-                },
-                {
-                  key: "history",
-                  label: t("projectWork.history"),
-                  children: state.events.map((e) => (
-                    <div
-                      key={e.revision}
-                      style={{ marginBottom: 16, overflowWrap: "anywhere" }}
-                    >
-                      <strong>
-                        {e.actor} · {t("projectWork." + e.action)}
-                      </strong>{" "}
-                      <small>{formatServerDateTime(e.created_at, zone)}</small>
-                      <div style={{ whiteSpace: "pre-wrap" }}>{e.details}</div>
-                    </div>
-                  )),
-                },
-              ]}
-            />
-          )}
-        </Spin>
-      </Modal>
-    </>
+      </Spin>
+    </Modal>
   );
 }

@@ -2920,6 +2920,13 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
     sql = path.read_text(encoding="utf-8")
+    if version == 46 and not _table_exists(db, "agents"):
+        # Users-only installations have no project history. SQLite resolves
+        # the parent FK even for an empty INSERT SELECT. Keep the table DDL.
+        sql = (
+            sql.split("-- Backfill project history", 1)[0]
+            + "UPDATE _schema_version SET version = 46;"
+        )
     with db.connect() as conn:
         conn.executescript(sql)
 

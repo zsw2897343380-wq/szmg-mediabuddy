@@ -4,6 +4,16 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OctopAgent } from "../../context/AgentContext";
 import { readReference } from "../../utils/mediaReference";
+const events = vi.hoisted(() => ({
+  list: vi
+    .fn()
+    .mockResolvedValue({ items: [], total: 0, unread: 0, can_audit: false }),
+  read: vi.fn(),
+}));
+vi.mock("../../api/modules/projectEvents", async (original) => ({
+  ...(await original<typeof import("../../api/modules/projectEvents")>()),
+  projectEvents: events,
+}));
 const discussionMocks = vi.hoisted(() => ({
   previews: vi.fn(),
   list: vi.fn(),
@@ -97,6 +107,12 @@ function mount(
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  events.list.mockResolvedValue({
+    items: [],
+    total: 0,
+    unread: 0,
+    can_audit: false,
+  });
   discussionMocks.previews.mockResolvedValue([]);
   linked.list.mockResolvedValue({ items: [], can_manage: false });
   create.mockResolvedValue(true);
@@ -105,6 +121,103 @@ beforeEach(() => {
 describe("ProjectWorkbench", () => {
   const folder = { id: "folder", name: "Shared folder", kind: "folder" };
   const file = { id: "doc", name: "Brief.md", kind: "file" };
+  it("opens a targeted comment and marks only that reminder read", async () => {
+    const user = userEvent.setup();
+    events.list.mockResolvedValue({
+      items: [
+        {
+          event_id: "notice",
+          actor: "Reviewer",
+          category: "comment",
+          target: project.agent_id,
+          action: "reply",
+          comment_id: "thread",
+          direct: true,
+          unread: true,
+          created_at: 1700000000,
+        },
+      ],
+      total: 1,
+      unread: 1,
+      can_audit: false,
+    });
+    discussionMocks.list.mockResolvedValue({
+      comments: [
+        {
+          comment_id: "thread",
+          author: "Reviewer",
+          body: "Check the final date",
+          mentions: [],
+          created_at: 1700000000,
+        },
+      ],
+      members: [],
+      writable: false,
+    });
+    mount();
+    await user.click(await screen.findByText("projectEvents.mine"));
+    await user.click(await screen.findByText("Reviewer"));
+    expect(events.read).toHaveBeenCalledWith(project.agent_id, "notice");
+    expect(await screen.findByText("Check the final date")).toBeVisible();
+  });
+  it("marks all notifications for the current project read", async () => {
+    const user = userEvent.setup();
+    events.list.mockResolvedValue({
+      items: [],
+      total: 0,
+      unread: 2,
+      can_audit: false,
+    });
+    mount();
+    await user.click(await screen.findByText("projectEvents.readAll"));
+    expect(events.read).toHaveBeenCalledWith(project.agent_id, undefined);
+  });
+  it("shows audit metadata only in the manager view", async () => {
+    const user = userEvent.setup();
+    events.list.mockImplementation(async (_pid, view) => ({
+      items: [
+        {
+          event_id: "audit-entry",
+          actor: "Alex",
+          category: "config",
+          target: "project",
+          action: "configure",
+          label: view === "audit" ? "default_model" : "",
+          created_at: 1700000000,
+        },
+      ],
+      total: 1,
+      unread: 0,
+      can_audit: true,
+    }));
+    mount();
+    const audit = await screen.findByText("projectEvents.audit");
+    expect(screen.queryByText("audit-entry")).toBeNull();
+    await user.click(audit);
+    expect(await screen.findByText("audit-entry")).toBeVisible();
+    expect(screen.getByText(/default_model/)).toBeVisible();
+  });
+  it("renders the project timeline with actor and category", async () => {
+    events.list.mockResolvedValue({
+      items: [
+        {
+          event_id: "e1",
+          actor: "Alice",
+          category: "file",
+          action: "upload",
+          label: "Draft.txt",
+          created_at: 1700000000,
+        },
+      ],
+      total: 1,
+      unread: 0,
+      can_audit: false,
+    });
+    mount();
+    expect(await screen.findByText(/Draft.txt/)).toBeVisible();
+    expect(screen.getByText("Alice")).toBeVisible();
+    expect(screen.queryByText("projectEvents.audit")).toBeNull();
+  });
   it("replies to a plan comment from the default activity view", async () => {
     const user = userEvent.setup();
     discussionMocks.previews.mockResolvedValue([

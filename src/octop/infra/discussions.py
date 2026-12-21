@@ -211,6 +211,7 @@ class Discussion:
             filename,
             data,
             anchor,
+            mentions,
         ):
             raise OctopError.localized(invalid)
 
