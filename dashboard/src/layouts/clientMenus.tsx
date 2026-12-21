@@ -90,8 +90,9 @@ export function clientMenuRootOrder(surface: MenuSurface): string[] {
 export function clientMenuCatalog(
   user: OctopUser | null,
   mobileEnabled = false,
+  options?: Parameters<typeof buildNavSections>[1],
 ): NavSection[] {
-  const sections = buildNavSections(user, { mobileEnabled });
+  const sections = buildNavSections(user, { ...options, mobileEnabled });
   const extras: NavItem[] = [
     {
       key: "skills",

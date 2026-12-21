@@ -381,7 +381,7 @@ function CopyButton({ text }: { text: string }) {
       type="button"
       aria-label={t("common.copy", "复制")}
     >
-      {copied ? <Check size={14} /> : <Copy size={14} />}
+      {copied ? <Check size={13} /> : <Copy size={13} />}
     </button>
   );
 }
@@ -1173,7 +1173,7 @@ function MessageBubble({
                         type="button"
                         aria-label={t("chat.steer.withdraw")}
                       >
-                        <Undo2 size={14} />
+                        <Undo2 size={13} />
                       </button>
                     ) : null}
                     {onEditUserMessage ? (
@@ -1187,7 +1187,7 @@ function MessageBubble({
                         type="button"
                         aria-label={t("common.edit")}
                       >
-                        <Pencil size={14} />
+                        <Pencil size={13} />
                       </button>
                     ) : null}
                   </div>

@@ -54,6 +54,7 @@ import {
   isPausedAskTool,
   promoteAskUserToolMessage,
 } from "../utils/pendingHitl";
+import { trackLocalTurn } from "./completedLocalTurn";
 import { frameBelongsToThread } from "./frameThread";
 import { inFlightTail, preferLocalTranscript } from "../utils/mergeHistoryTail";
 import { clipThreadTitle } from "../utils/threadTitle";
@@ -2393,7 +2394,11 @@ function upsertToolCall(
   const id = chunk.id?.trim() || undefined;
   const indexKey = toolIndexKey(chunk.index);
   const callId = id ?? indexKey;
-  const existingMsgId = resolveToolMessageId(state, chunk, speaker);
+  let existingMsgId = resolveToolMessageId(state, chunk, speaker);
+  if (!existingMsgId && id) {
+    const prior = state.messages.find((m) => m.toolData?.callId === id);
+    if (prior) existingMsgId = prior.id;
+  }
   if (existingMsgId) {
     const idx = state.messages.findIndex((m) => m.id === existingMsgId);
     if (idx >= 0) {
@@ -2545,7 +2550,7 @@ function closeToolCall(
         if (
           m.role === "assistant" &&
           m.toolData?.callId === toolCallId &&
-          m.status === "streaming" &&
+          (m.status === "streaming" || m.toolData.output === undefined) &&
           sameStreamingSpeaker(
             m.speakerAgentId,
             speaker,
@@ -2560,6 +2565,14 @@ function closeToolCall(
     }
   }
 
+  if (toolIdx < 0 && toolCallId) {
+    for (let i = state.messages.length - 1; i >= 0; i--) {
+      if (state.messages[i].toolData?.callId === toolCallId) {
+        toolIdx = i;
+        break;
+      }
+    }
+  }
   if (toolIdx < 0) {
     for (let i = state.messages.length - 1; i >= 0; i--) {
       const m = state.messages[i];
@@ -2581,7 +2594,7 @@ function closeToolCall(
   }
   if (toolIdx < 0) return;
   const target = state.messages[toolIdx];
-  const output = extractToolResultOutput(messages);
+  const output = extractToolResultOutput(messages) || target.toolData?.output;
   const artifact = extractToolResultArtifact(messages);
   const explicitToolError = messages.some(
     (raw) =>
@@ -2895,6 +2908,13 @@ function handleHitlRequired(
         return false;
       }
       if (askPause) {
+        if (
+          hitl?.pending_id &&
+          hitlData.pending_id &&
+          hitl.pending_id !== hitlData.pending_id
+        ) {
+          return false;
+        }
         if (isPausedAskTool(message)) return true;
         return (
           Boolean(hitl) &&
@@ -3353,6 +3373,13 @@ async function sendTurnWebSocket(
     startSocketPing(live);
 
     let settled = false;
+    const localTurn =
+      clientMessageId &&
+      !state.isTeamRoom &&
+      !text.trimStart().startsWith("/") &&
+      (text.trim() || Array.isArray(messageContent))
+        ? trackLocalTurn(resolvedThreadId, clientMessageId)
+        : null;
     let sawTurnStarted = false;
     const settle = (ok: boolean) => {
       if (settled) return;
@@ -3427,6 +3454,7 @@ async function sendTurnWebSocket(
         if (!data || typeof data !== "object") return;
         if (!frameBelongsToThread(data, live.threadId)) return;
         const frameType = String((data as { type?: unknown }).type || "");
+        localTurn?.observe(data as unknown as Record<string, unknown>);
         if (frameType === "turn.started" || frameType === "turn.resumed") {
           sawTurnStarted = true;
         }
@@ -3491,6 +3519,17 @@ async function sendTurnWebSocket(
               } else {
                 finish("all");
                 closeLiveSocket(sessionId, { intentional: true });
+                if (
+                  !live.userCancelled &&
+                  !controller.signal.aborted &&
+                  !state.isTeamRoom
+                ) {
+                  localTurn?.finish(
+                    data as unknown as Record<string, unknown>,
+                    sessionId,
+                    state.messages,
+                  );
+                }
               }
             }
             settle(true);

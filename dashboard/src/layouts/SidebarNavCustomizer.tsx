@@ -7,6 +7,7 @@ import { apiErrorMessage } from "../utils/apiError";
 import { preferencesApi } from "../api/modules/preferences";
 import {
   builtinNavGroupLabelKey,
+  navItemLabel,
   type NavItem,
   type NavSection,
 } from "./sidebarNav";
@@ -342,9 +343,7 @@ function ItemList({
               <GripVertical size={14} />
             </span>
             <span className={styles.itemIcon}>{item.icon}</span>
-            <span className={styles.itemLabel}>
-              {item.label ?? t(item.labelKey)}
-            </span>
+            <span className={styles.itemLabel}>{navItemLabel(item, t)}</span>
             <Button
               type="text"
               size="small"

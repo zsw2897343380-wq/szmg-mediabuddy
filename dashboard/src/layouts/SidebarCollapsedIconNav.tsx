@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { Tooltip } from "antd";
 import cx from "classnames";
 import { prefetchRoute } from "../routes/prefetch";
-import type { NavItem } from "./sidebarNav";
+import { navItemLabel, type NavItem } from "./sidebarNav";
 import styles from "./Sidebar.module.less";
 
 export default function SidebarCollapsedIconNav({
@@ -25,12 +25,13 @@ export default function SidebarCollapsedIconNav({
       {items.map((item) => {
         const active = selectedKey === item.key;
         const NavigationElement = item.externalUrl ? "a" : "button";
+        const label = navItemLabel(item, t);
         const showUpdateBadge =
           item.key === "admin-advanced" && role === "admin" && hasUpdate;
         return (
           <Tooltip
             key={item.key}
-            title={`${item.label ?? t(item.labelKey)}${
+            title={`${label}${
               showUpdateBadge
                 ? ` (${t("nav.newVersionBadge", "有新版本")})`
                 : item.badge
@@ -55,7 +56,7 @@ export default function SidebarCollapsedIconNav({
                 item.externalUrl ? undefined : () => onNavigate(item.path)
               }
               onMouseEnter={() => prefetchRoute(item.path)}
-              aria-label={item.label ?? t(item.labelKey)}
+              aria-label={label}
               aria-current={active ? "page" : undefined}
             >
               {item.icon}

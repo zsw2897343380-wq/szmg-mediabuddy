@@ -4,6 +4,7 @@ import {
   SIDEBAR_NAV_KEYS,
   builtinNavGroupLabelKey,
   isBuiltinNavGroupId,
+  isPluginAppNavKey,
 } from "./sidebarNav";
 
 export interface SidebarNavGroup {
@@ -36,6 +37,7 @@ export type SidebarNavItemZone =
   | { kind: "group"; groupId: string };
 
 const BUILTIN_ID_BY_LABEL: Record<string, string> = {
+  "nav.apps": "apps",
   "nav.settings": "settings",
   "nav.control": "control",
   "nav.admin": "admin",
@@ -116,17 +118,18 @@ export function editorFromCatalog(
   }
   for (const key of defaultKeyOrder(base)) {
     if (seen.has(key)) continue;
-    if (!isWebMenuKey(key)) {
+    if (!isWebMenuKey(key) && !isPluginAppNavKey(key)) {
       hidden.push(key);
       continue;
     }
-    // New published web entries should also appear for users with older personal layouts.
+    // New published web entries and plugin apps should also appear for users with older personal layouts.
     const group = base.groups.find(
       (entry) => base.itemsByGroup[entry.id]?.includes(key),
     );
     if (group) {
       if (!groupIds.has(group.id)) {
-        groups.push(group);
+        if (isPluginAppNavKey(key)) groups.unshift(group);
+        else groups.push(group);
         groupIds.add(group.id);
         itemsByGroup[group.id] = [];
       }
@@ -165,7 +168,9 @@ export function preservedPlacements(
   const visible = new Set(catalogItems(sections).keys());
   return layout.items.filter(
     (item) =>
-      (NAV_KEY_SET.has(item.key) || isWebMenuKey(item.key)) &&
+      (NAV_KEY_SET.has(item.key) ||
+        isPluginAppNavKey(item.key) ||
+        isWebMenuKey(item.key)) &&
       !visible.has(item.key),
   );
 }
