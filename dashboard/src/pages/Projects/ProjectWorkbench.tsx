@@ -129,7 +129,8 @@ export default function ProjectWorkbench({
     }
   }
   const submitting = useRef(false);
-  const readOnly = project.project_role === "viewer";
+  const readOnly =
+    Boolean(project.archived) || project.project_role === "viewer";
   const ready = project.state === "running" && !readOnly;
   const templateId = project.config?.project_template_id;
   const configure = (field?: ProjectConfigField) => {
@@ -457,7 +458,13 @@ export default function ProjectWorkbench({
             />
           </CommentIndex>
           {readOnly ? (
-            <p className={styles.viewer}>{t("projectMembers.readOnly")}</p>
+            <p className={styles.viewer}>
+              {t(
+                project.archived
+                  ? "projects.archiveHint"
+                  : "projectMembers.readOnly",
+              )}
+            </p>
           ) : (
             <form
               className={styles.composer}

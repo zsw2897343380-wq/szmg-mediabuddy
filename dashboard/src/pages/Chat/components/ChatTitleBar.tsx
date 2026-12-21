@@ -43,6 +43,7 @@ interface ChatTitleBarProps {
   forkDisabledHint?: string;
   isTeam?: boolean;
   agent?: {
+    archived?: boolean;
     bridge?: boolean | null;
     bridge_connection_name?: string | null;
     bridge_connection_icon?: string | null;
@@ -125,13 +126,13 @@ export default function ChatTitleBar({
 
   const commitEdit = useCallback(() => {
     const trimmed = editValue.trim();
-    if (trimmed && trimmed !== session.name) {
+    if (!agent?.archived && trimmed && trimmed !== session.name) {
       onRename(session.id, trimmed);
     } else {
       setEditValue(title);
     }
     setIsEditing(false);
-  }, [editValue, session.id, session.name, onRename, title]);
+  }, [agent?.archived, editValue, session.id, session.name, onRename, title]);
 
   const owned = session.owned !== false;
   const canShare = Boolean(onShare) && owned;
@@ -237,7 +238,7 @@ export default function ChatTitleBar({
           className={styles.chatTitleLeadingIcon}
         />
         <div className={styles.chatTitleCluster}>
-          {isEditing ? (
+          {isEditing && !agent?.archived ? (
             <input
               ref={inputRef}
               className={styles.chatTitleInput}
@@ -274,43 +275,45 @@ export default function ChatTitleBar({
               ) : null}
             </div>
           )}
-          <div
-            className={
-              isEditing || moreOpen
-                ? `${styles.chatTitleActions} ${styles.chatTitleActionsOpen}`
-                : styles.chatTitleActions
-            }
-          >
-            <button
-              type="button"
-              className={styles.chatTitleEditBtn}
-              onClick={() => setIsEditing(true)}
-              onPointerDown={(event) => {
-                // 避免失焦解除禁用后，同一次点击又重新打开编辑。
-                if (isEditing) event.preventDefault();
-              }}
-              disabled={isEditing}
-              aria-label={t("common.edit")}
-              title={t("common.edit")}
-            >
-              <Pencil size={14} strokeWidth={2} aria-hidden />
-            </button>
-            <Dropdown
-              menu={{ items: menuItems }}
-              trigger={["click"]}
-              placement="bottomRight"
-              open={moreOpen}
-              onOpenChange={setMoreOpen}
+          {!agent?.archived && (
+            <div
+              className={
+                isEditing || moreOpen
+                  ? `${styles.chatTitleActions} ${styles.chatTitleActionsOpen}`
+                  : styles.chatTitleActions
+              }
             >
               <button
                 type="button"
                 className={styles.chatTitleEditBtn}
-                aria-label={t("common.more", "更多")}
+                onClick={() => setIsEditing(true)}
+                onPointerDown={(event) => {
+                  // 避免失焦解除禁用后，同一次点击又重新打开编辑。
+                  if (isEditing) event.preventDefault();
+                }}
+                disabled={isEditing}
+                aria-label={t("common.edit")}
+                title={t("common.edit")}
               >
-                <MoreVertical size={14} strokeWidth={2} aria-hidden />
+                <Pencil size={14} strokeWidth={2} aria-hidden />
               </button>
-            </Dropdown>
-          </div>
+              <Dropdown
+                menu={{ items: menuItems }}
+                trigger={["click"]}
+                placement="bottomRight"
+                open={moreOpen}
+                onOpenChange={setMoreOpen}
+              >
+                <button
+                  type="button"
+                  className={styles.chatTitleEditBtn}
+                  aria-label={t("common.more", "更多")}
+                >
+                  <MoreVertical size={14} strokeWidth={2} aria-hidden />
+                </button>
+              </Dropdown>
+            </div>
+          )}
         </div>
       </div>
       {sideSlot}

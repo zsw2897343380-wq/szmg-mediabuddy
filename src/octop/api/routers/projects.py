@@ -53,6 +53,36 @@ def _service(server: OctopServer) -> ProjectService:
     return ProjectService(server.services)
 
 
+class ProjectPin(BaseModel):
+    pinned: bool
+
+
+@router.put("/pin", status_code=204, summary="Pin or unpin a visible project for yourself")
+async def pin_project(
+    project_id: str,
+    body: ProjectPin,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_service(server).pin, project_id, user, body.pinned)
+
+
+class ProjectArchive(BaseModel):
+    archived: bool = Field(description="True for read-only access, false to restore the project.")
+
+
+@router.put(
+    "/archive", status_code=204, summary="Archive or restore a project as a current manager"
+)
+async def archive_project(
+    project_id: str,
+    body: ProjectArchive,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    await asyncio.to_thread(_service(server).set_archived, project_id, user, body.archived)
+
+
 class InviteOptions(BaseModel):
     role: Literal["viewer", "editor"]
     mode: Literal["direct", "approval"]

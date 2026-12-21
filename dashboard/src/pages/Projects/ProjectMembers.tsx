@@ -58,7 +58,8 @@ export default function ProjectMembers({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [rev, reload] = useState(0);
-  const manage = canManage || project.project_role === "admin";
+  const manage =
+    !project.archived && (canManage || project.project_role === "admin");
   const id = project.agent_id;
   const roles: ProjectRole[] = canManage
     ? ["viewer", "editor", "admin"]
@@ -228,7 +229,8 @@ export default function ProjectMembers({
                   ) : (
                     <Tag>{t("projectMembers." + row.role)}</Tag>
                   )}
-                  {(editable || (self && row.role !== "owner")) && (
+                  {(editable ||
+                    (!project.archived && self && row.role !== "owner")) && (
                     <Popconfirm
                       title={t(
                         self

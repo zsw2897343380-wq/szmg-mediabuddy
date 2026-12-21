@@ -876,6 +876,7 @@ function ChatPageInner() {
     agentId: resolvedAgentId,
     threadId: activeThreadId,
     ready:
+      !activeAgent?.archived &&
       agentChatReady &&
       !agentsLoading &&
       !sessionsLoading &&
@@ -1770,7 +1771,7 @@ function ChatPageInner() {
               />
             )}
             <div className={styles.chatContent}>
-              {!agentChatReady || noAgents ? (
+              {(!agentChatReady && !activeAgent?.archived) || noAgents ? (
                 <AgentNotReadyScreen
                   agent={activeAgent}
                   noAgents={noAgents}
@@ -1812,15 +1813,27 @@ function ChatPageInner() {
                       liveSpeakers={liveSpeakers}
                       thinkingStartedAt={thinkingStartedAt}
                       sessionKey={activeThreadId ?? undefined}
-                      onRegenerate={handleRegenerate}
+                      onRegenerate={
+                        activeAgent?.archived ? undefined : handleRegenerate
+                      }
                       onDisableStreamUsage={handleDisableStreamUsage}
-                      onEditUserMessage={handleEditUserMessage}
+                      onEditUserMessage={
+                        activeAgent?.archived
+                          ? undefined
+                          : handleEditUserMessage
+                      }
                       onWithdrawSteer={handleWithdrawSteer}
-                      onForkAssistantMessage={handleForkAssistantMessage}
+                      onForkAssistantMessage={
+                        activeAgent?.archived
+                          ? undefined
+                          : handleForkAssistantMessage
+                      }
                       forkDisabled={forkDisabled}
                       forkDisabledHint={forkDisabledHint}
                       onAcpPermissionSelect={handleAcpPermissionSelect}
-                      onHitlDecision={handleHitlDecision}
+                      onHitlDecision={
+                        activeAgent?.archived ? undefined : handleHitlDecision
+                      }
                       onTurnRailVisibilityChange={setTurnRailVisible}
                       onOpenBrowser={
                         hasBrowserTool ? openBrowserTab : undefined
@@ -2022,7 +2035,7 @@ function ChatPageInner() {
             )}
 
             <ChatComposerChrome sessionUsageLabel={sessionUsageLabel} />
-            {pendingAsk ? (
+            {pendingAsk && !activeAgent?.archived ? (
               <div className={styles.askQuestionDock}>
                 <div className={styles.askQuestionDockInner}>
                   <AskQuestionCard
@@ -2095,9 +2108,10 @@ function ChatPageInner() {
                 </div>
               </div>
             ) : null}
-            {showWelcome && agentChatReady && !noAgents && (
-              <WelcomeComposerHeader starters={starters} />
-            )}
+            {showWelcome &&
+              !activeAgent?.archived &&
+              agentChatReady &&
+              !noAgents && <WelcomeComposerHeader starters={starters} />}
             <ScheduledRunBanner
               phase={scheduledRun.phase}
               partialText={isStreaming ? "" : scheduledRun.partial_text}
@@ -2106,129 +2120,136 @@ function ChatPageInner() {
               showCard={!hasPendingHitlPause}
               onDecision={handleHitlDecision}
             />
-            <ChatInput
-              ref={chatInputRef}
-              leading={
-                <>
-                  {reference.card}
-                  {reference.renderPicker(!isMobile)}
-                  {activeAgent?.bridge && resolvedAgentId ? (
-                    <LocalExecutionBar
-                      agentId={resolvedAgentId}
-                      threadId={activeThreadId}
+            {activeAgent?.archived ? (
+              <p role="status">{t("projects.archiveHint")}</p>
+            ) : (
+              <ChatInput
+                ref={chatInputRef}
+                leading={
+                  <>
+                    {reference.card}
+                    {reference.renderPicker(!isMobile)}
+                    {activeAgent?.bridge && resolvedAgentId ? (
+                      <LocalExecutionBar
+                        agentId={resolvedAgentId}
+                        threadId={activeThreadId}
+                      />
+                    ) : null}
+                  </>
+                }
+                taskDock={
+                  todoPlan ? (
+                    <TodoListView
+                      key={activeThreadId ?? ""}
+                      items={todoPlan.items}
+                      isStreaming={todoPlanLive}
                     />
-                  ) : null}
-                </>
-              }
-              taskDock={
-                todoPlan ? (
-                  <TodoListView
-                    key={activeThreadId ?? ""}
-                    items={todoPlan.items}
-                    isStreaming={todoPlanLive}
-                  />
-                ) : null
-              }
-              onSend={
-                !reference.card
-                  ? wrappedHandleSend
-                  : (text, attachments) => {
-                      if (reference.blocked) return;
-                      if (
-                        wrappedHandleSend(reference.format(text), attachments)
-                      ) {
-                        prefillInputRef.current = "";
-                        // A new chat already navigated to its pending thread.
-                        if (threadId) reference.remove();
-                        else reference.reset();
+                  ) : null
+                }
+                onSend={
+                  !reference.card
+                    ? wrappedHandleSend
+                    : (text, attachments) => {
+                        if (reference.blocked) return;
+                        if (
+                          wrappedHandleSend(reference.format(text), attachments)
+                        ) {
+                          prefillInputRef.current = "";
+                          // A new chat already navigated to its pending thread.
+                          if (threadId) reference.remove();
+                          else reference.reset();
+                        }
                       }
-                    }
-              }
-              onQueue={enqueueUnlessSharedBusy}
-              queuedItems={displayQueuedItems}
-              onRemoveQueued={removeQueued}
-              onReclaimQueued={reclaimQueued}
-              onSteerQueued={handleSteerQueued}
-              onCancel={cancelStream}
-              onNewChat={handleNewChat}
-              isStreaming={isStreaming}
-              holdSend={membersStillTalking}
-              isTeam={isTeamChat}
-              disabled={
-                activeAgent?.project_role === "viewer" ||
-                activeSession?.task_editor === false ||
-                reference.blocked ||
-                (Boolean(reference.card) &&
-                  (isStreaming || membersStillTalking)) ||
-                !agentChatReady ||
-                noAgents ||
-                memoryMaintBlocking ||
-                scheduledLocksInput ||
-                (!isManagedChat &&
-                  (!modelsReady || availableModels.length === 0))
-              }
-              initialText={prefillInputRef.current}
-              onComposerCleared={() => {
-                prefillInputRef.current = "";
-              }}
-              availableModels={availableModels}
-              selectedModel={selectedModel}
-              onModelChange={setSelectedModel}
-              reasoningMode={reasoningMode}
-              reasoningEffort={reasoningEffort}
-              onReasoningChange={handleReasoningChange}
-              conversationMode={conversationMode}
-              onConversationModeChange={handleConversationModeChange}
-              sessionModes={sessionModes}
-              sessionMode={sessionMode}
-              onSessionModeChange={handleSessionModeChange}
-              hitlPolicy={hitlPolicy}
-              onHitlPolicyChange={
-                hitlEnabled || isManagedChat
-                  ? handleComposerHitlPolicyChange
-                  : undefined
-              }
-              lockThreadSettings={composerSession?.owned === false}
-              availableConnectors={isTeamChat ? undefined : chatConnectors}
-              selectedConnectors={isTeamChat ? [] : selectedConnectors}
-              onConnectorsChange={
-                isTeamChat ? undefined : handleConnectorsChange
-              }
-              availableKnowledgeBases={
-                isTeamChat ? undefined : chatKnowledgeBases
-              }
-              selectedKnowledgeBaseIds={
-                isTeamChat ? [] : selectedKnowledgeBaseIds
-              }
-              onKnowledgeBaseIdsChange={
-                isTeamChat ? undefined : handleKnowledgeBaseIdsChange
-              }
-              availableSkills={isTeamChat ? undefined : chatSkills}
-              availableAgents={chatAgentOptions}
-              availableExperts={
-                isTeamChat ? teamExpertOptions : chatAgentOptionsPickable
-              }
-              availableSubagents={isTeamChat ? undefined : chatSubagents}
-              agentId={resolvedAgentId}
-              threadId={activeThreadId}
-              managed={isManagedChat}
-              defaultModel={activeAgent?.default_model ?? null}
-              contextUsedTokens={contextUsedTokens}
-              contextMaxTokens={contextMaxTokens}
-              decisionSaved={decisionSaved}
-            />
-            {showWelcome && agentChatReady && !noAgents && (
-              <>
-                <WelcomeSuggestions
-                  quickCards={expertQuickCards}
-                  onPromptClick={handlePromptClick}
-                  starters={starters}
-                />
-                <p className={styles.welcomeDisclaimer}>
-                  {t("chatWelcome.aiDisclaimer")}
-                </p>
-              </>
+                }
+                onQueue={enqueueUnlessSharedBusy}
+                queuedItems={displayQueuedItems}
+                onRemoveQueued={removeQueued}
+                onReclaimQueued={reclaimQueued}
+                onSteerQueued={handleSteerQueued}
+                onCancel={cancelStream}
+                onNewChat={handleNewChat}
+                isStreaming={isStreaming}
+                holdSend={membersStillTalking}
+                isTeam={isTeamChat}
+                disabled={
+                  activeAgent?.project_role === "viewer" ||
+                  activeSession?.task_editor === false ||
+                  reference.blocked ||
+                  (Boolean(reference.card) &&
+                    (isStreaming || membersStillTalking)) ||
+                  !agentChatReady ||
+                  noAgents ||
+                  memoryMaintBlocking ||
+                  scheduledLocksInput ||
+                  (!isManagedChat &&
+                    (!modelsReady || availableModels.length === 0))
+                }
+                initialText={prefillInputRef.current}
+                onComposerCleared={() => {
+                  prefillInputRef.current = "";
+                }}
+                availableModels={availableModels}
+                selectedModel={selectedModel}
+                onModelChange={setSelectedModel}
+                reasoningMode={reasoningMode}
+                reasoningEffort={reasoningEffort}
+                onReasoningChange={handleReasoningChange}
+                conversationMode={conversationMode}
+                onConversationModeChange={handleConversationModeChange}
+                sessionModes={sessionModes}
+                sessionMode={sessionMode}
+                onSessionModeChange={handleSessionModeChange}
+                hitlPolicy={hitlPolicy}
+                onHitlPolicyChange={
+                  hitlEnabled || isManagedChat
+                    ? handleComposerHitlPolicyChange
+                    : undefined
+                }
+                lockThreadSettings={composerSession?.owned === false}
+                availableConnectors={isTeamChat ? undefined : chatConnectors}
+                selectedConnectors={isTeamChat ? [] : selectedConnectors}
+                onConnectorsChange={
+                  isTeamChat ? undefined : handleConnectorsChange
+                }
+                availableKnowledgeBases={
+                  isTeamChat ? undefined : chatKnowledgeBases
+                }
+                selectedKnowledgeBaseIds={
+                  isTeamChat ? [] : selectedKnowledgeBaseIds
+                }
+                onKnowledgeBaseIdsChange={
+                  isTeamChat ? undefined : handleKnowledgeBaseIdsChange
+                }
+                availableSkills={isTeamChat ? undefined : chatSkills}
+                availableAgents={chatAgentOptions}
+                availableExperts={
+                  isTeamChat ? teamExpertOptions : chatAgentOptionsPickable
+                }
+                availableSubagents={isTeamChat ? undefined : chatSubagents}
+                agentId={resolvedAgentId}
+                threadId={activeThreadId}
+                managed={isManagedChat}
+                defaultModel={activeAgent?.default_model ?? null}
+                contextUsedTokens={contextUsedTokens}
+                contextMaxTokens={contextMaxTokens}
+                decisionSaved={decisionSaved}
+              />
             )}
+            {showWelcome &&
+              !activeAgent?.archived &&
+              agentChatReady &&
+              !noAgents && (
+                <>
+                  <WelcomeSuggestions
+                    quickCards={expertQuickCards}
+                    onPromptClick={handlePromptClick}
+                    starters={starters}
+                  />
+                  <p className={styles.welcomeDisclaimer}>
+                    {t("chatWelcome.aiDisclaimer")}
+                  </p>
+                </>
+              )}
           </div>
 
           <ChatDockPanels

@@ -88,7 +88,7 @@ class Discussion:
         self.repo = services.repos.project_repo
         self.user = user
         self.pid = project_id
-        role = self.projects.library_role(project_id, user)
+        role = self.projects.collaboration_role(project_id, user)
         self.manager = role in ("owner", "admin")
         self.writable = role != "viewer"
         self.asset: str | None = None

@@ -268,12 +268,26 @@ async def current_user(
     access_token: str | None = Query(None),
 ) -> User:
     cached = getattr(request.state, "octop_user", None)
-    if cached is not None:
-        return cast("User", cached)
-    raw = extract_raw_token(authorization=authorization, access_token=access_token)
-    if not raw:
-        raise OctopError(ErrorCode.MISSING_CREDENTIALS, "missing credentials")
-    return resolve_user_from_token(server, raw, method=request.method, path=request.url.path)
+    if cached is None:
+        raw = extract_raw_token(authorization=authorization, access_token=access_token)
+        if not raw:
+            raise OctopError(ErrorCode.MISSING_CREDENTIALS, "missing credentials")
+        cached = resolve_user_from_token(server, raw, method=request.method, path=request.url.path)
+    # Agent-scoped mutations include workspace, chat, configuration and cron.
+    agent_id = request.scope.get("path_params", {}).get("agent_id")
+    mark_read = request.method == "POST" and getattr(
+        request.scope.get("endpoint"), "__name__", ""
+    ) in {"mark_thread_read", "mark_agent_read"}
+    if (
+        agent_id
+        and request.method in {"POST", "PUT", "PATCH", "DELETE"}
+        and not mark_read
+        and server.services
+    ):
+        row = server.services.agent_repo.get(agent_id)
+        if getattr(row, "archived", False) is True:
+            raise OctopError.localized(ErrorCode.PROJECT_ARCHIVED)
+    return cast("User", cached)
 
 
 def require_permission(key: str) -> Callable[..., Awaitable[User]]:

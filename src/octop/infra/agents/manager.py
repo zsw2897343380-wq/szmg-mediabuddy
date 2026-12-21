@@ -2375,6 +2375,8 @@ class AgentManager:
     async def _track_invocation(self, agent_id: str) -> AsyncIterator[None]:
         await self._begin_invocation(agent_id)
         try:
+            if getattr(self.get_row(agent_id), "archived", False) is True:
+                raise OctopError.localized(ErrorCode.PROJECT_ARCHIVED)
             yield
         finally:
             self._end_invocation(agent_id)

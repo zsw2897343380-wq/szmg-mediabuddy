@@ -85,6 +85,41 @@ class ProjectRepo:
     def __init__(self, db: DatabasePool) -> None:
         self._db = db
 
+    def pin(self, pid: str, uid: int, pinned: bool) -> None:
+        with self._db.transaction() as conn:
+            if pinned:
+                conn.execute(
+                    "INSERT INTO project_pins(project_id,user_id,pinned_at) VALUES (?,?,?) "
+                    "ON CONFLICT(project_id,user_id) DO NOTHING",
+                    (pid, uid, new_ulid()),
+                )
+            else:
+                conn.execute(
+                    "DELETE FROM project_pins WHERE project_id=? AND user_id=?", (pid, uid)
+                )
+
+    def catalog_entry(self, pid: str, uid: int) -> tuple[str | None, str | None]:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT (SELECT role FROM project_members WHERE project_id=? AND user_id=?) AS role,"
+                "(SELECT pinned_at FROM project_pins WHERE project_id=? AND user_id=?) AS pinned_at",
+                (pid, uid, pid, uid),
+            ).fetchone()
+        return row["role"], row["pinned_at"]
+
+    def set_archived(self, pid: str, uid: int, archived: bool, admin: bool) -> bool:
+        with self._db.transaction() as conn:
+            self._lock_project(conn, pid)
+            row = conn.execute(
+                "UPDATE agents SET archived=? WHERE agent_id=? AND kind='project' AND enabled=1 "
+                "AND archived<>? AND (?=1 OR user_id=? OR EXISTS (SELECT 1 FROM project_members "
+                "WHERE project_id=? AND user_id=? AND role='admin')) RETURNING agent_id",
+                (int(archived), pid, int(archived), int(admin), uid, pid, uid),
+            ).fetchone()
+            if row:
+                project_event(conn, pid, uid, "config", "archive" if archived else "restore")
+            return bool(row)
+
     def bind_library(self, project_id: str, item_id: str, owner_id: int) -> bool:
         with self._db.transaction() as conn:
             result = conn.execute(
@@ -350,7 +385,7 @@ class ProjectRepo:
                 "(SELECT role FROM project_members WHERE project_id=i.project_id AND user_id=?) AS current_role "
                 "FROM project_invitations i JOIN users u ON i.inviter_id=u.id JOIN agents a ON i.project_id=a.agent_id "
                 "LEFT JOIN project_join_requests r ON r.token_hash=i.token_hash AND r.user_id=? "
-                "WHERE i.project_id=? AND i.token_hash=? AND i.expires_at>? AND a.enabled=1 AND a.kind='project'",
+                "WHERE i.project_id=? AND i.token_hash=? AND i.expires_at>? AND a.enabled=1 AND a.archived=0 AND a.kind='project'",
                 (uid, uid, project_id, digest, now_ts()),
             ).fetchone()
             if not row or row["state"] == "removed":
@@ -646,6 +681,10 @@ class ProjectRepo:
             ).fetchone()
             if role is None:
                 conn.execute(
+                    "DELETE FROM project_pins WHERE project_id=? AND user_id=?",
+                    (project_id, user_id),
+                )
+                conn.execute(
                     "DELETE FROM project_event_inbox WHERE user_id=? AND event_id IN (SELECT event_id FROM project_events WHERE project_id=?)",
                     (user_id, project_id),
                 )
@@ -704,7 +743,7 @@ class ProjectRepo:
                     project_id,
                     actor,
                     "member",
-                    role or "removeMember",
+                    role or ("leaveProject" if actor == user_id else "removeMember"),
                     label=name,
                     direct=[user_id],
                 )

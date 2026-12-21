@@ -38,6 +38,9 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   /** Resolved username for admin list view. */
   owner_username?: string | null;
   /** Whether the owner has shared this expert with other users. */
+  archived?: boolean;
+  project_member?: boolean;
+  project_pin?: string | null;
   project_role?: "owner" | "admin" | "editor" | "viewer";
   is_shared?: boolean;
   /** Who may use a shared expert: owner, all logged-in users, or user groups. */
@@ -221,6 +224,9 @@ export function agentsSnapshotEqual(
         a.kind === b.kind &&
         a.bridge === b.bridge &&
         a.is_owner === b.is_owner &&
+        a.archived === b.archived &&
+        a.project_member === b.project_member &&
+        a.project_pin === b.project_pin &&
         a.project_role === b.project_role &&
         a.is_shared === b.is_shared &&
         a.visibility === b.visibility &&

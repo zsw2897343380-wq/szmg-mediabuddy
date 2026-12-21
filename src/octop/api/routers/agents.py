@@ -293,11 +293,11 @@ def _row_dict(
             )
         )
         if payload["kind"] == "project" and viewer_user_id is not None:
-            payload["project_role"] = (
-                "owner"
-                if is_owner or viewer_is_admin
-                else repos.project_repo.member_role(row.agent_id, viewer_user_id) or "editor"
-            )
+            member, pin = repos.project_repo.catalog_entry(row.agent_id, viewer_user_id)
+            payload["archived"] = row.archived
+            payload["project_pin"] = pin
+            payload["project_member"] = member is not None
+            payload["project_role"] = "owner" if is_owner or viewer_is_admin else member or "editor"
             payload["is_shared"] = payload["is_shared"] or repos.project_repo.has_members(
                 row.agent_id
             )

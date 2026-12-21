@@ -305,7 +305,8 @@ class LibraryRepo:
             if project_id:
                 lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
                 if not conn.execute(
-                    "SELECT asset_id FROM project_assets WHERE asset_id=? AND project_id=?" + lock,
+                    "SELECT asset_id FROM project_assets JOIN agents ON agent_id=project_id WHERE asset_id=? AND project_id=? AND archived=0"
+                    + lock,
                     (item_id, project_id),
                 ).fetchone():
                     raise PermissionError

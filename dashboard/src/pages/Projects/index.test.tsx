@@ -4,8 +4,13 @@ import { expect, it, vi } from "vitest";
 import ProjectsPage from "./index";
 
 const update = vi.hoisted(() => vi.fn());
+const archive = vi.hoisted(() => vi.fn());
+const pins = new Set<string>();
+const pin = vi.hoisted(() => vi.fn());
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock("../../api/modules/projects", () => ({ projectsApi: { update } }));
+vi.mock("../../api/modules/projects", () => ({
+  projectsApi: { update, pin, archive },
+}));
 const account = vi.hoisted(() => ({ id: 91, role: "admin" }));
 vi.mock("../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => account,
@@ -24,9 +29,11 @@ vi.mock("./ProjectWorkbench", () => ({ default: () => null }));
 vi.mock("../../context/AgentContext", () => ({
   useAgent: () => ({
     refresh,
-    agents: ["Alpha", "Beta"].map((name) => ({
+    agents: ["Alpha", "Beta", "Done"].map((name) => ({
       agent_id: name,
       kind: "project",
+      archived: name === "Done",
+      project_pin: pins.has(account.id + name) ? "pinned" : null,
       name,
       state: "running",
     })),
@@ -49,7 +56,11 @@ it("renames from the project menu without overwriting configuration", async () =
   );
   await waitFor(() => expect(refresh).toHaveBeenCalled());
 });
-it("keeps pinned projects first for the current user only", () => {
+it("keeps pinned projects first for the current user only", async () => {
+  pin.mockImplementation((id: string, value: boolean) => {
+    if (value) pins.add(account.id + id);
+    else pins.delete(account.id + id);
+  });
   const page = () => (
     <MemoryRouter>
       <ProjectsPage />
@@ -57,6 +68,8 @@ it("keeps pinned projects first for the current user only", () => {
   );
   const view = render(page());
   fireEvent.click(screen.getByRole("button", { name: "projects.pin Beta" }));
+  await waitFor(() => expect(pin).toHaveBeenCalledWith("Beta", true));
+  view.rerender(page());
   const order = () =>
     screen
       .getAllByRole("link", { name: /Alpha|Beta/ })
@@ -71,6 +84,26 @@ it("keeps pinned projects first for the current user only", () => {
   view.rerender(page());
   expect(order()).toEqual(["Beta", "Alpha"]);
   fireEvent.click(screen.getByRole("button", { name: "projects.unpin Beta" }));
+  await waitFor(() => expect(pin).toHaveBeenCalledWith("Beta", false));
+  view.rerender(page());
   expect(order()).toEqual(["Alpha", "Beta"]);
-  localStorage.removeItem("octop.projects.pinned.91");
+});
+
+it("separates archived projects and confirms restore", async () => {
+  render(
+    <MemoryRouter>
+      <ProjectsPage />
+    </MemoryRouter>,
+  );
+  expect(screen.queryByText("Done")).toBeNull();
+  fireEvent.click(screen.getByText("projects.archived (1)"));
+  expect(screen.queryByText("Alpha")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "projects.more Done" }));
+  fireEvent.click(await screen.findByText("projects.restore"));
+  expect(screen.queryByText("projects.delete")).toBeNull();
+  await waitFor(() =>
+    expect(screen.getByText("projects.restoreConfirm")).toBeVisible(),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "projects.restore" }));
+  await waitFor(() => expect(archive).toHaveBeenCalledWith("Done", false));
 });

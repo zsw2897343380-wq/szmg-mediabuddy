@@ -24,6 +24,7 @@ from octop_harness.teams.inbox import InboxMessage
 from octop_harness.teams.processor import ReplyEvent
 from octop_harness.teams.util import PeerCall, PeerSession
 
+from octop.i18n import tr as translate
 from octop.i18n.domains.stream import format_stream_error
 from octop.infra.agents.providers.reasoning import reasoning_request_parameters
 from octop.infra.agents.settings.profile import parse_config_json
@@ -1212,6 +1213,10 @@ class GlobalProcessor:
             channel_type=channel_type,
             metadata=msg.metadata,
         )
+        if getattr(agent_row, "archived", False) is True:
+            yield MessageEvent.error_event(translate("errors.PROJECT_ARCHIVED", locale))
+            yield MessageEvent.completed()
+            return
         if cmd is None:
             numbered = self._hitl.numeric_approval_command(
                 msg.text,
@@ -1613,6 +1618,10 @@ class GlobalProcessor:
             channel_type=channel_type,
             metadata=meta,
         )
+        if getattr(agent_row, "archived", False) is True:
+            yield {"type": "error", "message": translate("errors.PROJECT_ARCHIVED", locale)}
+            yield {"type": "done"}
+            return
         cmd = parse_slash(msg.text)
         if cmd is not None and cmd.name in HITL_APPROVAL_COMMANDS:
             usage_tracker = UsageTracker()

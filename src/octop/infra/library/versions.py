@@ -57,7 +57,7 @@ class Versions:
         row: LibraryItemRow | None
         if project_id:
             projects = ProjectService(services)
-            role = projects.library_role(project_id, user)
+            role = projects.collaboration_role(project_id, user)
             row = services.repos.project_repo.library_file(project_id, item_id)
             self.editable = bool(
                 row

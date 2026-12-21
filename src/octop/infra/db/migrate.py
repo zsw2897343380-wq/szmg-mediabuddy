@@ -2920,6 +2920,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
     sql = path.read_text(encoding="utf-8")
+    if version == 47 and (
+        not _table_exists(db, "agents") or "archived" in _table_columns(db, "agents")
+    ):
+        # Users-only databases and replays do not need the ALTER.
+        sql = sql.split(";", 1)[1]
     if version == 46 and not _table_exists(db, "agents"):
         # Users-only installations have no project history. SQLite resolves
         # the parent FK even for an empty INSERT SELECT. Keep the table DDL.

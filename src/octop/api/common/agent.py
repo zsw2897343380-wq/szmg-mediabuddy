@@ -61,6 +61,8 @@ def require_agent_row(
 
 def require_agent_participant(agent_id: str, *, user: Any, as_user: int | None, server: Any) -> Any:
     row = require_agent_row(agent_id, user=user, as_user=as_user, server=server)
+    if getattr(row, "archived", False) is True:
+        raise OctopError.localized(ErrorCode.PROJECT_ARCHIVED)
     if (
         getattr(row, "kind", None) == "project"
         and not user.is_admin

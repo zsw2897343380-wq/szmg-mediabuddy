@@ -10,6 +10,7 @@ import {
   Empty,
   Input,
   Popconfirm,
+  Segmented,
   Spin,
   Tag,
 } from "antd";
@@ -78,6 +79,13 @@ function ProjectList() {
   return <ProjectCatalog key={account?.id} />;
 }
 
+type CatalogAction =
+  | "rename"
+  | "archive"
+  | "restore"
+  | "leaveProject"
+  | "delete";
+
 function ProjectCatalog() {
   const { t } = useTranslation();
   const { agents, loading, error, refresh } = useAgent();
@@ -86,10 +94,11 @@ function ProjectCatalog() {
   const [creating, setCreating] = useState(false);
   const [template, setTemplate] = useState<ProjectTemplate | null>(null);
   const [query, setQuery] = useState("");
+  const [archived, setArchived] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [action, setAction] = useState<{
     project: OctopAgent;
-    kind: "rename" | "delete";
+    kind: CatalogAction;
   } | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -101,10 +110,11 @@ function ProjectCatalog() {
       const id = action.project.agent_id;
       if (action.kind === "rename")
         await projectsApi.update(id, { name: name.trim() });
-      else {
-        await octopAgentsApi.remove(id);
-        if (pinned.includes(id)) togglePin(id);
-      }
+      else if (action.kind === "delete") await octopAgentsApi.remove(id);
+      else if (action.kind === "leaveProject" && user)
+        await projectsApi.removeMember(id, user.username);
+      else if (action.kind === "archive" || action.kind === "restore")
+        await projectsApi.archive(id, action.kind === "archive");
       setAction(null);
       await refresh({ force: true, silent: true });
     } catch (err) {
@@ -113,28 +123,60 @@ function ProjectCatalog() {
       setBusy(false);
     }
   }
-  const pinKey = user ? `octop.projects.pinned.${user.id}` : null;
-  const [pinned, setPinned] = useState<string[]>(() => {
-    try {
-      const ids = pinKey && JSON.parse(localStorage.getItem(pinKey) || "[]");
-      return Array.isArray(ids)
-        ? ids.filter((id) => typeof id === "string")
-        : [];
-    } catch {
-      return [];
-    }
-  });
   const [onlyPinned, setOnlyPinned] = useState(false);
-  function togglePin(id: string) {
-    const next = pinned.includes(id)
-      ? pinned.filter((value) => value !== id)
-      : [id, ...pinned];
-    setPinned(next);
-    try {
-      if (pinKey) localStorage.setItem(pinKey, JSON.stringify(next));
-    } catch {
-      // Keep pins usable in this tab when browser storage is disabled.
+  const [pinBusy, setPinBusy] = useState("");
+  // Import the current account's browser-only pins once, preserving their order.
+  useEffect(() => {
+    if (!user || loading || error || !agents.length) return;
+    const key = "octop.projects.pinned." + user.id;
+    let cancelled = false;
+    async function importPins() {
+      const ids: unknown = JSON.parse(localStorage.getItem(key) || "null");
+      if (!Array.isArray(ids)) return;
+      for (const id of ids.reverse()) {
+        if (cancelled) return;
+        const project = agents.find(
+          (a) => a.agent_id === id && a.kind === "project" && !a.bridge,
+        );
+        if (project && !project.project_pin) await projectsApi.pin(id, true);
+      }
+      if (!cancelled) {
+        localStorage.removeItem(key);
+        await refresh({ force: true, silent: true });
+      }
     }
+    void importPins().catch(() => {
+      // Storage may be blocked. Failed imports can retry on the next visit.
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [agents, user, loading, error, refresh]);
+  async function togglePin(project: OctopAgent) {
+    setPinBusy(project.agent_id);
+    setFailure("");
+    try {
+      await projectsApi.pin(project.agent_id, !project.project_pin);
+      await refresh({ force: true, silent: true });
+    } catch (err) {
+      setFailure(apiErrorMessage(err, t("projects.operationFailed"), t));
+    } finally {
+      setPinBusy("");
+    }
+  }
+  function actions(project: OctopAgent): CatalogAction[] {
+    const owner = canManageExpert(project, user) && userCan(user, "experts");
+    const manager =
+      owner ||
+      project.project_role === "admin" ||
+      project.project_role === "owner";
+    if (project.archived) return manager ? ["restore"] : [];
+    const items: CatalogAction[] = [];
+    if (owner) items.push("rename");
+    if (manager) items.push("archive");
+    if (project.project_member && !project.is_owner) items.push("leaveProject");
+    if (owner) items.push("delete");
+    return items;
   }
   const projects = agents.filter(
     (agent) => agent.kind === "project" && !agent.bridge,
@@ -142,16 +184,13 @@ function ProjectCatalog() {
   const visible = projects
     .filter(
       (project) =>
-        (!onlyPinned || pinned.includes(project.agent_id)) &&
+        Boolean(project.archived) === archived &&
+        (!onlyPinned || project.project_pin) &&
         `${project.name} ${project.description ?? ""}`
           .toLocaleLowerCase()
           .includes(query.trim().toLocaleLowerCase()),
     )
-    .sort(
-      (a, b) =>
-        Number(pinned.includes(b.agent_id)) -
-        Number(pinned.includes(a.agent_id)),
-    );
+    .sort((a, b) => (b.project_pin || "").localeCompare(a.project_pin || ""));
   return (
     <PageShell
       title={t("projects.title")}
@@ -172,7 +211,24 @@ function ProjectCatalog() {
       }
     >
       <div className={styles.toolbar}>
-        <h2 className={styles.catalogTitle}>{t("projects.myProjects")}</h2>
+        <Segmented
+          aria-label={t("projects.myProjects")}
+          value={archived ? "archived" : "active"}
+          options={["active", "archived"].map((key) => ({
+            label:
+              t("projects." + key) +
+              " (" +
+              projects.filter(
+                (p) => Boolean(p.archived) === (key === "archived"),
+              ).length +
+              ")",
+            value: key,
+          }))}
+          onChange={(key) => {
+            setArchived(key === "archived");
+            setExpanded(false);
+          }}
+        />
         <Input
           prefix={<Search size={15} />}
           className={styles.search}
@@ -200,6 +256,7 @@ function ProjectCatalog() {
           </Button>
         </div>
       </div>
+      {failure && !action && <Alert type="error" showIcon message={failure} />}
       {error ? (
         <Alert type="error" showIcon message={error} />
       ) : loading ? (
@@ -207,7 +264,11 @@ function ProjectCatalog() {
       ) : !visible.length ? (
         <Empty
           description={t(
-            projects.length ? "projects.noResults" : "projects.empty",
+            archived && !projects.some((p) => p.archived)
+              ? "projects.archiveEmpty"
+              : projects.length
+              ? "projects.noResults"
+              : "projects.empty",
           )}
         />
       ) : (
@@ -244,57 +305,54 @@ function ProjectCatalog() {
                     <Button
                       type="text"
                       size="small"
-                      aria-pressed={pinned.includes(project.agent_id)}
+                      aria-pressed={Boolean(project.project_pin)}
                       title={t(
-                        pinned.includes(project.agent_id)
-                          ? "projects.unpin"
-                          : "projects.pin",
+                        project.project_pin ? "projects.unpin" : "projects.pin",
                       )}
                       aria-label={
                         t(
-                          pinned.includes(project.agent_id)
+                          project.project_pin
                             ? "projects.unpin"
                             : "projects.pin",
                         ) +
                         " " +
                         project.name
                       }
-                      onClick={() => togglePin(project.agent_id)}
+                      loading={pinBusy === project.agent_id}
+                      disabled={Boolean(pinBusy)}
+                      onClick={() => void togglePin(project)}
                       icon={
-                        pinned.includes(project.agent_id) ? (
+                        project.project_pin ? (
                           <Pin size={16} fill="currentColor" />
                         ) : (
                           <Pin size={16} />
                         )
                       }
                     />
-                    {canManageExpert(project, user) &&
-                      userCan(user, "experts") && (
-                        <Dropdown
-                          trigger={["click"]}
-                          menu={{
-                            items: (["rename", "delete"] as const).map(
-                              (kind) => ({
-                                key: kind,
-                                label: t("projects." + kind),
-                                danger: kind === "delete",
-                                onClick: () => {
-                                  setAction({ project, kind });
-                                  setName(project.name);
-                                  setFailure("");
-                                },
-                              }),
-                            ),
-                          }}
-                        >
-                          <Button
-                            type="text"
-                            size="small"
-                            aria-label={t("projects.more") + " " + project.name}
-                            icon={<MoreHorizontal size={17} />}
-                          />
-                        </Dropdown>
-                      )}
+                    {actions(project).length > 0 && (
+                      <Dropdown
+                        trigger={["click"]}
+                        menu={{
+                          items: actions(project).map((kind) => ({
+                            key: kind,
+                            label: t("projects." + kind),
+                            danger: kind === "delete",
+                            onClick: () => {
+                              setAction({ project, kind });
+                              setName(project.name);
+                              setFailure("");
+                            },
+                          })),
+                        }}
+                      >
+                        <Button
+                          type="text"
+                          size="small"
+                          aria-label={t("projects.more") + " " + project.name}
+                          icon={<MoreHorizontal size={17} />}
+                        />
+                      </Dropdown>
+                    )}
                   </OctopCardHeaderActions>
                 </OctopCardHeader>
               </OctopCard>
@@ -325,7 +383,11 @@ function ProjectCatalog() {
           }}
           onOk={() => void submit()}
           confirmLoading={busy}
-          okText={t(action.kind === "delete" ? "common.delete" : "common.save")}
+          okText={t(
+            action.kind === "rename"
+              ? "common.save"
+              : "projects." + action.kind,
+          )}
           cancelText={t("common.cancel")}
           okButtonProps={{
             danger: action.kind === "delete",
@@ -334,10 +396,10 @@ function ProjectCatalog() {
               (!name.trim() || name.trim() === action.project.name),
           }}
         >
-          {action.kind === "delete" ? (
+          {action.kind !== "rename" ? (
             <>
               <strong>{action.project.name}</strong>
-              <p>{t("projects.deleteConfirm")}</p>
+              <p>{t("projects." + action.kind + "Confirm")}</p>
             </>
           ) : (
             <>
@@ -355,16 +417,18 @@ function ProjectCatalog() {
           {failure && <Alert type="error" message={failure} />}
         </Modal>
       )}
-      <ProjectTemplates
-        onCreate={
-          userCan(user, "experts")
-            ? (selected) => {
-                setTemplate(selected);
-                setCreating(true);
-              }
-            : undefined
-        }
-      />
+      {!archived && (
+        <ProjectTemplates
+          onCreate={
+            userCan(user, "experts")
+              ? (selected) => {
+                  setTemplate(selected);
+                  setCreating(true);
+                }
+              : undefined
+          }
+        />
+      )}
       {creating && (
         <ProjectForm
           template={template}
@@ -436,7 +500,10 @@ function ProjectDetail({ id }: { id: string }) {
   }, [id, limit, revision, t]);
 
   const canManage =
-    project && canManageExpert(project, user) && userCan(user, "experts");
+    project &&
+    !project.archived &&
+    canManageExpert(project, user) &&
+    userCan(user, "experts");
   const visible = threads.filter((thread) =>
     (thread.title ?? t("projects.untitledTask"))
       .toLocaleLowerCase()
@@ -463,6 +530,19 @@ function ProjectDetail({ id }: { id: string }) {
     } catch (err) {
       message.error(apiErrorMessage(err, t("projects.taskFailed"), t));
       return false;
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function restore() {
+    setBusy("restore");
+    try {
+      await projectsApi.archive(id, false);
+      setRevision((v) => v + 1);
+      void refresh({ silent: true, force: true });
+    } catch (err) {
+      message.error(apiErrorMessage(err, t("projects.operationFailed"), t));
     } finally {
       setBusy("");
     }
@@ -516,6 +596,7 @@ function ProjectDetail({ id }: { id: string }) {
   return (
     <>
       <ProjectWorkbench
+        key={id + String(project.archived)}
         project={project}
         canManage={Boolean(canManage)}
         busy={Boolean(busy) || loading}
@@ -550,7 +631,25 @@ function ProjectDetail({ id }: { id: string }) {
         }
         runtime={
           <>
-            <RuntimeState project={project} />
+            {project.archived ? (
+              <Tag>{t("projects.archived")}</Tag>
+            ) : (
+              <RuntimeState project={project} />
+            )}
+            {project.archived &&
+              (project.project_role === "owner" ||
+                project.project_role === "admin") && (
+                <Popconfirm
+                  title={t("projects.restoreConfirm")}
+                  onConfirm={restore}
+                  okText={t("projects.restore")}
+                  cancelText={t("common.cancel")}
+                >
+                  <Button size="small" loading={busy === "restore"}>
+                    {t("projects.restore")}
+                  </Button>
+                </Popconfirm>
+              )}
             {canManage && (
               <Button
                 size="small"
@@ -692,7 +791,8 @@ function ProjectDetail({ id }: { id: string }) {
                       thread={thread}
                       refresh={() => setRevision((n) => n + 1)}
                     />
-                    {project.project_role !== "viewer" &&
+                    {!project.archived &&
+                      project.project_role !== "viewer" &&
                       thread.owned === true &&
                       (project.is_shared || thread.contributed) && (
                         <ProjectTaskShare
@@ -722,7 +822,7 @@ function ProjectDetail({ id }: { id: string }) {
           </>
         }
       />
-      {editing && project && (
+      {editing && project && canManage && (
         <ProjectForm
           project={project}
           initialField={initialField}

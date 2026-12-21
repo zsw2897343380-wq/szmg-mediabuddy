@@ -76,6 +76,7 @@ class AgentRow:
     knowledge_base_ids: str | None = None
     mcp_servers: str | None = None
     kind: str = "expert"
+    archived: bool = False
 
     @classmethod
     def from_row(cls, r: DbRow) -> AgentRow:
@@ -117,6 +118,7 @@ class AgentRow:
             knowledge_base_ids=_opt_str(r, "knowledge_base_ids"),
             mcp_servers=_opt_str(r, "mcp_servers"),
             kind=kind,
+            archived=kind == "project" and _opt_str(r, "archived") == "1",
         )
 
 

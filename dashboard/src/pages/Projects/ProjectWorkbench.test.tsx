@@ -286,6 +286,15 @@ describe("ProjectWorkbench", () => {
     await user.click(screen.getByText("sharedAssets.reset"));
     expect(screen.getByText("Brief.md")).toBeVisible();
   });
+  it("shows archived managers the read-only workbench", async () => {
+    mount({
+      project: { ...project, archived: true, project_role: "owner" },
+      canManage: false,
+    });
+    expect(await screen.findByText("projects.archiveHint")).toBeVisible();
+    expect(screen.queryByLabelText("projectWorkbench.taskPrompt")).toBeNull();
+    expect(screen.queryByText("projectWorkbench.allSettings")).toBeNull();
+  });
   it("lets viewers browse linked folders and download but not manage or attach", async () => {
     linked.list
       .mockResolvedValueOnce({ items: [folder], can_manage: false })

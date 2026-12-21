@@ -273,7 +273,8 @@ class CronJobRepo:
             owner_column="run_lease_owner",
             token_column="run_lease_token",
             until_column="run_lease_until",
-            predicate="AND (? = 1 OR enabled = 1)",
+            predicate="AND (? = 1 OR enabled = 1) AND NOT EXISTS "
+            "(SELECT 1 FROM agents a WHERE a.agent_id=cron_jobs.agent_id AND a.archived=1)",
         )
         with self._db.transaction() as conn:
             row = conn.execute(

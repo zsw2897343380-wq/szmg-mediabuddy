@@ -169,10 +169,13 @@ class DraftService:
             DraftProject(
                 id=r.agent_id,
                 name=r.name,
-                can_save=self.user.is_admin
-                or r.user_id == self.user.id
-                or self.services.repos.project_repo.member_role(r.agent_id, self.user.id)
-                == "admin",
+                can_save=not r.archived
+                and (
+                    self.user.is_admin
+                    or r.user_id == self.user.id
+                    or self.services.repos.project_repo.member_role(r.agent_id, self.user.id)
+                    == "admin"
+                ),
             )
             for r in rows
             if r.kind == "project"

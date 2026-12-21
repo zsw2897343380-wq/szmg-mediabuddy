@@ -54,6 +54,16 @@ export interface ProjectApplication extends Omit<ProjectMember, "role"> {
 const applications = (id: string) =>
   "/projects/" + encodeURIComponent(id) + "/applications";
 export const projectsApi = {
+  archive: (id: string, archived: boolean) =>
+    request<void>("/projects/" + encodeURIComponent(id) + "/archive", {
+      method: "PUT",
+      body: JSON.stringify({ archived }),
+    }),
+  pin: (id: string, pinned: boolean) =>
+    request<void>("/projects/" + encodeURIComponent(id) + "/pin", {
+      method: "PUT",
+      body: JSON.stringify({ pinned }),
+    }),
   applications: (id: string, signal?: AbortSignal) =>
     request<ProjectApplication[]>(applications(id), {
       signal,

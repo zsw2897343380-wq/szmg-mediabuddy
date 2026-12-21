@@ -77,7 +77,7 @@ class ProjectWork:
         self.repo = services.repos.project_repo
 
     def state(self, pid: str, tid: str, user: User) -> TaskState:
-        role = self.projects.library_role(pid, user)
+        role = self.projects.collaboration_role(pid, user)
         row = self.services.thread_repo.get(tid)
         if not row or row.agent_id != pid or not thread_visible_to(row, user.id):
             raise OctopError.localized(ErrorCode.FORBIDDEN)
@@ -116,7 +116,7 @@ class ProjectWork:
                 pending and (user.id == pending.submitter or manage) and role != "viewer"
             ),
             can_edit=editable,
-            can_leave=user.id in row.task_editors,
+            can_leave=role != "viewer" and user.id in row.task_editors,
             events=events,
             brief=next((e.details for e in events if e.action == "brief"), ""),
         )

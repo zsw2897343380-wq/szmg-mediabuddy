@@ -169,6 +169,23 @@ class ProjectService:
             return "owner"
         return self._repo.member_role(project.agent_id, user.id) or "editor"
 
+    def pin(self, pid: str, user: User, pinned: bool) -> None:
+        self._project(pid, user)
+        self._repo.pin(pid, user.id, pinned)
+
+    def set_archived(self, pid: str, user: User, archived: bool) -> None:
+        project = self._project(pid, user)
+        if self._role(project, user) not in ("owner", "admin"):
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        if project.archived != archived and not self._repo.set_archived(
+            pid, user.id, archived, user.is_admin
+        ):
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+
+    def collaboration_role(self, pid: str, user: User) -> str:
+        project = self._project(pid, user)
+        return "viewer" if project.archived else self._role(project, user)
+
     def library_role(self, project_id: str, user: User) -> str:
         return self._role(self._project(project_id, user), user)
 
@@ -179,11 +196,11 @@ class ProjectService:
         ]
 
     def require_manager(self, project_id: str, user: User) -> None:
-        if self._role(self._project(project_id, user), user) not in ("owner", "admin"):
+        if self.collaboration_role(project_id, user) not in ("owner", "admin"):
             raise OctopError.localized(ErrorCode.FORBIDDEN)
 
     def library(self, project_id: str, user: User, parent_id: str | None) -> ProjectLibraryList:
-        role = self._role(self._project(project_id, user), user)
+        role = self.collaboration_role(project_id, user)
         rows = self._repo.library_items(project_id, parent_id)
         return ProjectLibraryList(
             items=[ProjectLibraryItem.model_validate(row) for row in rows],
@@ -342,6 +359,8 @@ class ProjectService:
         self, project_id: str, user: User, username: str, role: MemberRole | None
     ) -> None:
         project = self._project(project_id, user)
+        if project.archived:
+            raise OctopError.localized(ErrorCode.PROJECT_ARCHIVED)
         actor = self._role(project, user)
         leaving = role is None and username == user.username
         if actor not in ("owner", "admin") and not leaving:
@@ -364,7 +383,7 @@ class ProjectService:
 
     def share_task(self, project_id: str, user: User, thread_id: str, user_ids: list[int]) -> None:
         project = self._project(project_id, user)
-        if self._role(project, user) == "viewer":
+        if project.archived or self._role(project, user) == "viewer":
             raise OctopError.localized(ErrorCode.FORBIDDEN)
         recipients = set(user_ids)
         eligible = {r.user_id for r in self.members(project_id, user)} - {user.id}
@@ -374,6 +393,8 @@ class ProjectService:
             raise OctopError.localized(ErrorCode.FORBIDDEN)
 
     def _can_edit(self, project: AgentRow, plan: ProjectPlanRow, user: User) -> bool:
+        if project.archived:
+            return False
         role = self._role(project, user)
         return role in ("owner", "admin") or (role == "editor" and plan.creator_user_id == user.id)
 
@@ -407,7 +428,7 @@ class ProjectService:
 
     def create(self, project_id: str, user: User, content: ProjectPlanContent) -> ProjectPlan:
         project = self._project(project_id, user)
-        if self._role(project, user) == "viewer":
+        if project.archived or self._role(project, user) == "viewer":
             raise OctopError.localized(ErrorCode.FORBIDDEN)
         plan = self._repo.create(
             project_id,
