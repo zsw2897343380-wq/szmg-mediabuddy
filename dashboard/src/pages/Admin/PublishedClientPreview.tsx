@@ -5,13 +5,14 @@ import { useTranslation } from "react-i18next";
 import { CLIENT_MENUS_CHANGED } from "../../api/modules/clientMenus";
 import { useClientMenuPublication } from "../../hooks/useClientMenus";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
+import { usePluginApps } from "../../hooks/usePluginApps";
 import { useServerCapabilities } from "../../hooks/useServerCapabilities";
 import {
   applyClientMenus,
   clientMenuCatalog,
   clientNavigationSections,
 } from "../../layouts/clientMenus";
-import { navSectionLabel } from "../../layouts/sidebarNav";
+import { isPluginAppNavKey, navSectionLabel } from "../../layouts/sidebarNav";
 import { publicUrl } from "../../utils/publicUrl";
 import PageLoading from "../../components/PageLoading";
 import ClientWebView from "../ClientWebPage/ClientWebView";
@@ -29,6 +30,7 @@ export default function PublishedClientPreview({
   const { t, i18n } = useTranslation();
   const user = useCurrentUser();
   const { mobileEnabled } = useServerCapabilities();
+  const pluginApps = usePluginApps(user?.id);
   // Read the same public endpoint as clients, independently of the editor's draft.
   const { config, loading, error } = useClientMenuPublication();
   const [surfaceKey, setSurfaceKey] = useState(initialSurface);
@@ -37,7 +39,10 @@ export default function PublishedClientPreview({
   const configured = new Set(surface?.items.map((item) => item.key));
   const sections = clientNavigationSections(
     applyClientMenus(
-      clientMenuCatalog(user, mobileEnabled),
+      clientMenuCatalog(user, mobileEnabled, {
+        pluginApps,
+        locale: i18n.language,
+      }),
       surface,
       i18n.language,
     ),
@@ -48,7 +53,9 @@ export default function PublishedClientPreview({
       items: section.items.filter(
         (item) =>
           item.key !== "acp" &&
-          (configured.has(item.key) || item.key === "capability-center"),
+          (configured.has(item.key) ||
+            isPluginAppNavKey(item.key) ||
+            item.key === "capability-center"),
       ),
     }))
     .filter((section) => section.items.length);

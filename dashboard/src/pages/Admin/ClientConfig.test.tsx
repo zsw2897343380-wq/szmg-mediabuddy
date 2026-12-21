@@ -11,10 +11,12 @@ import type { MenuConfig } from "../../api/modules/clientMenus";
 import ClientConfigPage from "./ClientConfig";
 
 const mocks = vi.hoisted(() => ({
+  apps: vi.fn(),
   save: vi.fn(),
   published: vi.fn(),
   config: null as MenuConfig | null,
 }));
+vi.mock("../../hooks/usePluginApps", () => ({ usePluginApps: mocks.apps }));
 vi.mock("../../hooks/useCurrentUser", () => ({
   useCurrentUser: () => ({ id: 1, role: "admin", permissions: [] }),
 }));
@@ -43,6 +45,7 @@ vi.mock("../../api/modules/clientMenus", () => ({
   },
 }));
 beforeEach(() => {
+  mocks.apps.mockReturnValue([]);
   const surface = {
     menu_visible: true,
     root_order: ["chat"],
@@ -258,4 +261,37 @@ it("toggles all child menus when a parent group is toggled", async () => {
       .filter((item) => item.group === "c_testing1")
       .every((item) => item.enabled),
   ).toBe(true);
+});
+
+it("adds Expert Workbench to both menus and saves independent visibility", async () => {
+  const key = "app:expert-workbench-app:workbench";
+  mocks.apps.mockReturnValue([
+    {
+      key,
+      plugin_id: "expert-workbench-app",
+      app_id: "workbench",
+      name: "Expert Workbench",
+      labels: { zh: "专家工作台" },
+    },
+  ]);
+  render(
+    <MemoryRouter>
+      <ClientConfigPage />
+    </MemoryRouter>,
+  );
+  const toggle = await screen.findByRole("switch", {
+    name: "clientMenus.enableItem:专家工作台",
+  });
+  fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole("button", { name: "clientMenus.save" }));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
+  const saved = mocks.save.mock.calls[0][0] as MenuConfig;
+  expect(saved.pc.items.find((item) => item.key === key)).toMatchObject({
+    type: "plugin",
+    enabled: false,
+    group: "apps",
+  });
+  expect(saved.h5.items.find((item) => item.key === key)).toMatchObject({
+    enabled: true,
+  });
 });

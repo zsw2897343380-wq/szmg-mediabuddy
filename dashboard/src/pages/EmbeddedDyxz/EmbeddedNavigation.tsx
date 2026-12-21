@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useLocation } from "react-router-dom";
 import type { OctopUser } from "../../api/modules/auth";
+import { usePluginApps } from "../../hooks/usePluginApps";
 import { useServerCapabilities } from "../../hooks/useServerCapabilities";
 import { navSectionLabel, type NavSection } from "../../layouts/sidebarNav";
 import styles from "./index.module.less";
@@ -106,12 +107,16 @@ function NavigationItems({
 
 function AuthenticatedNavigation({ user, ...props }: Props) {
   const { mobileEnabled } = useServerCapabilities();
+  const pluginApps = usePluginApps(user?.id);
   const { i18n } = useTranslation();
   return (
     <NavigationItems
       {...props}
       sections={applyClientMenus(
-        clientMenuCatalog(user, mobileEnabled),
+        clientMenuCatalog(user, mobileEnabled, {
+          pluginApps,
+          locale: i18n.language,
+        }),
         props.config,
         i18n.language,
       )}

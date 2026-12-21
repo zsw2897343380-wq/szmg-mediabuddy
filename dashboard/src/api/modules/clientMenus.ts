@@ -9,7 +9,7 @@ export interface MenuGroup {
 }
 export interface ClientMenuItem {
   key: string;
-  type?: "builtin" | "web";
+  type?: "builtin" | "plugin" | "web";
   name: string;
   name_en: string;
   icon: string;

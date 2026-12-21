@@ -45,8 +45,7 @@ import {
   railShortcutLabel,
 } from "../utils/railShortcuts";
 import { preferencesApi } from "../api/modules/preferences";
-import { pluginsApi, type PluginAppItem } from "../api/modules/plugins";
-import { PLUGINS_CHANGED_EVENT } from "../pages/Admin/Plugins/pluginsEvents";
+import { usePluginApps } from "../hooks/usePluginApps";
 import { publicUrl } from "../utils/publicUrl";
 import {
   COLLAPSED_WIDTH,
@@ -460,7 +459,7 @@ export default function Sidebar({
   const [chatSidebarOpen, setChatSidebarOpen] = useChatSidebarOpen();
   const showChatRailToggle = !isMinimal;
   const chatRailOpen = showChatRailToggle && onChatPath && chatSidebarOpen;
-  const [pluginApps, setPluginApps] = useState<PluginAppItem[]>([]);
+  const pluginApps = usePluginApps(user?.id);
   const locale = i18n.resolvedLanguage || i18n.language;
   const menuConfig = useClientMenus();
   const catalog = useMemo(
@@ -512,30 +511,6 @@ export default function Sidebar({
     navSections,
     selectedKey,
   );
-
-  useEffect(() => {
-    if (!user) {
-      setPluginApps([]);
-      return;
-    }
-    let cancelled = false;
-    const loadPluginApps = () => {
-      void pluginsApi
-        .listApps()
-        .then((apps) => {
-          if (!cancelled) setPluginApps(apps);
-        })
-        .catch(() => {
-          /* plugin apps are optional */
-        });
-    };
-    loadPluginApps();
-    window.addEventListener(PLUGINS_CHANGED_EVENT, loadPluginApps);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(PLUGINS_CHANGED_EVENT, loadPluginApps);
-    };
-  }, [user]);
 
   useEffect(() => {
     if (!user) return;

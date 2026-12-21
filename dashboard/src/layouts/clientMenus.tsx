@@ -16,7 +16,12 @@ import type { OctopUser } from "../api/modules/auth";
 import type { MenuSurface } from "../api/modules/clientMenus";
 import { canAccessPath } from "../utils/permissions";
 import { isWebMenuKey, safeWebMenuUrl } from "../utils/webMenuUrl";
-import { buildNavSections, type NavItem, type NavSection } from "./sidebarNav";
+import {
+  isPluginAppNavKey,
+  buildNavSections,
+  type NavItem,
+  type NavSection,
+} from "./sidebarNav";
 
 export const menuIcons = {
   message: MessageSquare,
@@ -84,6 +89,38 @@ export function clientMenuRootOrder(surface: MenuSurface): string[] {
   return [...new Set([...(surface.root_order ?? []), ...roots])].filter((id) =>
     roots.includes(id),
   );
+}
+
+/** Add newly available apps without overwriting published names, placement or visibility. */
+export function withPluginMenus(
+  surface: MenuSurface,
+  catalog: NavSection[],
+  names: { name: string; name_en: string },
+): MenuSurface {
+  const existing = new Set(surface.items.map((item) => item.key));
+  const missing = catalog
+    .flatMap((section) => section.items)
+    .filter((item) => isPluginAppNavKey(item.key) && !existing.has(item.key));
+  if (!missing.length) return surface;
+  const groups = surface.groups.some((group) => group.id === "apps")
+    ? surface.groups
+    : [...surface.groups, { id: "apps", ...names, enabled: true }];
+  return {
+    ...surface,
+    groups,
+    items: [
+      ...surface.items,
+      ...missing.map(({ key }) => ({
+        key,
+        type: "plugin" as const,
+        group: "apps",
+        enabled: true,
+        name: "",
+        name_en: "",
+        icon: "",
+      })),
+    ],
+  };
 }
 
 /** Add optional direct destinations without ever bypassing their route permissions. */
@@ -156,7 +193,7 @@ export function applyClientMenus(
       return [
         {
           ...original,
-          label: text(entry.name, entry.name_en) || undefined,
+          label: text(entry.name, entry.name_en) || original.label,
           icon: menuIcon(entry.icon) ?? original.icon,
         },
       ];

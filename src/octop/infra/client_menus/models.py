@@ -46,7 +46,8 @@ Icon = Literal[
     "users",
 ]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, max_length=80)]
-GroupId = Annotated[str, StringConstraints(pattern=r"^(settings|control|c_[a-z0-9]{8,32})$")]
+GroupId = Annotated[str, StringConstraints(pattern=r"^(apps|settings|control|c_[a-z0-9]{8,32})$")]
+PLUGIN_APP_KEY = re.compile(r"^app:[a-z0-9][a-z0-9_-]{0,63}:[a-z0-9][a-z0-9_-]{0,47}$")
 WEB_MENU_KEY = re.compile(r"web_[a-z0-9]{8,32}")
 _HTTP_URL = TypeAdapter(HttpUrl)
 
@@ -70,8 +71,9 @@ class MenuGroup(StrictModel):
 
 class MenuItem(StrictModel):
     key: str
-    type: Literal["builtin", "web"] = Field(
-        default="builtin", description="Built-in destination or administrator-published webpage"
+    type: Literal["builtin", "plugin", "web"] = Field(
+        default="builtin",
+        description="Built-in destination, plugin app or administrator-published webpage",
     )
     name: Name = ""
     name_en: Name = ""
@@ -106,6 +108,11 @@ class MenuItem(StrictModel):
             if parsed.username is not None or parsed.password is not None:
                 raise ValueError("Web menu URLs must not contain credentials")
             self.url = str(parsed)
+        elif self.type == "plugin":
+            if not PLUGIN_APP_KEY.fullmatch(self.key) or self.url or self.open_mode != "embed":
+                raise ValueError(
+                    "Plugin menus require an app key and cannot override the destination"
+                )
         elif self.key not in MENU_KEYS or self.url or self.open_mode != "embed":
             raise ValueError("Built-in menu destinations cannot be overridden")
         return self
@@ -115,7 +122,7 @@ class MenuSurface(StrictModel):
     menu_visible: bool = True
     root_order: list[str] = Field(default_factory=list, max_length=60)
     groups: list[MenuGroup] = Field(default_factory=list, max_length=24)
-    items: list[MenuItem] = Field(max_length=len(MENU_KEYS) + 24)
+    items: list[MenuItem] = Field(max_length=len(MENU_KEYS) + 24 + 60)
 
     @model_validator(mode="after")
     def validate_structure(self) -> MenuSurface:
@@ -123,6 +130,8 @@ class MenuSurface(StrictModel):
         builtin_keys = {i.key for i in self.items if i.type == "builtin"}
         if len(keys) != len(set(keys)) or builtin_keys != set(MENU_KEYS):
             raise ValueError("All built-in menu keys must occur exactly once")
+        if sum(item.type == "web" for item in self.items) > 24:
+            raise ValueError("At most 24 web menus are allowed")
         group_ids = {g.id for g in self.groups}
         if len(group_ids) != len(self.groups):
             raise ValueError("Duplicate group ID")

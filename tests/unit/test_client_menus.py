@@ -332,3 +332,25 @@ def test_api_permission_and_public_exemption(repo: SettingsRepo) -> None:
             )
             is expected
         )
+
+
+def test_plugin_menu_preserves_visibility_and_rejects_custom_destinations(
+    repo: SettingsRepo,
+) -> None:
+    data = defaults().model_dump()
+    data["pc"]["groups"].append({"id": "apps", "name": "应用", "name_en": "Apps"})
+    app = {
+        "key": "app:expert-workbench-app:workbench",
+        "type": "plugin",
+        "group": "apps",
+        "enabled": False,
+    }
+    data["pc"]["items"].append(app)
+    save(repo, MenuConfig.model_validate(data), 0, publish=True)
+    published = read_state(repo).published
+    assert not published.pc.items[-1].enabled
+    assert published.h5 == defaults().h5
+    for invalid in ({"key": "chat"}, {"key": "app:bad"}, {"url": "https://example.com"}):
+        data["pc"]["items"][-1] = {**app, **invalid}
+        with pytest.raises(ValidationError):
+            MenuConfig.model_validate(data)

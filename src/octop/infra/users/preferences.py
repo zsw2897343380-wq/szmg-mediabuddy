@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlparse
 
-from octop.infra.client_menus.models import WEB_MENU_KEY
+from octop.infra.client_menus.models import PLUGIN_APP_KEY, WEB_MENU_KEY
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.utils.url import normalize_nav_url
 
@@ -57,7 +57,6 @@ SIDEBAR_NAV_KEYS = frozenset(
 )
 _BUILTIN_SIDEBAR_GROUP_IDS = frozenset({"apps", "settings", "control", "admin"})
 _CUSTOM_SIDEBAR_GROUP_ID = re.compile(r"^c_[a-z0-9]{8,32}$")
-_PLUGIN_APP_SIDEBAR_NAV_KEY = re.compile(r"^app:[a-z0-9][a-z0-9_-]{0,63}:[a-z0-9][a-z0-9_-]{0,47}$")
 _MAX_SIDEBAR_GROUPS = 24
 _MAX_SIDEBAR_GROUP_NAME = 40
 MAX_BOOKMARK_TITLE_LEN = 80
@@ -65,7 +64,7 @@ MAX_BOOKMARK_TITLE_LEN = 80
 
 def is_valid_sidebar_nav_key(key: str) -> bool:
     """True for a built-in nav key or a valid plugin app nav key (``app:<plugin>:<app>``)."""
-    return key in SIDEBAR_NAV_KEYS or _PLUGIN_APP_SIDEBAR_NAV_KEY.fullmatch(key) is not None
+    return key in SIDEBAR_NAV_KEYS or PLUGIN_APP_KEY.fullmatch(key) is not None
 
 
 REASONING_MODES = frozenset({"auto", "enabled", "disabled"})

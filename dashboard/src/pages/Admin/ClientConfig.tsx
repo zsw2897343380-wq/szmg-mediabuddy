@@ -17,6 +17,7 @@ import {
 } from "antd";
 import { useTranslation } from "react-i18next";
 import { ChevronDown, ChevronRight, Folder } from "lucide-react";
+import { usePluginApps } from "../../hooks/usePluginApps";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { userCan } from "../../utils/permissions";
 import {
@@ -35,6 +36,7 @@ import {
   clientNavigationSections,
   menuIcon,
   menuIcons,
+  withPluginMenus,
 } from "../../layouts/clientMenus";
 import { navSectionLabel } from "../../layouts/sidebarNav";
 import { apiErrorMessage } from "../../utils/apiError";
@@ -97,7 +99,7 @@ function MenuEditor() {
   const { t, i18n } = useTranslation();
   const user = useCurrentUser();
   const [state, setState] = useState<MenuState | null>(null);
-  const [config, setConfig] = useState<MenuConfig | null>(null);
+  const [draft, setConfig] = useState<MenuConfig | null>(null);
   const [surfaceKey, setSurfaceKey] = useState<"pc" | "h5">("pc");
   const [publishedPreview, setPublishedPreview] = useState(false);
   const [previewLanguage, setPreviewLanguage] = useState(
@@ -118,10 +120,21 @@ function MenuEditor() {
   } | null>(null);
   const [form] = Form.useForm();
   // Editing the organization catalog must not depend on the editor's own feature permissions.
-  const catalog = clientMenuCatalog(
-    user ? { ...user, role: "admin" } : null,
-    true,
-  );
+  const pluginApps = usePluginApps(user?.id);
+  const catalogFor = (locale: string) =>
+    clientMenuCatalog(user ? { ...user, role: "admin" } : null, true, {
+      pluginApps,
+      locale,
+    });
+  const catalog = catalogFor(i18n.language);
+  const names = {
+    name: t("nav.apps", { lng: "zh" }),
+    name_en: t("nav.apps", { lng: "en" }),
+  };
+  const config = draft && {
+    pc: withPluginMenus(draft.pc, catalog, names),
+    h5: withPluginMenus(draft.h5, catalog, names),
+  };
   const byKey = new Map(
     catalog.flatMap((s) => s.items.map((item) => [item.key, item] as const)),
   );
@@ -132,6 +145,7 @@ function MenuEditor() {
       surface?.items.find((item) => item.key === editing.id)?.type === "web");
   const label = (item: ClientMenuItem, language = i18n.language) =>
     (language.startsWith("zh") ? item.name : item.name_en) ||
+    byKey.get(item.key)?.label ||
     t(
       item.key === "experts"
         ? "nav.experts"
@@ -355,7 +369,7 @@ function MenuEditor() {
   };
   const preview = surface
     ? clientNavigationSections(
-        applyClientMenus(catalog, surface, previewLanguage),
+        applyClientMenus(catalogFor(previewLanguage), surface, previewLanguage),
       )
         .filter((s) => s.id !== "admin")
         .map((s) => ({ ...s, items: s.items.filter((i) => i.key !== "acp") }))

@@ -346,3 +346,33 @@ describe("published client navigation", () => {
     expect(keys).not.toContain("skills");
   });
 });
+
+it("only projects configured plugin apps from the authorized catalog", () => {
+  const key = "app:expert-workbench-app:workbench";
+  const app = {
+    key,
+    path: "/apps/expert-workbench-app/workbench",
+    label: "专家工作台",
+    labelKey: key,
+    icon: null,
+  };
+  const config: MenuSurface = {
+    ...surface,
+    items: [
+      {
+        key,
+        type: "plugin",
+        enabled: true,
+        name: "",
+        name_en: "",
+        icon: "",
+        group: null,
+      },
+    ],
+  };
+  expect(applyClientMenus([], config, "zh")).toEqual([]);
+  const catalog = [{ id: "apps", items: [app] }];
+  expect(applyClientMenus(catalog, config, "zh")[0].items).toEqual([app]);
+  config.items[0].enabled = false;
+  expect(applyClientMenus(catalog, config, "zh")).toEqual([]);
+});
