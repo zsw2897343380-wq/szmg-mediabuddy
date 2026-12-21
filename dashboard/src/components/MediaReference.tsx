@@ -313,67 +313,71 @@ export function useMediaReference(
     setExtra([...extra, item]);
     return "";
   }
-  const picker = (
-    <div className={styles.actions}>
-      <button
-        type="button"
-        disabled={disabled || blocked}
-        onClick={() => (userId ? setOpen(true) : login?.())}
-      >
-        <Paperclip size={14} />
-        {t("mediaReference.pick")}
-      </button>
-      {items.length > 1 && (
-        <>
+  const renderPicker = (showShortcut: boolean) =>
+    !showShortcut && !items.length && !open ? null : (
+      <div className={styles.actions}>
+        {showShortcut && (
           <button
             type="button"
-            disabled={disabled}
-            onClick={() => prefill(t("mediaReference.comparePrompt"))}
+            disabled={disabled || blocked}
+            onClick={() => (userId ? setOpen(true) : login?.())}
           >
-            {t("mediaReference.compare")}
+            <Paperclip size={14} />
+            {t("mediaReference.pick")}
           </button>
-          <button type="button" disabled={disabled} onClick={remove}>
-            {t("mediaReference.clear")}
-          </button>
-        </>
-      )}
-      {items.length === 1 && ["review", "dubbing"].includes(items[0].kind) && (
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={() =>
-            prefill(
-              t("mediaReference." + items[0].kind + "Prompt", {
-                title: items[0].title,
-              }),
-            )
-          }
-        >
-          {t("mediaReference.usePrompt")}
-        </button>
-      )}
-      {items.length > 0 && (
-        <label>
-          <input
-            type="checkbox"
-            checked={allowWeb}
-            disabled={disabled}
-            onChange={(e) => setAllowWeb(e.target.checked)}
+        )}
+        {items.length > 1 && (
+          <>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => prefill(t("mediaReference.comparePrompt"))}
+            >
+              {t("mediaReference.compare")}
+            </button>
+            <button type="button" disabled={disabled} onClick={remove}>
+              {t("mediaReference.clear")}
+            </button>
+          </>
+        )}
+        {items.length === 1 &&
+          ["review", "dubbing"].includes(items[0].kind) && (
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() =>
+                prefill(
+                  t("mediaReference." + items[0].kind + "Prompt", {
+                    title: items[0].title,
+                  }),
+                )
+              }
+            >
+              {t("mediaReference.usePrompt")}
+            </button>
+          )}
+        {items.length > 0 && (
+          <label>
+            <input
+              type="checkbox"
+              checked={allowWeb}
+              disabled={disabled}
+              onChange={(e) => setAllowWeb(e.target.checked)}
+            />
+            {t("mediaReference.web")}
+          </label>
+        )}
+        {open && userId && (
+          <ReferencePicker
+            key={userId}
+            projectScope={project}
+            add={add}
+            count={items.length}
+            close={() => setOpen(false)}
           />
-          {t("mediaReference.web")}
-        </label>
-      )}
-      {open && userId && (
-        <ReferencePicker
-          key={userId}
-          projectScope={project}
-          add={add}
-          count={items.length}
-          close={() => setOpen(false)}
-        />
-      )}
-    </div>
-  );
+        )}
+      </div>
+    );
   const card = blocked ? (
     <div className={styles.card} role="status">
       {failed ? (
@@ -413,7 +417,7 @@ export function useMediaReference(
     </div>
   ) : null;
   return {
-    picker,
+    renderPicker,
     openPicker: () => setOpen(true),
     add,
     card,

@@ -139,6 +139,8 @@ vi.mock("./MfaVerification", () => ({
   ),
 }));
 import EmbeddedPage from ".";
+import { useState } from "react";
+import { useMediaReference } from "../../components/MediaReference";
 function EmbeddedDyxz({ path = "/" }: { path?: string }) {
   return (
     <MemoryRouter initialEntries={[path]}>
@@ -201,6 +203,7 @@ describe("embedded chat login gate", () => {
       });
       render(<EmbeddedDyxz path="/#media-reference=abc" />);
       expect(await screen.findByText("本地资料")).toBeVisible();
+      expect(screen.queryByText("引用业务资料")).toBeNull();
       expect(
         screen.getByRole("checkbox", { name: "允许联网补充或核实" }),
       ).not.toBeChecked();
@@ -216,8 +219,32 @@ describe("embedded chat login gate", () => {
       expect(screen.queryByText("本地资料")).toBeNull();
     },
   );
-  it("adds multiple sources, rejects duplicate items and removes a single reference", async () => {
-    mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
+  it("hides the business reference shortcut in an empty H5 chat", async () => {
+    render(<EmbeddedDyxz />);
+    expect(
+      await screen.findByRole("textbox", { name: "消息内容" }),
+    ).toBeVisible();
+    expect(screen.queryByText("引用业务资料")).toBeNull();
+  });
+  it("adds multiple sources with the desktop shortcut, rejects duplicates and removes a single reference", async () => {
+    function DesktopComposer() {
+      const [text, setText] = useState("");
+      const reference = useMediaReference(1, setText);
+      return (
+        <>
+          {reference.card}
+          {reference.renderPicker(true)}
+          <input
+            aria-label="消息内容"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <button onClick={() => mocks.send(reference.format(text))}>
+            发送
+          </button>
+        </>
+      );
+    }
     mocks.claim
       .mockResolvedValueOnce({
         kind: "news",
@@ -240,7 +267,11 @@ describe("embedded chat login gate", () => {
       content: "项目内容",
       truncated: false,
     });
-    render(<EmbeddedDyxz path="/#media-reference=abc" />);
+    render(
+      <MemoryRouter initialEntries={["/#media-reference=abc"]}>
+        <DesktopComposer />
+      </MemoryRouter>,
+    );
     await screen.findByText("标题");
     compose("我的问题");
     fireEvent.click(screen.getByText("引用业务资料"));

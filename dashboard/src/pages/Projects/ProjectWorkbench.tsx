@@ -495,7 +495,7 @@ export default function ProjectWorkbench({
               />
               <div className={styles.composerFooter}>
                 {libraryUserId && ready ? (
-                  reference.picker
+                  reference.renderPicker(!isMobile)
                 ) : (
                   <span>
                     {t(

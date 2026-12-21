@@ -705,7 +705,7 @@ export default function EmbeddedDyxz() {
               }}
             >
               {reference.card}
-              {reference.picker}
+              {reference.renderPicker(false)}
               {files.length > 0 && (
                 <div className={styles.files}>
                   {files.map((file, i) => (

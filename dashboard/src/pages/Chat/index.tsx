@@ -2111,7 +2111,7 @@ function ChatPageInner() {
               leading={
                 <>
                   {reference.card}
-                  {reference.picker}
+                  {reference.renderPicker(!isMobile)}
                   {activeAgent?.bridge && resolvedAgentId ? (
                     <LocalExecutionBar
                       agentId={resolvedAgentId}
