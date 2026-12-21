@@ -9,7 +9,7 @@ import time
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from octop.infra.db.repos.agents import AgentRow
 from octop.infra.db.repos.projects import ProjectPlanRow
@@ -28,6 +28,9 @@ class ProjectPlanContent(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=10000)
     status: PlanStatus = "todo"
+    assignee_id: int | None = Field(
+        default=None, gt=0, description="Active project owner, administrator or editor ID."
+    )
     due_date: date | None = Field(
         default=None, description="Calendar date, without a time or timezone."
     )
@@ -43,6 +46,43 @@ class ProjectPlan(ProjectPlanContent):
     can_edit: bool = False
     created_at: int
     updated_at: int
+
+
+class PlanProposal(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+    plan_id: str | None = Field(None, min_length=1)
+    version: int | None = Field(None, ge=1)
+    title: str | None = Field(None, min_length=1, max_length=200)
+    description: str | None = Field(None, max_length=10000)
+    status: PlanStatus | None = None
+    due_date: date | None = None
+    assignee_id: int | None = Field(None, gt=0)
+
+    @model_validator(mode="after")
+    def check_target(self) -> PlanProposal:
+        if (self.plan_id is None) != (self.version is None) or (
+            not self.plan_id and not self.title
+        ):
+            raise ValueError("Expected a new title or plan_id and version")
+        if any(
+            getattr(self, k) is None
+            for k in self.model_fields_set & {"title", "description", "status"}
+        ):
+            raise ValueError("Only due_date and assignee_id can be cleared")
+        return self
+
+
+class PlanChangeRef(BaseModel):
+    kind: Literal["plan_proposal"] = "plan_proposal"
+    project_id: str
+    change_id: str
+
+
+class PlanPreview(PlanChangeRef):
+    project_name: str
+    before: ProjectPlan | None
+    after: ProjectPlanContent
+    stale: bool
 
 
 class ProjectPlanList(BaseModel):
@@ -426,7 +466,91 @@ class ProjectService:
         rows, total = self._repo.list_plans(project_id, status, limit, offset)
         return ProjectPlanList(items=[self._view(project, row, user) for row in rows], total=total)
 
-    def create(self, project_id: str, user: User, content: ProjectPlanContent) -> ProjectPlan:
+    def propose_plan(self, pid: str, user: User, proposal: PlanProposal) -> PlanChangeRef:
+        project = self._project(pid, user)
+        if project.archived or self._role(project, user) == "viewer":
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        original = None
+        if proposal.plan_id:
+            plan = self.get_plan(pid, proposal.plan_id, user)
+            if not plan.can_edit:
+                raise OctopError.localized(ErrorCode.FORBIDDEN)
+            if plan.version != proposal.version:
+                raise OctopError.localized(ErrorCode.CONFIG_CONFLICT)
+            original = ProjectPlanContent.model_validate(
+                plan.model_dump(include=set(ProjectPlanContent.model_fields))
+            )
+        patch = proposal.model_dump(exclude_unset=True, exclude={"plan_id", "version"})
+        content = ProjectPlanContent.model_validate(
+            {**(original.model_dump() if original else {}), **patch}
+        )
+        if content == original:
+            raise OctopError.localized(ErrorCode.CONFIG_CONFLICT)
+        self._assignee(pid, content.assignee_id)
+        cid = self._repo.propose_plan(
+            pid, user.id, proposal.plan_id, proposal.version, content.model_dump_json()
+        )
+        return PlanChangeRef(project_id=pid, change_id=cid)
+
+    def preview_plan(self, pid: str, user: User, cid: str) -> PlanPreview:
+        project = self._project(pid, user)
+        row = self._repo.plan_change(pid, user.id, cid)
+        if not row:
+            raise OctopError.localized(ErrorCode.NOT_FOUND)
+        before = self.get_plan(pid, row["plan_id"], user) if row["plan_id"] else None
+        return PlanPreview(
+            project_id=pid,
+            project_name=project.name,
+            change_id=cid,
+            before=before,
+            after=ProjectPlanContent.model_validate_json(row["content"]),
+            stale=before is not None and before.version != row["base_version"],
+        )
+
+    def confirm_plan(self, pid: str, user: User, cid: str) -> ProjectPlan:
+        change = self.preview_plan(pid, user, cid)
+        if change.stale:
+            raise OctopError.localized(ErrorCode.CONFIG_CONFLICT)
+        try:
+            if change.before:
+                return self.update(
+                    pid, change.before.id, user, change.after, change.before.version, change_id=cid
+                )
+            return self.create(pid, user, change.after, change_id=cid)
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.CONFIG_CONFLICT) from exc
+
+    def cancel_plan(self, pid: str, user: User, cid: str) -> None:
+        self._project(pid, user)
+        try:
+            self._repo.cancel_change(pid, user.id, cid)
+        except LookupError as exc:
+            raise OctopError.localized(ErrorCode.NOT_FOUND) from exc
+
+    def _assignee(self, pid: str, uid: int | None) -> int | None:
+        if uid is not None:
+            target = self._services.user_repo.get(uid)
+            project = self._services.agent_repo.get(pid)
+            if (
+                not target
+                or target.disabled
+                or not project
+                or (
+                    project.user_id != uid
+                    and self._repo.member_role(pid, uid) not in ("admin", "editor")
+                )
+            ):
+                raise OctopError.localized(ErrorCode.PROJECT_MEMBER_INVALID)
+        return uid
+
+    def create(
+        self,
+        project_id: str,
+        user: User,
+        content: ProjectPlanContent,
+        *,
+        change_id: str | None = None,
+    ) -> ProjectPlan:
         project = self._project(project_id, user)
         if project.archived or self._role(project, user) == "viewer":
             raise OctopError.localized(ErrorCode.FORBIDDEN)
@@ -434,6 +558,8 @@ class ProjectService:
             project_id,
             user.id,
             user.label,
+            change_id=change_id,
+            assignee_id=self._assignee(project_id, content.assignee_id),
             title=content.title,
             description=content.description,
             status=content.status,
@@ -442,15 +568,28 @@ class ProjectService:
         return self._view(project, plan, user)
 
     def update(
-        self, project_id: str, plan_id: str, user: User, content: ProjectPlanContent, version: int
+        self,
+        project_id: str,
+        plan_id: str,
+        user: User,
+        content: ProjectPlanContent,
+        version: int,
+        *,
+        change_id: str | None = None,
     ) -> ProjectPlan:
         project = self._editable(project_id, plan_id, user)
+        if "assignee_id" not in content.model_fields_set:
+            content = content.model_copy(
+                update={"assignee_id": self.get_plan(project_id, plan_id, user).assignee_id}
+            )
         plan = self._repo.update(
             project_id,
             plan_id,
             version,
             user.label,
             actor_id=user.id,
+            change_id=change_id,
+            assignee_id=self._assignee(project_id, content.assignee_id),
             title=content.title,
             description=content.description,
             status=content.status,

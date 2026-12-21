@@ -78,6 +78,11 @@ def agent_request_allowed(method: str, path: str) -> bool:
         and path.startswith("/api/projects/")
         and (
             "/work" in path.split("/tasks/")[-1]
+            or "/plans" in path
+            or (
+                "/plan-changes" in path
+                and not (verb == "POST" and path.rstrip("/").endswith("/plan-changes"))
+            )
             or "/assets/" in path
             or "/discussions/" in path
             or "/events/" in path

@@ -1,0 +1,46 @@
+.card {
+  max-width: 580px;
+  padding: 16px;
+  border: 1px solid var(--fn-border-color);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  strong {
+    font-size: 16px;
+  }
+  .meta,
+  dt,
+  del {
+    color: var(--fn-text-secondary);
+    font-size: 13px;
+  }
+  dl {
+    margin: 12px 0;
+  }
+  dl > div {
+    display: grid;
+    grid-template-columns: minmax(72px, 22%) 1fr;
+    gap: 12px;
+    padding: 6px 0;
+    border-top: 1px solid var(--fn-border-color);
+  }
+  dd {
+    margin: 0;
+    white-space: pre-wrap;
+    max-height: 220px;
+    overflow: auto;
+  }
+  del {
+    display: block;
+  }
+  footer {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+  }
+  [role="alert"] {
+    color: var(--ant-color-error, #d75050);
+  }
+}

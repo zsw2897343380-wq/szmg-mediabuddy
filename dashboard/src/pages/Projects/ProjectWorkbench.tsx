@@ -70,7 +70,11 @@ export default function ProjectWorkbench({
   const isMobile = useIsMobile();
   const location = useLocation();
   const [tab, setTab] = useState(
-    location.state?.projectTab === "tasks" ? "tasks" : "activity",
+    location.state?.projectTab === "plans"
+      ? "plans"
+      : location.state?.projectTab === "tasks"
+      ? "tasks"
+      : "activity",
   );
   const [unread, setUnread] = useState(0);
   const [openMembers, setOpenMembers] = useState(0);
@@ -358,7 +362,7 @@ export default function ProjectWorkbench({
                       readOnly={readOnly}
                       onReference={
                         ready && !creating && !reading && libraryUserId
-                          ? (plan) =>
+                          ? (plan, assignee) =>
                               attach({
                                 kind: "plan",
                                 sourceId: project.agent_id + "/" + plan.id,
@@ -366,6 +370,10 @@ export default function ProjectWorkbench({
                                 fields: {
                                   [t("mediaReference.source")]: project.name,
                                   [t("mediaReference.status")]: plan.status,
+                                  [t("projectPlanning.dueDate")]:
+                                    plan.due_date ?? "—",
+                                  [t("projectPlanning.assignee")]:
+                                    assignee ?? "—",
                                   [t("mediaReference.content")]:
                                     plan.description,
                                 },

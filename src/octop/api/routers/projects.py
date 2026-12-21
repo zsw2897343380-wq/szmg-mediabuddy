@@ -20,6 +20,9 @@ from octop.infra.projects import (
     EventCategory,
     EventView,
     MemberRole,
+    PlanChangeRef,
+    PlanPreview,
+    PlanProposal,
     PlanStatus,
     ProjectActivityList,
     ProjectApplication,
@@ -280,6 +283,58 @@ async def remove_member(
     return Response(status_code=204)
 
 
+@router.post(
+    "/plan-changes",
+    summary="Propose a private project plan change",
+    description="For a new item supply title. For updates supply plan_id, version and changed fields only. Null clears due_date or assignee_id. Only the author can confirm in the dashboard.",
+)
+async def propose_plan(
+    project_id: str,
+    body: PlanProposal,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> PlanChangeRef:
+    return await asyncio.to_thread(_service(server).propose_plan, project_id, user, body)
+
+
+@router.get("/plan-changes/{change_id}", summary="Preview your pending plan change")
+async def preview_plan(
+    project_id: str,
+    change_id: str,
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> PlanPreview:
+    response.headers["Cache-Control"] = "no-store"
+    return await asyncio.to_thread(_service(server).preview_plan, project_id, user, change_id)
+
+
+@router.post(
+    "/plan-changes/{change_id}/confirm",
+    summary="Apply your proposal once after rechecking access and version",
+)
+async def confirm_plan(
+    project_id: str,
+    change_id: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> ProjectPlan:
+    return await asyncio.to_thread(_service(server).confirm_plan, project_id, user, change_id)
+
+
+@router.delete(
+    "/plan-changes/{change_id}", status_code=204, summary="Discard your pending plan change"
+)
+async def cancel_plan(
+    project_id: str,
+    change_id: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> Response:
+    await asyncio.to_thread(_service(server).cancel_plan, project_id, user, change_id)
+    return Response(status_code=204)
+
+
 @router.get(
     "/plans/{plan_id}",
     response_model=ProjectPlan,
@@ -313,7 +368,7 @@ async def list_plans(
     response_model=ProjectPlan,
     status_code=201,
     summary="Create a project plan",
-    description="Any user with project access may create a plan. Plans and their activity are visible to everyone with project access, including while the runtime is stopped.",
+    description="Owners, administrators and editors may create plans in active projects. Plans and their activity are visible to everyone with project access, including while the runtime is stopped.",
 )
 async def create_plan(
     project_id: str,

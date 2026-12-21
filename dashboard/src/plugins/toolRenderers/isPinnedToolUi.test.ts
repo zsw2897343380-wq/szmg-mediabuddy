@@ -20,6 +20,27 @@ describe("parseOctopToolOutput object input", () => {
 });
 
 describe("isPinnedToolUiMessage", () => {
+  it("keeps the plan review outside the collapsed tool process", () => {
+    const body = {
+      kind: "plan_proposal",
+      project_id: "P01",
+      change_id: "A".repeat(26),
+    };
+    const msg = (name: string) =>
+      ({
+        id: "p",
+        role: "assistant",
+        content: "",
+        timestamp: 0,
+        toolData: {
+          name,
+          arguments: "{}",
+          output: JSON.stringify({ status: 200, body }),
+        },
+      }) as ChatMessage;
+    expect(isPinnedToolUiMessage(msg("octop_api"))).toBe(true);
+    expect(isPinnedToolUiMessage(msg("echo"))).toBe(false);
+  });
   it("pins messages whose output has octop_ui", () => {
     const msg = {
       id: "1",

@@ -35,6 +35,7 @@ class ProjectPlanRow:
     description: str
     status: str
     due_date: str | None
+    assignee_id: int | None
     version: int
     created_at: int
     updated_at: int
@@ -52,6 +53,7 @@ class ProjectPlanRow:
             description=str(row["description"]),
             status=str(row["status"]),
             due_date=str(row["due_date"]) if row["due_date"] else None,
+            assignee_id=row["assignee_id"],
             version=int(row["version"]),
             created_at=int(row["created_at"]),
             updated_at=int(row["updated_at"]),
@@ -748,6 +750,37 @@ class ProjectRepo:
                     direct=[user_id],
                 )
 
+    def propose_plan(
+        self, pid: str, uid: int, plan_id: str | None, version: int | None, content: str
+    ) -> str:
+        cid = new_ulid()
+        with self._db.transaction() as conn:
+            conn.execute(
+                "INSERT INTO project_plan_changes(change_id, project_id, user_id, plan_id, base_version, content, created_at) VALUES (?,?,?,?,?,?,?)",
+                (cid, pid, uid, plan_id, version, content, now_ts()),
+            )
+        return cid
+
+    def plan_change(self, pid: str, uid: int, cid: str) -> dict[str, Any] | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT * FROM project_plan_changes WHERE project_id=? AND user_id=? AND change_id=?",
+                (pid, uid, cid),
+            ).fetchone()
+            return dict(row) if row else None
+
+    @staticmethod
+    def _consume_change(conn: Any, pid: str, uid: int, cid: str) -> None:
+        if not conn.execute(
+            "DELETE FROM project_plan_changes WHERE project_id=? AND user_id=? AND change_id=? RETURNING change_id",
+            (pid, uid, cid),
+        ).fetchone():
+            raise LookupError
+
+    def cancel_change(self, pid: str, uid: int, cid: str) -> None:
+        with self._db.transaction() as conn:
+            self._consume_change(conn, pid, uid, cid)
+
     def get(self, project_id: str, plan_id: str) -> ProjectPlanRow | None:
         with self._db.connect() as conn:
             row = conn.execute(
@@ -797,7 +830,14 @@ class ProjectRepo:
         )
 
         project_event(
-            conn, row.project_id, actor_id or actor_name, "plan", action, row.id, row.title
+            conn,
+            row.project_id,
+            actor_id or actor_name,
+            "plan",
+            action,
+            row.id,
+            row.title,
+            direct=[row.assignee_id] if row.assignee_id else [],
         )
 
     def create(
@@ -810,13 +850,15 @@ class ProjectRepo:
         description: str,
         status: str,
         due_date: str | None,
+        assignee_id: int | None = None,
+        change_id: str | None = None,
     ) -> ProjectPlanRow:
         ts = now_ts()
         with self._db.transaction() as conn:
             row = conn.execute(
                 "INSERT INTO project_plans(plan_id, project_id, creator_user_id, creator_name, "
-                "title, description, status, due_date, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *",
+                "title, description, status, due_date, assignee_id, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *",
                 (
                     new_ulid(),
                     project_id,
@@ -826,11 +868,14 @@ class ProjectRepo:
                     description,
                     status,
                     due_date,
+                    assignee_id,
                     ts,
                     ts,
                 ),
             ).fetchone()
             result = ProjectPlanRow.from_row(row)
+            if change_id:
+                self._consume_change(conn, project_id, creator_user_id, change_id)
             self._activity(conn, result, creator_name, "created", creator_user_id)
         return result
 
@@ -846,17 +891,32 @@ class ProjectRepo:
         description: str,
         status: str,
         due_date: str | None,
+        assignee_id: int | None = None,
+        change_id: str | None = None,
     ) -> ProjectPlanRow | None:
         with self._db.transaction() as conn:
             row = conn.execute(
-                "UPDATE project_plans SET title = ?, description = ?, status = ?, due_date = ?, "
+                "UPDATE project_plans SET title = ?, description = ?, status = ?, due_date = ?, assignee_id = ?, "
                 "version = version + 1, updated_at = ? "
                 "WHERE project_id = ? AND plan_id = ? AND version = ? RETURNING *",
-                (title, description, status, due_date, now_ts(), project_id, plan_id, version),
+                (
+                    title,
+                    description,
+                    status,
+                    due_date,
+                    assignee_id,
+                    now_ts(),
+                    project_id,
+                    plan_id,
+                    version,
+                ),
             ).fetchone()
             if row is None:
                 return None
             result = ProjectPlanRow.from_row(row)
+            if change_id:
+                assert actor_id is not None
+                self._consume_change(conn, project_id, actor_id, change_id)
             self._activity(conn, result, actor_name, "updated", actor_id)
         return result
 

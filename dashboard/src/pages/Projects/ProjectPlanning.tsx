@@ -23,6 +23,7 @@ import {
   type ProjectPlan,
   type ProjectPlanContent,
 } from "../../api/modules/projectPlans";
+import { projectsApi, type ProjectMember } from "../../api/modules/projects";
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { apiErrorMessage } from "../../utils/apiError";
 import { formatServerDateTime } from "../../utils/formatMessageTime";
@@ -50,7 +51,7 @@ export default function ProjectPlanning({
   view?: "plans" | "activity";
   active?: boolean;
   readOnly?: boolean;
-  onReference?: (plan: ProjectPlan) => void;
+  onReference?: (plan: ProjectPlan, assignee?: string) => void;
 }) {
   const { t } = useTranslation();
   const { rows: previews } = useComments();
@@ -76,6 +77,30 @@ export default function ProjectPlanning({
   const [busy, setBusy] = useState(false);
   const mutation = useRef(false);
   const [form] = Form.useForm<ProjectPlanContent>();
+  const [members, setMembers] = useState<ProjectMember[]>([]);
+  const assignees = members
+    .filter((m) => m.role !== "viewer")
+    .map((m) => ({
+      value: m.user_id,
+      label: m.display_name
+        ? m.display_name + " (@" + m.username + ")"
+        : m.username,
+    }));
+  useEffect(() => {
+    if (!active || tab !== "plans") return;
+    const ctrl = new AbortController();
+    setMembers([]);
+    void projectsApi
+      .members(projectId, ctrl.signal)
+      .then((rows) => {
+        if (!ctrl.signal.aborted) setMembers(rows);
+      })
+      .catch((err: unknown) => {
+        if (!ctrl.signal.aborted)
+          setError(apiErrorMessage(err, t("projects.loadFailed"), t));
+      });
+    return () => ctrl.abort();
+  }, [projectId, active, tab, revision, t]);
   const refresh = () => setRevision((value) => value + 1);
   const statusOptions = statuses.map((value) => ({
     value,
@@ -114,7 +139,13 @@ export default function ProjectPlanning({
     setSaveError("");
     form.setFieldsValue(
       plan === "new"
-        ? { title: "", description: "", status: "todo", due_date: "" }
+        ? {
+            title: "",
+            description: "",
+            status: "todo",
+            due_date: "",
+            assignee_id: null,
+          }
         : { ...plan, due_date: plan.due_date ?? "" },
     );
     setEditor(plan);
@@ -129,6 +160,7 @@ export default function ProjectPlanning({
       ...values,
       title: values.title.trim(),
       due_date: values.due_date || null,
+      assignee_id: values.assignee_id ?? null,
     };
     try {
       if (editor === "new") {
@@ -174,6 +206,9 @@ export default function ProjectPlanning({
     >
       {!view && <h2>{t("projectPlanning.title")}</h2>}
       <p className={styles.hint}>{t("projectPlanning.sharedHint")}</p>
+      {tab === "plans" && onReference && !readOnly && (
+        <p className={styles.hint}>{t("projectPlanning.aiHint")}</p>
+      )}
       {!view && (
         <Tabs
           activeKey={tab}
@@ -269,7 +304,14 @@ export default function ProjectPlanning({
                           <Button
                             size="small"
                             type="text"
-                            onClick={() => onReference(plan)}
+                            onClick={() =>
+                              onReference(
+                                plan,
+                                assignees.find(
+                                  (m) => m.value === plan.assignee_id,
+                                )?.label,
+                              )
+                            }
                           >
                             {t("library.addToChat")}
                           </Button>
@@ -322,6 +364,13 @@ export default function ProjectPlanning({
                       <p className={styles.description}>{plan.description}</p>
                     )}
                     <div className={styles.meta}>
+                      {plan.assignee_id && (
+                        <span>
+                          {t("projectPlanning.assignee")} ·{" "}
+                          {assignees.find((m) => m.value === plan.assignee_id)
+                            ?.label ?? t("projectPlanning.former")}
+                        </span>
+                      )}
                       <span>
                         {t("projectPlanning.creator", {
                           name: plan.creator_name,
@@ -445,6 +494,15 @@ export default function ProjectPlanning({
             <Input.TextArea
               autoSize={{ minRows: 3, maxRows: 10 }}
               maxLength={10000}
+            />
+          </Form.Item>
+          <Form.Item name="assignee_id" label={t("projectPlanning.assignee")}>
+            <Select
+              showSearch
+              allowClear
+              optionFilterProp="label"
+              placeholder={t("projectPlanning.unassigned")}
+              options={assignees}
             />
           </Form.Item>
           <Form.Item name="status" label={t("projectPlanning.itemStatus")}>

@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
-import pytest
+import json
 
+import pytest
+from langgraph.config import var_child_runnable_config
+
+from octop.api.app import build_app
+from octop.infra.agents.octop_api import build_octop_api_tool
+from octop.infra.auth.agent_access import OCTOP_API_USER_KEY
 from tests.support.auth import create_user
 
 
@@ -160,3 +166,119 @@ async def test_plan_and_activity_write_rollback_and_project_delete(env, monkeypa
     assert (await client.delete(f"/api/agents/{pid}", headers=auth)).status_code == 204
     assert repo.list_plans(pid, None, 30, 0) == ([], 0)
     assert repo.activities(pid, 30, 0) == ([], 0)
+
+
+async def test_plan_assignment_and_legacy_update(env):
+    c, _, owner = env
+    peer = await create_user(c, owner, username="plan_peer")
+    base = "/api/projects/" + await project(c, owner)
+    uid = (await c.get("/api/auth/me", headers=peer)).json()["id"]
+    body = {"title": "Review", "assignee_id": uid}
+    for role in (None, "viewer", "editor"):
+        if role:
+            assert (
+                await c.put(
+                    base + "/members", headers=owner, json={"username": "plan_peer", "role": role}
+                )
+            ).status_code == 204
+        result = await c.post(base + "/plans", headers=owner, json=body)
+        assert result.status_code == (201 if role == "editor" else 400), result.text
+    path = base + "/plans/" + result.json()["id"]
+    updated = await c.put(path, headers=owner, json={"title": "Proof", "version": 1})
+    assert updated.json()["assignee_id"] == uid
+    cleared = await c.put(
+        path, headers=owner, json={"title": "Proof", "version": 2, "assignee_id": None}
+    )
+    assert cleared.json()["assignee_id"] is None
+
+
+async def test_conversation_plan_change_approval(env):
+    c, server, owner = env
+    pid = await project(c, owner)
+    base = "/api/projects/" + pid
+    uid = server.services.agent_repo.get(pid).user_id
+    app = build_app(server)
+    assert len([p for p in app.openapi()["paths"] if "/plan-changes" in p]) == 3
+    tool = build_octop_api_tool(server.services.repos)
+
+    async def invoke(method, path, body=None):
+        token = var_child_runnable_config.set(
+            {"configurable": {OCTOP_API_USER_KEY: uid, "agent_id": pid}}
+        )
+        try:
+            return json.loads(
+                await tool.ainvoke(
+                    {"method": method, "path": "/api/projects/current/" + path, "body": body}
+                )
+            )
+        finally:
+            var_child_runnable_config.reset(token)
+
+    assert (await invoke("GET", "members"))["status"] == 200
+    body = {
+        "title": "Proof",
+        "description": "Check sources",
+        "assignee_id": uid,
+        "due_date": "2027-01-11",
+    }
+    assert "error" in await invoke("POST", "plans", body)
+    proposal = await invoke("POST", "plan-changes", body)
+    assert proposal["status"] == 200, proposal
+    cid = proposal["body"]["change_id"]
+    path = base + "/plan-changes/" + cid
+    assert "error" in await invoke("POST", "plan-changes/" + cid + "/confirm")
+    assert (await invoke("GET", "plans"))["body"]["total"] == 0
+    assert (await c.get(base + "/activities", headers=owner)).json()["total"] == 0
+    preview = (await c.get(path, headers=owner)).json()
+    assert preview["before"] is None and preview["after"]["title"] == "Proof"
+    result = await c.post(path + "/confirm", headers=owner)
+    assert result.status_code == 200, result.text
+    plan = result.json()
+    assert (await c.post(path + "/confirm", headers=owner)).status_code == 404
+    patch = {"plan_id": plan["id"], "version": 1, "status": "done", "due_date": None}
+    changes = [(await invoke("POST", "plan-changes", patch))["body"]["change_id"] for _ in range(2)]
+    update = base + "/plan-changes/"
+    new = (await c.post(update + changes[0] + "/confirm", headers=owner)).json()
+    assert new["description"] == body["description"] and new["assignee_id"] == uid
+    assert new["version"] == 2 and new["status"] == "done" and new["due_date"] is None
+    assert (await c.post(update + changes[1] + "/confirm", headers=owner)).status_code == 409
+    assert (await c.delete(update + changes[1], headers=owner)).status_code == 204
+    assert (await c.get(base + "/activities", headers=owner)).json()["total"] == 2
+    assert "error" in await invoke("DELETE", "plans/" + plan["id"] + "?version=2")
+
+
+async def test_plan_change_is_private_rechecks_roles_and_rolls_back(env, monkeypatch):
+    c, server, owner = env
+    peer = await create_user(c, owner, username="plan_writer")
+    base = "/api/projects/" + await project(c, owner)
+
+    async def role(value):
+        assert (
+            await c.put(
+                base + "/members", headers=owner, json={"username": "plan_writer", "role": value}
+            )
+        ).status_code == 204
+
+    await role("editor")
+    url = base + "/plan-changes"
+    ref = (await c.post(url, headers=peer, json={"title": "Draft"})).json()
+    path = url + "/" + ref["change_id"]
+    assert (await c.get(path, headers=owner)).status_code == 404
+    assert (await c.post(path + "/confirm", headers=owner)).status_code == 404
+    await role("viewer")
+    assert (await c.post(path + "/confirm", headers=peer)).status_code == 403
+    await role("editor")
+
+    def fail(*args):
+        raise RuntimeError("rollback")
+
+    with monkeypatch.context() as m:
+        m.setattr(server.services.repos.project_repo, "_activity", fail)
+        with pytest.raises(RuntimeError, match="rollback"):
+            await c.post(path + "/confirm", headers=peer)
+    assert (await c.get(base + "/plans", headers=owner)).json()["total"] == 0
+    assert (await c.post(path + "/confirm", headers=peer)).status_code == 200
+    assert (
+        await c.post(url, headers=peer, json={"plan_id": "unknown", "version": 1, "status": "done"})
+    ).status_code == 404
+    assert (await c.post(url, headers=peer, json={"version": 1})).status_code == 422

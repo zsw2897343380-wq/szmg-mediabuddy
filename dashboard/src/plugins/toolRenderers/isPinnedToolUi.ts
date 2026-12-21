@@ -4,6 +4,7 @@ import {
   parseOctopToolOutput,
   savedDraft,
   proposedChange,
+  proposedPlan,
 } from "./parseToolOutput";
 import { resolveToolRenderer } from "./registry";
 import { lookupPluginIdForTool } from "./toolPluginIndex";
@@ -27,7 +28,9 @@ export function isPinnedToolUiMessage(message: ChatMessage): boolean {
   const parsed = parseOctopToolOutput(toolData.output);
   if (
     toolData.name === "octop_api" &&
-    (savedDraft(parsed.raw) || proposedChange(parsed.raw))
+    (savedDraft(parsed.raw) ||
+      proposedChange(parsed.raw) ||
+      proposedPlan(parsed.raw))
   )
     return true;
   if (parsed.octopUi) {

@@ -13,6 +13,14 @@ import {
 } from "../../api/modules/projectPlans";
 import ProjectPlanning from "./ProjectPlanning";
 
+vi.mock("../../api/modules/projects", () => ({
+  projectsApi: {
+    members: async () => [
+      { user_id: 2, username: "bob", role: "editor" },
+      { user_id: 3, username: "eve", role: "viewer" },
+    ],
+  },
+}));
 vi.mock("../../api/modules/discussions", () => ({
   discussions: () => ({
     list: async () => ({
@@ -57,6 +65,24 @@ const plan: ProjectPlan = {
 };
 
 describe("ProjectPlanning", () => {
+  it("shows the assigned project member and excludes viewers from assignment", async () => {
+    vi.mocked(projectPlansApi.list).mockResolvedValueOnce({
+      items: [{ ...plan, assignee_id: 2 }],
+      total: 1,
+    });
+    render(<ProjectPlanning projectId="project1" />);
+    expect(
+      await screen.findByText("projectPlanning.assignee · bob"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "common.edit" }));
+    fireEvent.mouseDown(
+      within(await screen.findByRole("dialog")).getByLabelText(
+        "projectPlanning.assignee",
+      ),
+    );
+    expect((await screen.findAllByText("bob")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("eve")).toBeNull();
+  });
   it("opens comments scoped to the chosen plan", async () => {
     render(<ProjectPlanning projectId="project1" />);
     fireEvent.click(
@@ -112,6 +138,7 @@ describe("ProjectPlanning", () => {
     await waitFor(() =>
       expect(projectPlansApi.create).toHaveBeenCalledWith("project1", {
         title: "Release checklist",
+        assignee_id: null,
         description: "",
         status: "todo",
         due_date: "2026-12-25",

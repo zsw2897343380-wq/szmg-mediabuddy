@@ -148,3 +148,19 @@ export function proposedChange(output: unknown): ProposedChange | null {
     ? p
     : null;
 }
+
+export function proposedPlan(output: unknown) {
+  const data = output as {
+    status: number;
+    body?: { kind: string; project_id: string; change_id: string };
+  } | null;
+  const ref = data?.body;
+  return data?.status === 200 &&
+    ref?.kind === "plan_proposal" &&
+    typeof ref.project_id === "string" &&
+    typeof ref.change_id === "string" &&
+    /^[a-zA-Z0-9_-]+$/.test(ref.project_id) &&
+    /^[A-Z0-9]{26}$/.test(ref.change_id)
+    ? { project_id: ref.project_id, change_id: ref.change_id }
+    : null;
+}

@@ -2920,6 +2920,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
     sql = path.read_text(encoding="utf-8")
+    if version == 49 and (
+        not _table_exists(db, "project_plans")
+        or "assignee_id" in _table_columns(db, "project_plans")
+    ):
+        sql = sql.split(";", 1)[1]
     if version == 47 and (
         not _table_exists(db, "agents") or "archived" in _table_columns(db, "agents")
     ):
@@ -3265,6 +3270,10 @@ def run_migrations(db: DatabasePool) -> None:
         _ensure_shared_skill_archives_schema(db)
     _ensure_thread_contributed_schema(db)
     _ensure_care_push_reply_schema(db)
+    if _table_exists(db, "project_plans"):
+        _ensure_column(
+            db, "project_plans", "assignee_id", "INTEGER REFERENCES users(id) ON DELETE SET NULL"
+        )
     _ensure_care_generation_schema(db)
     _ensure_invite_redemptions_schema(db)
     _ensure_usage_log_preserve_history_schema(db)

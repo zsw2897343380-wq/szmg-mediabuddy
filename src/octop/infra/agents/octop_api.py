@@ -49,6 +49,13 @@ _DESCRIPTION = (
     "and config.json, captcha, and passkey settings are read-only. "
     "GET runs at once; POST, PUT, PATCH, and DELETE ask the user to approve first, so say "
     "what the call will change before making it. "
+    "For project plans (项目计划、事项、待办、分派、更新进度), use /api/projects/current in a project chat, "
+    "or resolve an explicitly named project via GET /api/agents and use /api/projects/{project_id}. "
+    "GET that project's /plans (paginate via offset and limit) and /members. Clarify ambiguous items or people. "
+    "Only POST to /plan-changes under that project, one suggestion per item. New: {title,description?,assignee_id?,due_date?,status?}. "
+    "Update: {plan_id,version} plus changed fields only. Use numeric user_id of an owner/admin/editor, "
+    "date YYYY-MM-DD (check server date for relative dates), status todo|in_progress|done. Null clears assignee_id or due_date. "
+    "Never change membership for assignment. Ask the user to confirm on the chat card. This is pending, not saved. "
     "For modifying an existing article (改稿、修订、替换), clarify ambiguous matches, read the draft, then "
     "POST /api/library/drafts/{id}/propose (keep ?project_id if needed) with {base:version_id,before:unique exact passage,after:replacement}. "
     "This only previews the diff. Ask the user to confirm on the card. Never claim it is saved or call /versions to write. "
@@ -360,6 +367,10 @@ def build_octop_api_tool(repos: Any) -> StructuredTool:
             return json.dumps({"error": body_err})
         try:
             user_id, agent_id = _turn_identity()
+            if checked.startswith("/api/projects/current/") and route.startswith(
+                "/api/projects/current/"
+            ):
+                route = route.replace("/api/projects/current/", f"/api/projects/{agent_id}/", 1)
             token = mint_agent_token(repos, user_id=user_id, agent_id=agent_id)
         except (PermissionError, RuntimeError) as exc:
             return json.dumps({"error": str(exc)})

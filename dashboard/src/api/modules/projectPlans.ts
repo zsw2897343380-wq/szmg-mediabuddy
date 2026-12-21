@@ -6,6 +6,7 @@ export interface ProjectPlanContent {
   description: string;
   status: PlanStatus;
   due_date: string | null;
+  assignee_id?: number | null;
 }
 export interface ProjectPlan extends ProjectPlanContent {
   id: string;
@@ -32,7 +33,25 @@ export interface ProjectPage<T> {
 }
 const base = (id: string) => `/projects/${encodeURIComponent(id)}`;
 
+export interface PlanChangeRef {
+  project_id: string;
+  change_id: string;
+}
+export interface PlanPreview extends PlanChangeRef {
+  project_name: string;
+  before: ProjectPlan | null;
+  after: ProjectPlanContent;
+  stale: boolean;
+}
+const changePath = (ref: PlanChangeRef) =>
+  base(ref.project_id) + "/plan-changes/" + encodeURIComponent(ref.change_id);
 export const projectPlansApi = {
+  preview: (ref: PlanChangeRef, signal: AbortSignal) =>
+    request<PlanPreview>(changePath(ref), { signal, cache: "no-store" }),
+  confirm: (ref: PlanChangeRef) =>
+    request<ProjectPlan>(changePath(ref) + "/confirm", { method: "POST" }),
+  cancel: (ref: PlanChangeRef) =>
+    request<void>(changePath(ref), { method: "DELETE" }),
   list(
     id: string,
     status: PlanStatus | "",

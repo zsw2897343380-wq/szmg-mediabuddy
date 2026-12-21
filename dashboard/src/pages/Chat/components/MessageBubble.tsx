@@ -1,9 +1,11 @@
+import PlanChangeCard from "./PlanChangeCard";
 import { ReferenceCard } from "../../../components/MediaReference";
 import { readReference, withReference } from "../../../utils/mediaReference";
 import { memo, useMemo, useState, useCallback, useRef, useEffect } from "react";
 import { SaveReply, DraftCard, ProposalCard } from "./SaveReply";
 import {
   proposedChange,
+  proposedPlan,
   savedDraft,
 } from "../../../plugins/toolRenderers/parseToolOutput";
 import { Image, Tooltip } from "antd";
@@ -523,6 +525,14 @@ export function ToolDetailsInline({
     </div>
   ) : null;
 
+  const change = toolData.name === "octop_api" && proposedPlan(parsed.raw);
+  if (change)
+    return (
+      <PlanChangeCard
+        key={change.project_id + change.change_id}
+        change={change}
+      />
+    );
   const patch = toolData.name === "octop_api" && proposedChange(parsed.raw);
   if (patch) return <ProposalCard patch={patch} />;
   const saved = toolData.name === "octop_api" && savedDraft(parsed.raw);
