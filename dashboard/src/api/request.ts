@@ -803,7 +803,7 @@ export async function requestUpload<T = unknown>(
         if (renewed) {
           responseHeaders.set(ACCESS_TOKEN_RESPONSE_HEADER, renewed);
         }
-        const response = new Response(responseText, {
+        const response = new Response(status === 204 ? null : responseText, {
           status,
           headers: responseHeaders,
         });
@@ -828,6 +828,10 @@ export async function requestUpload<T = unknown>(
           return;
         }
 
+        if (status === 204) {
+          resolve(undefined as T);
+          return;
+        }
         try {
           resolve((await response.json()) as T);
         } catch {

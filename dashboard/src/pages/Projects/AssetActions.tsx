@@ -114,6 +114,7 @@ export default function AssetActions({
             {t("projectWork.folder")}
           </Button>
           <Button
+            type="primary"
             icon={<Upload size={15} />}
             loading={busy}
             onClick={() => input.current?.click()}

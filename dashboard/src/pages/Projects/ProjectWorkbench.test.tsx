@@ -4,6 +4,15 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { OctopAgent } from "../../context/AgentContext";
 import { readReference } from "../../utils/mediaReference";
+const discussionMocks = vi.hoisted(() => ({
+  previews: vi.fn(),
+  list: vi.fn(),
+  post: vi.fn(),
+}));
+vi.mock("../../api/modules/discussions", () => ({
+  commentPreviews: discussionMocks.previews,
+  discussions: () => discussionMocks,
+}));
 const sources = vi.hoisted(() => ({ list: vi.fn(), document: vi.fn() }));
 const linked = vi.hoisted(() => ({
   list: vi.fn(),
@@ -88,6 +97,7 @@ function mount(
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  discussionMocks.previews.mockResolvedValue([]);
   linked.list.mockResolvedValue({ items: [], can_manage: false });
   create.mockResolvedValue(true);
 });
@@ -95,6 +105,74 @@ beforeEach(() => {
 describe("ProjectWorkbench", () => {
   const folder = { id: "folder", name: "Shared folder", kind: "folder" };
   const file = { id: "doc", name: "Brief.md", kind: "file" };
+  it("replies to a plan comment from the default activity view", async () => {
+    const user = userEvent.setup();
+    discussionMocks.previews.mockResolvedValue([
+      {
+        comment_id: "root",
+        plan_id: "plan",
+        plan_title: "April issue",
+        author: "Editor",
+        created_at: 1700000000,
+        preview: "Fact check",
+        total: 1,
+      },
+    ]);
+    discussionMocks.list.mockResolvedValue({
+      writable: true,
+      members: [],
+      paragraphs: [],
+      comments: [
+        {
+          comment_id: "root",
+          author: "Editor",
+          body: "Fact check",
+          mentions: [],
+          created_at: 1700000000,
+        },
+      ],
+    });
+    mount();
+    expect(await screen.findByText("April issue")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "discussion.reply" }));
+    await user.type(
+      await screen.findByRole("textbox", { name: "discussion.reply" }),
+      "done",
+    );
+    await user.click(screen.getByRole("button", { name: "discussion.reply" }));
+    await waitFor(() =>
+      expect(discussionMocks.post).toHaveBeenCalledWith(
+        "done",
+        [],
+        undefined,
+        "root",
+        undefined,
+      ),
+    );
+  });
+  it("filters shared assets by ownership and name", async () => {
+    linked.list.mockResolvedValue({
+      items: [
+        file,
+        { ...file, id: "a", name: "Final.md", project_owned: true },
+      ],
+      can_manage: false,
+    });
+    const user = userEvent.setup();
+    mount();
+    await user.click(
+      screen.getByRole("tab", { name: "projectWorkbench.assets" }),
+    );
+    await screen.findByText("Final.md");
+    await user.click(
+      screen.getByRole("button", { name: /sharedAssets.owned/ }),
+    );
+    expect(screen.queryByText("Brief.md")).toBeNull();
+    await user.type(screen.getByLabelText("sharedAssets.search"), "zzz");
+    expect(screen.getByText("sharedAssets.noMatch")).toBeVisible();
+    await user.click(screen.getByText("sharedAssets.reset"));
+    expect(screen.getByText("Brief.md")).toBeVisible();
+  });
   it("lets viewers browse linked folders and download but not manage or attach", async () => {
     linked.list
       .mockResolvedValueOnce({ items: [folder], can_manage: false })

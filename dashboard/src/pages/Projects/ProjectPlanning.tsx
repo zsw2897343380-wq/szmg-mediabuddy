@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Alert,
   Button,
+  Drawer,
   Empty,
   Form,
   Input,
@@ -26,6 +27,10 @@ import {
 import { useServerTimezone } from "../../hooks/useServerTimezone";
 import { apiErrorMessage } from "../../utils/apiError";
 import { formatServerDateTime } from "../../utils/formatMessageTime";
+import { MessageSquare } from "lucide-react";
+import { CommentCount, PreviewLine } from "./CommentIndex";
+import { useComments } from "./useComments";
+import Discussion from "./Discussion";
 import styles from "./ProjectPlanning.module.less";
 
 const statuses: PlanStatus[] = ["todo", "in_progress", "done"];
@@ -49,6 +54,8 @@ export default function ProjectPlanning({
   onReference?: (plan: ProjectPlan) => void;
 }) {
   const { t } = useTranslation();
+  const { rows: previews } = useComments();
+  const [discussion, setDiscussion] = useState<ProjectPlan>();
   const timeZone = useServerTimezone();
   const [localTab, setTab] = useState("plans");
   const tab = view ?? localTab;
@@ -181,6 +188,16 @@ export default function ProjectPlanning({
           ]}
         />
       )}
+      {discussion && (
+        <Drawer
+          open
+          width={540}
+          title={t("discussion.plan") + " · " + discussion.title}
+          onClose={() => setDiscussion(undefined)}
+        >
+          <Discussion project={projectId} kind="plan" target={discussion.id} />
+        </Drawer>
+      )}
       <div className={styles.toolbar}>
         {tab === "plans" && (
           <Select<PlanStatus | "">
@@ -251,9 +268,24 @@ export default function ProjectPlanning({
                         </span>
                       )}
                     </div>
+                    <Button
+                      type="link"
+                      icon={<MessageSquare size={15} />}
+                      size="small"
+                      onClick={() => setDiscussion(plan)}
+                    >
+                      {t("discussion.plan")}
+                      <CommentCount plan={plan.id} />
+                    </Button>
                     {plan.description && (
                       <p className={styles.description}>{plan.description}</p>
                     )}
+                    {previews
+                      .filter((c) => c.plan_id === plan.id)
+                      .slice(0, 1)
+                      .map((c) => (
+                        <PreviewLine key={c.comment_id} row={c} />
+                      ))}
                   </div>
                   {onReference && (
                     <Button

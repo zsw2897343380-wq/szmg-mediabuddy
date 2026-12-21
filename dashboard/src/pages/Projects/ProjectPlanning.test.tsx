@@ -13,6 +13,16 @@ import {
 } from "../../api/modules/projectPlans";
 import ProjectPlanning from "./ProjectPlanning";
 
+vi.mock("../../api/modules/discussions", () => ({
+  discussions: () => ({
+    list: async () => ({
+      writable: false,
+      comments: [],
+      members: [],
+      paragraphs: [],
+    }),
+  }),
+}));
 vi.mock("react-i18next", () => {
   const t = (key: string) => key;
   return { useTranslation: () => ({ t }) };
@@ -47,6 +57,15 @@ const plan: ProjectPlan = {
 };
 
 describe("ProjectPlanning", () => {
+  it("opens comments scoped to the chosen plan", async () => {
+    render(<ProjectPlanning projectId="project1" />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "discussion.plan" }),
+    );
+    expect(
+      await screen.findByText("discussion.plan · Acceptance checks"),
+    ).toBeVisible();
+  });
   const getComputedStyle = window.getComputedStyle;
   beforeEach(() => {
     vi.clearAllMocks();

@@ -12,6 +12,7 @@ from octop.api.common.content_disposition import content_disposition
 from octop.api.common.managed_upload import ManagedUploadRoute
 from octop.api.common.upload_limit import read_upload_capped
 from octop.api.deps import current_user, get_server
+from octop.infra.discussions import CommentPreview, Discussion, DiscussionState, Topic
 from octop.infra.project_work import Assignment, ProjectWork, ReviewChange, TaskState
 from octop.infra.projects import (
     AssetFolder,
@@ -541,3 +542,88 @@ async def review_version(
     server: OctopServer = Depends(get_server),
 ) -> None:
     await asyncio.to_thread(_work(server).review, project_id, thread_id, user, body)
+
+
+_DISCUSSION = "/discussions/{kind}/{target}"
+
+
+def _discussion(
+    project_id: str,
+    kind: Topic,
+    target: str,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> Discussion:
+    assert server.services is not None
+    return Discussion(server.services, project_id, kind, target, user)
+
+
+@router.get(
+    "/discussions", summary="List the latest message and count per project discussion thread"
+)
+def discussion_previews(
+    project_id: str, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> list[CommentPreview]:
+    assert server.services is not None
+    return Discussion(server.services, project_id, "project", project_id, user).previews()
+
+
+@router.get(_DISCUSSION, summary="Read discussions for a project, plan or project file version")
+async def discussion_state(topic: Discussion = Depends(_discussion)) -> DiscussionState:
+    return await asyncio.to_thread(topic.state)
+
+
+@router.post(
+    _DISCUSSION,
+    summary="Post a comment or reply with optional mentions and attachment",
+    status_code=204,
+)
+async def post_comment(
+    body: str = Form("", max_length=5000),
+    parent: str | None = Form(None),
+    mentions: list[int] = Form(default_factory=list),
+    paragraph: int | None = Form(None, ge=1),
+    file: UploadFile | None = File(None),
+    topic: Discussion = Depends(_discussion),
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> None:
+    assert server.services is not None
+    data = (
+        await read_upload_capped(file, max_bytes=server.services.config.max_upload_bytes)
+        if file
+        else None
+    )
+    await asyncio.to_thread(
+        topic.post, body, parent, mentions, paragraph, file.filename if file else None, data
+    )
+
+
+class Resolution(BaseModel):
+    resolved: bool
+
+
+@router.patch(
+    _DISCUSSION + "/{comment_id}", summary="Resolve or reopen a discussion thread", status_code=204
+)
+async def resolve_comment(
+    comment_id: str, change: Resolution, topic: Discussion = Depends(_discussion)
+) -> None:
+    await asyncio.to_thread(topic.resolve, comment_id, change.resolved)
+
+
+@router.get(
+    _DISCUSSION + "/{comment_id}/attachment",
+    summary="Download a comment attachment after checking membership",
+)
+async def comment_attachment(comment_id: str, topic: Discussion = Depends(_discussion)) -> Response:
+    name, data = await asyncio.to_thread(topic.attachment, comment_id)
+    return Response(
+        content=data,
+        media_type="application/octet-stream",
+        headers={
+            "Content-Disposition": content_disposition(name),
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

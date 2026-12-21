@@ -617,6 +617,7 @@
     "LIBRARY_NAME_INVALID": "Enter a valid file or folder name (up to 255 characters, without path separators or control characters).",
     "LIBRARY_PATCH_INVALID": "Provide a unique original passage and a different replacement.",
     "PROJECT_TASK_CONFLICT": "Task changed. Reload before continuing.",
+    "PROJECT_COMMENT_INVALID": "Check the comment, attachment, mentions and paragraph, then refresh and try again.",
     "PROJECT_REVIEW_INVALID": "Check the review status, version and reviewer. Resubmit a newer revision of the same file after return.",
     "PROJECT_ASSET_IN_USE": "This file has review history and cannot be deleted.",
     "LIBRARY_VERSION_CONFLICT": "A newer revision exists. Refresh and compare before submitting again.",

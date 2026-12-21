@@ -235,28 +235,6 @@
   gap: 8px;
   padding-block: 10px;
   border-bottom: 1px solid var(--fn-border-color);
-  > span,
-  .linkedFolder {
-    flex: 1 1 150px;
-    min-width: 0;
-    overflow-wrap: anywhere;
-    svg {
-      vertical-align: middle;
-      margin-inline-end: 8px;
-    }
-  }
-  .linkedFolder {
-    border: 0;
-    background: none;
-    font: inherit;
-    text-align: start;
-    padding: 0;
-    color: var(--fn-text-primary);
-    cursor: pointer;
-    &:hover {
-      text-decoration: underline;
-    }
-  }
 }
 .emptyAssets {
   color: var(--fn-text-secondary);
@@ -306,5 +284,134 @@
   .composerFooter {
     align-items: flex-end;
     gap: 8px;
+  }
+}
+
+.sharedActions,
+.filters,
+.sources,
+.rowActions,
+.details,
+.details span,
+.fileInfo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sharedActions,
+.rowActions,
+.filters,
+.details {
+  flex-wrap: wrap;
+}
+.linkedLibrary {
+  container-type: inline-size;
+  border-bottom: 1px solid var(--fn-border-color);
+  padding-bottom: 18px;
+}
+.filters {
+  margin: 16px 0 6px;
+  > :global(.ant-input-affix-wrapper),
+  > :global(.octop-input-affix-wrapper) {
+    flex: 1 1 156px;
+    min-width: 120px;
+  }
+}
+.sources {
+  gap: 2px;
+  button {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    border: 0;
+    color: var(--fn-text-secondary);
+    background: none;
+    font: inherit;
+    padding: 6px 8px;
+    border-radius: 7px;
+  }
+  button[aria-pressed="true"] {
+    color: var(--fn-primary-color);
+    font-weight: 600;
+    background: var(--fn-bg-tertiary);
+  }
+  button:hover {
+    color: var(--fn-primary-color);
+  }
+}
+.sharedRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  padding: 14px 0;
+  & + .sharedRow {
+    border-top: 1px solid var(--fn-border-color);
+  }
+}
+.fileInfo {
+  flex: 1 1 240px;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 12px;
+  > svg {
+    color: var(--fn-primary-color);
+    flex: none;
+    margin-top: 2px;
+  }
+  > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  strong,
+  button {
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+  button {
+    cursor: pointer;
+    border: none;
+    padding: 0;
+    background: none;
+    color: var(--fn-text-primary);
+    text-align: start;
+    overflow-wrap: anywhere;
+    &:hover {
+      text-decoration: underline;
+      color: var(--fn-primary-color);
+    }
+  }
+}
+.details {
+  font-size: 12px;
+  color: var(--fn-text-secondary);
+  gap: 4px 12px;
+  margin-top: 3px;
+  span {
+    gap: 4px;
+  }
+}
+.rowActions {
+  margin-inline-start: auto;
+  gap: 5px;
+}
+.rowPreview {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding-inline-start: 33px;
+}
+@container (max-width: 560px) {
+  .fileInfo {
+    flex-basis: 170px;
+  }
+  .rowPreview {
+    padding-inline-start: 0;
+  }
+  .sources {
+    width: 100%;
+    flex-wrap: wrap;
   }
 }

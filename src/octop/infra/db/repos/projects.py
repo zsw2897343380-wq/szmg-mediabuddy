@@ -745,3 +745,121 @@ class ProjectRepo:
                 (project_id, limit, offset),
             ).fetchall()
         return map_rows(rows, ProjectActivityRow), total
+
+    def discussion_asset(self, pid: str, version: str) -> str | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT a.asset_id FROM project_assets a JOIN library_versions v ON v.asset_id=a.asset_id WHERE a.project_id=? AND v.version_id=?",
+                (pid, version),
+            ).fetchone()
+            return str(row["asset_id"]) if row else None
+
+    _comment_scope = "project_id=? AND COALESCE(plan_id,'')=? AND COALESCE(version_id,'')=?"
+
+    def comments(self, scope: tuple[str, str, str]) -> list[dict[str, Any]]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                "SELECT comment_id,parent_id,author_id,author,body,mentions,paragraph,excerpt,filename,created_at,resolved_by FROM project_comments WHERE "
+                + self._comment_scope
+                + " ORDER BY id",
+                scope,
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def comment_file(self, scope: tuple[str, str, str], cid: str) -> tuple[str, bytes] | None:
+        with self._db.connect() as conn:
+            row = conn.execute(
+                "SELECT filename,payload FROM project_comments WHERE "
+                + self._comment_scope
+                + " AND comment_id=? AND filename IS NOT NULL",
+                (*scope, cid),
+            ).fetchone()
+            return (row["filename"], bytes(row["payload"])) if row else None
+
+    def add_comment(
+        self,
+        scope: tuple[str, str, str],
+        parent: str | None,
+        uid: int,
+        author: str,
+        body: str,
+        mentions: str,
+        paragraph: int | None,
+        excerpt: str,
+        filename: str | None,
+        data: bytes | None,
+    ) -> str | None:
+        pid, plan, version = scope
+        with self._db.transaction() as conn:
+            self._lock_project(conn, pid)
+            if (
+                parent
+                and not conn.execute(
+                    "SELECT 1 FROM project_comments WHERE "
+                    + self._comment_scope
+                    + " AND comment_id=? AND parent_id IS NULL AND resolved_by IS NULL",
+                    (*scope, parent),
+                ).fetchone()
+            ):
+                return None
+            cid = new_ulid()
+            conn.execute(
+                """INSERT INTO project_comments(comment_id,project_id,plan_id,version_id,parent_id,author_id,author,body,mentions,paragraph,excerpt,filename,payload,created_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    cid,
+                    pid,
+                    plan or None,
+                    version or None,
+                    parent,
+                    uid,
+                    author,
+                    body,
+                    mentions,
+                    paragraph,
+                    excerpt,
+                    filename,
+                    data,
+                    now_ts(),
+                ),
+            )
+            return cid
+
+    def resolve_comment(
+        self, scope: tuple[str, str, str], cid: str, actor: int, manager: bool, resolver: str | None
+    ) -> bool:
+        with self._db.transaction() as conn:
+            self._lock_project(conn, scope[0])
+            return (
+                conn.execute(
+                    "UPDATE project_comments SET resolved_by=? WHERE "
+                    + self._comment_scope
+                    + " AND comment_id=? AND parent_id IS NULL"
+                    + ("" if manager else " AND author_id=?")
+                    + " RETURNING comment_id",
+                    (resolver, *scope, cid) if manager else (resolver, *scope, cid, actor),
+                ).fetchone()
+                is not None
+            )
+
+    def comment_previews(self, pid: str) -> list[dict[str, Any]]:
+        with self._db.connect() as conn:
+            rows = conn.execute(
+                """WITH threads AS (
+                    SELECT COALESCE(parent_id,comment_id) AS root, MAX(id) AS latest, COUNT(*) AS total
+                    FROM project_comments WHERE project_id=? GROUP BY COALESCE(parent_id,comment_id)
+                )
+                SELECT c.comment_id,c.plan_id,c.version_id,c.paragraph,c.resolved_by,
+                       p.title AS plan_title,a.asset_id,a.name AS filename,v.revision,
+                       t.total,m.author,m.created_at,substr(m.body,1,160) AS preview,m.filename AS attachment
+                FROM threads t JOIN project_comments c ON c.comment_id=t.root
+                JOIN project_comments m ON m.id=t.latest
+                LEFT JOIN project_plans p ON p.plan_id=c.plan_id AND p.project_id=c.project_id
+                LEFT JOIN library_versions v ON v.version_id=c.version_id
+                LEFT JOIN project_assets a ON a.asset_id=v.asset_id AND a.project_id=c.project_id
+                WHERE c.project_id=? AND (c.plan_id IS NULL OR p.plan_id IS NOT NULL)
+                AND (c.version_id IS NULL OR a.asset_id IS NOT NULL)
+                ORDER BY t.latest DESC""",
+                (pid, pid),
+            ).fetchall()
+        return [dict(row) for row in rows]

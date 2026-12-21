@@ -1,3 +1,4 @@
+import DraftDiscussion from "./DraftDiscussion";
 import RevisionDialog from "../../components/RevisionDialog";
 import { useState } from "react";
 import {
@@ -269,6 +270,12 @@ export default function TaskReview({
                 : "projectWork.download",
             )}
           </Button>
+          <DraftDiscussion
+            project={project}
+            asset={r.asset_id}
+            name={r.name}
+            version={r.version_id}
+          />
           <div>
             {r.actor} · {t("projectWork." + r.action)} ·{" "}
             {t("projectWork.reviewer")}{" "}

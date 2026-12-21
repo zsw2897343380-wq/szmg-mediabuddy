@@ -22,6 +22,8 @@ import {
 import ProjectLibrary from "./ProjectLibrary";
 import LibraryArtifacts from "../Library/LibraryArtifacts";
 import ProjectMembers from "./ProjectMembers";
+import { CommentIndex, RecentComments } from "./CommentIndex";
+import Discussion from "./Discussion";
 import ProjectPlanning from "./ProjectPlanning";
 import ProjectGuide from "./ProjectGuide";
 import styles from "./ProjectWorkbench.module.less";
@@ -281,144 +283,165 @@ export default function ProjectWorkbench({
           className={styles.main}
           aria-label={t("projectWorkbench.content")}
         >
-          <Tabs
-            className={styles.tabs}
-            activeKey={tab}
-            tabBarExtraContent={
-              tab === "tasks" && libraryUserId && ready ? (
-                <Button
-                  type="text"
-                  disabled={creating || reading || busy}
-                  icon={<FolderOpen size={15} />}
-                  onClick={reference.openPicker}
-                >
-                  {t("projects.startWithFiles")}
-                </Button>
-              ) : undefined
-            }
-            onChange={setTab}
-            items={[
-              {
-                key: "activity",
-                label: t("projectWorkbench.activity"),
-                children: (
-                  <>
-                    {recentTasks}
+          <CommentIndex
+            key={project.agent_id + project.project_role}
+            project={project.agent_id}
+            readOnly={readOnly}
+            tab={tab}
+          >
+            <Tabs
+              className={styles.tabs}
+              activeKey={tab}
+              tabBarExtraContent={
+                tab === "tasks" && libraryUserId && ready ? (
+                  <Button
+                    type="text"
+                    disabled={creating || reading || busy}
+                    icon={<FolderOpen size={15} />}
+                    onClick={reference.openPicker}
+                  >
+                    {t("projects.startWithFiles")}
+                  </Button>
+                ) : undefined
+              }
+              onChange={setTab}
+              items={[
+                {
+                  key: "activity",
+                  label: t("projectWorkbench.activity"),
+                  children: (
+                    <>
+                      {tab === "activity" && (
+                        <RecentComments start={() => setTab("discussion")} />
+                      )}
+                      {recentTasks}
+                      <ProjectPlanning
+                        projectId={project.agent_id}
+                        view="activity"
+                        active={tab === "activity"}
+                      />
+                    </>
+                  ),
+                },
+                {
+                  key: "discussion",
+                  label: t("discussion.tab"),
+                  children: tab === "discussion" && (
+                    <Discussion
+                      key={project.agent_id}
+                      project={project.agent_id}
+                    />
+                  ),
+                },
+                {
+                  key: "plans",
+                  label: t("projectWorkbench.plans"),
+                  children: (
                     <ProjectPlanning
                       projectId={project.agent_id}
-                      view="activity"
-                      active={tab === "activity"}
+                      view="plans"
+                      readOnly={readOnly}
+                      onReference={
+                        ready && !creating && !reading && libraryUserId
+                          ? (plan) =>
+                              attach({
+                                kind: "plan",
+                                sourceId: project.agent_id + "/" + plan.id,
+                                title: plan.title,
+                                fields: {
+                                  [t("mediaReference.source")]: project.name,
+                                  [t("mediaReference.status")]: plan.status,
+                                  [t("mediaReference.content")]:
+                                    plan.description,
+                                },
+                              })
+                          : undefined
+                      }
+                      active={tab === "plans"}
                     />
-                  </>
-                ),
-              },
-              {
-                key: "plans",
-                label: t("projectWorkbench.plans"),
-                children: (
-                  <ProjectPlanning
-                    projectId={project.agent_id}
-                    view="plans"
-                    readOnly={readOnly}
-                    onReference={
-                      ready && !creating && !reading && libraryUserId
-                        ? (plan) =>
-                            attach({
-                              kind: "plan",
-                              sourceId: project.agent_id + "/" + plan.id,
-                              title: plan.title,
-                              fields: {
-                                [t("mediaReference.source")]: project.name,
-                                [t("mediaReference.status")]: plan.status,
-                                [t("mediaReference.content")]: plan.description,
-                              },
-                            })
-                        : undefined
-                    }
-                    active={tab === "plans"}
-                  />
-                ),
-              },
-              {
-                key: "tasks",
-                label: t("projectWorkbench.tasks"),
-                children: tasks,
-              },
-              {
-                key: "assets",
-                label: t("projectWorkbench.assets"),
-                children: (
-                  <>
-                    {tab === "assets" && (
-                      <ProjectLibrary
-                        key={project.project_role}
-                        projectId={project.agent_id}
-                        readOnly={readOnly}
-                        onReference={
-                          ready && !creating && !reading && !busy
-                            ? (item) => void attachFile(item)
-                            : undefined
-                        }
-                      />
-                    )}
-                    <div className={styles.assetHeading}>
-                      <div>
-                        <h2>{t("projectWorkbench.projectAssets")}</h2>
-                        <p>{t("projectWorkbench.assetsHint")}</p>
-                      </div>
-                      {canManage && (
-                        <Button
-                          icon={<FolderOpen size={15} />}
-                          onClick={() => setWorkspaceOpen(true)}
-                          disabled={!ready}
-                        >
-                          {t("projectWorkbench.manageFiles")}
-                        </Button>
+                  ),
+                },
+                {
+                  key: "tasks",
+                  label: t("projectWorkbench.tasks"),
+                  children: tasks,
+                },
+                {
+                  key: "assets",
+                  label: t("projectWorkbench.assets"),
+                  children: (
+                    <>
+                      {tab === "assets" && (
+                        <ProjectLibrary
+                          key={project.project_role}
+                          projectId={project.agent_id}
+                          readOnly={readOnly}
+                          onReference={
+                            ready && !creating && !reading && !busy
+                              ? (item) => void attachFile(item)
+                              : undefined
+                          }
+                        />
                       )}
-                    </div>
-                    {libraryUserId && ready && !workspaceOpen && (
-                      <LibraryArtifacts
-                        projectOnly
-                        initialPath={
-                          typeof templateId === "string" ? "project" : "."
-                        }
-                        initialAgentId={project.agent_id}
-                        onReference={(item) => void attachFile(item.path)}
-                        onImported={(item) =>
-                          setNotice({
-                            type: "success",
-                            text: t("projectWorkbench.saved", {
-                              name: item.name,
-                            }),
-                          })
-                        }
-                      />
-                    )}
-                    {typeof templateId === "string" ? (
-                      <ProjectGuide
-                        projectId={project.agent_id}
-                        templateId={templateId}
-                        canEdit={canManage && ready}
-                        onStart={(prompt) => {
-                          if (draft.trim() || reference.card)
-                            setDraft((old) =>
-                              [old, prompt].filter(Boolean).join("\n"),
-                            );
-                          else void onNewTask(prompt);
-                        }}
-                        busy={busy || !ready || creating || reading}
-                        embedded
-                      />
-                    ) : libraryUserId && ready ? null : (
-                      <p className={styles.emptyAssets}>
-                        {t("projectWorkbench.noTemplate")}
-                      </p>
-                    )}
-                  </>
-                ),
-              },
-            ]}
-          />
+                      <div className={styles.assetHeading}>
+                        <div>
+                          <h2>{t("projectWorkbench.projectAssets")}</h2>
+                          <p>{t("projectWorkbench.assetsHint")}</p>
+                        </div>
+                        {canManage && (
+                          <Button
+                            icon={<FolderOpen size={15} />}
+                            onClick={() => setWorkspaceOpen(true)}
+                            disabled={!ready}
+                          >
+                            {t("projectWorkbench.manageFiles")}
+                          </Button>
+                        )}
+                      </div>
+                      {libraryUserId && ready && !workspaceOpen && (
+                        <LibraryArtifacts
+                          projectOnly
+                          initialPath={
+                            typeof templateId === "string" ? "project" : "."
+                          }
+                          initialAgentId={project.agent_id}
+                          onReference={(item) => void attachFile(item.path)}
+                          onImported={(item) =>
+                            setNotice({
+                              type: "success",
+                              text: t("projectWorkbench.saved", {
+                                name: item.name,
+                              }),
+                            })
+                          }
+                        />
+                      )}
+                      {typeof templateId === "string" ? (
+                        <ProjectGuide
+                          projectId={project.agent_id}
+                          templateId={templateId}
+                          canEdit={canManage && ready}
+                          onStart={(prompt) => {
+                            if (draft.trim() || reference.card)
+                              setDraft((old) =>
+                                [old, prompt].filter(Boolean).join("\n"),
+                              );
+                            else void onNewTask(prompt);
+                          }}
+                          busy={busy || !ready || creating || reading}
+                          embedded
+                        />
+                      ) : libraryUserId && ready ? null : (
+                        <p className={styles.emptyAssets}>
+                          {t("projectWorkbench.noTemplate")}
+                        </p>
+                      )}
+                    </>
+                  ),
+                },
+              ]}
+            />
+          </CommentIndex>
           {readOnly ? (
             <p className={styles.viewer}>{t("projectMembers.readOnly")}</p>
           ) : (

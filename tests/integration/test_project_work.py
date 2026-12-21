@@ -179,3 +179,107 @@ async def test_version_review(work):
     assert state["reviews"][0]["actor"] == "chief"
     listing = (await c.get(tasks, headers=writer)).json()[0]
     assert listing["lead_name"] == "writer" and listing["review_status"] == "final"
+
+
+async def test_project_discussion(work):
+    c, owner, writer, viewer, other, pid, root = work
+    path = root + "/discussions/project/" + pid
+    members = (await c.get(path, headers=writer)).json()["members"]
+    uid = next(m["user_id"] for m in members if m["username"] == "chief")
+    assert (await c.get(path, headers=other)).status_code == 403
+    assert (await c.post(path, headers=viewer, data={"body": "no"})).status_code == 403
+    assert (
+        await c.post(path, headers=writer, data={"body": "hi", "mentions": 999999})
+    ).status_code == 400
+    response = await c.post(
+        path,
+        headers=writer,
+        data={"body": "hi", "mentions": uid},
+        files={"file": ("brief.txt", b"brief")},
+    )
+    assert response.status_code == 204, response.text
+    post = (await c.get(path, headers=viewer)).json()["comments"][0]
+    assert post["mentions"] == ["chief"] and not post["can_resolve"]
+    cid = post["comment_id"]
+    url = path + "/" + cid
+    assert (await c.get(url + "/attachment", headers=viewer)).content == b"brief"
+    reply = {"parent": cid, "body": "ok"}
+    assert (await c.post(path, headers=owner, data=reply)).status_code == 204
+    assert (await c.patch(url, headers=writer, json={"resolved": True})).status_code == 204
+    assert (await c.post(path, headers=owner, data=reply)).status_code == 400
+    assert (await c.patch(url, headers=owner, json={"resolved": False})).status_code == 204
+    assert (await c.delete(root + "/members?username=writer", headers=owner)).status_code == 204
+    assert (await c.get(url + "/attachment", headers=writer)).status_code == 403
+    assert (await c.get(path, headers=writer)).status_code == 403
+    assert (await c.get(root + "/discussions", headers=writer)).status_code == 403
+    (preview,) = (await c.get(root + "/discussions", headers=viewer)).json()
+    assert preview["total"] == 2 and preview["preview"] == "ok" and preview["comment_id"] == cid
+    assert "payload" not in preview
+
+
+async def test_plan_discussion_scope(work):
+    c, owner, writer, viewer, _, pid, root = work
+    plan = (await c.post(root + "/plans", headers=owner, json={"title": "Draft"})).json()
+    path = root + "/discussions/plan/" + plan["id"]
+    assert (
+        await c.post(
+            path, headers=writer, data={"body": "update"}, files={"file": ("draft.md", b"v1")}
+        )
+    ).status_code == 204
+    comment = (await c.get(path, headers=viewer)).json()["comments"][0]
+    cid = comment["comment_id"]
+    project = root + "/discussions/project/" + pid
+    assert (await c.get(project, headers=owner)).json()["comments"] == []
+    assert (await c.get(project + "/" + cid + "/attachment", headers=owner)).status_code == 404
+    assert (
+        await c.post(project, headers=owner, data={"parent": cid, "body": "no"})
+    ).status_code == 400
+    assert (
+        await c.delete(root + "/plans/" + plan["id"] + "?version=1", headers=owner)
+    ).status_code == 204
+    assert (await c.get(path, headers=owner)).status_code == 404
+
+
+async def test_version_comments(work):
+    c, owner, writer, viewer, _, pid, root = work
+    assert (
+        await c.post(
+            root + "/assets/upload",
+            headers=owner,
+            files={"file": ("news.md", b"headline\n\nsecond paragraph")},
+        )
+    ).status_code == 204
+    asset = (await c.get(root + "/library", headers=owner)).json()["items"][0]["id"]
+    versions = "/api/library/versions/" + asset + "?project_id=" + pid
+    first = (await c.get(versions, headers=owner)).json()["versions"][0]["version_id"]
+    base = root + "/discussions/version/"
+    path = base + first
+    assert (
+        await c.post(path, headers=writer, data={"body": "wrong", "paragraph": 3})
+    ).status_code == 400
+    assert (
+        await c.post(path, headers=writer, data={"body": "quote", "paragraph": 2})
+    ).status_code == 204
+    second = (await c.post(versions, headers=owner, json={"base": first, "text": "new"})).json()[
+        "version_id"
+    ]
+    assert (await c.get(base + second, headers=viewer)).json()["comments"] == []
+    old = (await c.get(path, headers=viewer)).json()
+    assert old["paragraphs"] == ["headline", "second paragraph"]
+    comment = old["comments"][0]
+    assert comment["excerpt"] == "second paragraph"
+    (preview,) = (await c.get(root + "/discussions", headers=viewer)).json()
+    assert (preview["asset_id"], preview["revision"], preview["paragraph"]) == (asset, 1, 2)
+    assert (
+        await c.post(
+            base + second, headers=writer, data={"parent": comment["comment_id"], "body": "no"}
+        )
+    ).status_code == 400
+    assert (await c.post(base + second, headers=writer, data={"body": "whole"})).status_code == 204
+    assert (await c.get(base + second, headers=owner)).json()["comments"][0]["paragraph"] is None
+    pid2 = (
+        await c.post("/api/agents", headers=owner, json={"name": "Other", "kind": "project"})
+    ).json()["agent_id"]
+    assert (
+        await c.get("/api/projects/" + pid2 + "/discussions/version/" + first, headers=owner)
+    ).status_code == 404

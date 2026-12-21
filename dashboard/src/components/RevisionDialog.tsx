@@ -11,11 +11,13 @@ export default function RevisionDialog({
   project,
   close,
   changed,
+  revisionActions,
 }: {
   id: string;
   project?: string;
   close: () => void;
   changed: () => void;
+  revisionActions?: (version: string, name: string) => React.ReactNode;
 }) {
   const { t } = useTranslation(),
     zone = useServerTimezone();
@@ -126,6 +128,7 @@ export default function RevisionDialog({
               >
                 {t("library.download")}
               </Button>
+              {version && !busy && revisionActions?.(version, history.name)}
               {version !== head && history.text && (
                 <Button
                   disabled={busy}
