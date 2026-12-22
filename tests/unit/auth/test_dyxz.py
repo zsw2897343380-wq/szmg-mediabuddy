@@ -370,3 +370,29 @@ async def test_migration_repairs_source_on_existing_v25(service):
     run_migrations(db)
     run_migrations(db)
     assert service._services.user_repo.get_by_username("admin").registration_source is None
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"code": 500, "data": {"isGroupUser": True}},
+        {"code": 200, "data": {"isGroupUser": "false"}},
+        {"code": 200, "data": {"isGroupUser": 1}},
+        {"code": 200, "data": None},
+        [],
+    ],
+)
+async def test_employee_requires_explicit_group_result(service, monkeypatch, payload):
+    from octop.infra.chat_starters.service import defaults, save
+
+    cfg = defaults()
+    cfg.modes[0].capsules[0].h5_group_visible = True
+    save(service._services.settings_repo, cfg, 0, publish=True)
+    requests = mock_profile(monkeypatch, payload)
+    assert not await service._group_employee("token", "123")
+    assert len(requests) == 1
+    from dataclasses import replace
+
+    monkeypatch.setattr(service, "_config", replace(service._config, environment="test"))
+    assert not await service._group_employee("token", "123")
+    assert len(requests) == 1

@@ -15,6 +15,7 @@ export interface StarterCapsule {
   icon: string;
   enabled: boolean;
   h5_url?: string;
+  h5_group_visible?: boolean;
   h5_list_ids?: string[];
   h5_allowlist?: string[];
   templates: StarterTemplate[];

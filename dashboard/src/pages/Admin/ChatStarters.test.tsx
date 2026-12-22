@@ -56,6 +56,11 @@ describe("capsule page links", () => {
     const dialog = within(screen.getByRole("dialog"));
     const title = starterFixture.modes[0].capsules[0].templates[0].title;
     expect(dialog.getByDisplayValue(title)).toBeInTheDocument();
+    const employees = dialog.getByRole("switch", {
+      name: "chatStarters.groupVisible",
+    });
+    expect(employees).not.toBeChecked();
+    fireEvent.click(employees);
     fireEvent.mouseDown(dialog.getByLabelText("chatStarters.h5Allowlist"));
     fireEvent.click(await screen.findByText("Alice (@alice)"));
     const url = dialog.getByLabelText("chatStarters.h5Url");
@@ -77,6 +82,7 @@ describe("capsule page links", () => {
     await waitFor(() => expect(chatStartersApi.save).toHaveBeenCalled());
     const capsule = vi.mocked(chatStartersApi.save).mock.calls[0][0].modes[0]
       .capsules[0];
+    expect(capsule.h5_group_visible).toBe(true);
     expect(capsule.h5_allowlist).toEqual(["alice"]);
     expect(
       vi.mocked(chatStartersApi.save).mock.calls[0][0].modes[0].capsules[1]

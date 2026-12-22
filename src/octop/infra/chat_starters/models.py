@@ -74,11 +74,12 @@ class Capsule(PublicCapsule):
     system_prompt: str = Field(default="", max_length=20000)
     expert_id: str = Field(default="", max_length=80)
     skill_slugs: list[Id] = Field(default_factory=list, max_length=20)
+    h5_group_visible: bool = False
     h5_list_ids: list[Id] = Field(default_factory=list, max_length=100)
     h5_allowlist: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]] = (
         Field(
             default_factory=list,
-            description="First Scene usernames or verified mobile numbers. No grants and no lists means public.",
+            description="First Scene usernames or verified mobile numbers. Public when employee visibility is off and there are no grants or lists.",
         )
     )
 
@@ -142,6 +143,7 @@ class StarterConfig(PublicConfig):
         *,
         h5_username: str | None = None,
         h5_mobile: str = "",
+        group_employee: bool = False,
         matches: set[str] | frozenset[str] = frozenset(),
     ) -> PublicConfig:
         data = self.model_dump()
@@ -153,10 +155,13 @@ class StarterConfig(PublicConfig):
                 if c["enabled"]
                 and (
                     h5_username is None
-                    or (not c["h5_allowlist"] and not c["h5_list_ids"])
+                    or (
+                        not c["h5_group_visible"] and not c["h5_allowlist"] and not c["h5_list_ids"]
+                    )
                     or bool(h5_username)
                     and (
-                        h5_username in c["h5_allowlist"]
+                        (c["h5_group_visible"] and group_employee)
+                        or h5_username in c["h5_allowlist"]
                         or h5_mobile in c["h5_allowlist"]
                         or not matches.isdisjoint(c["h5_list_ids"])
                     )
@@ -165,6 +170,7 @@ class StarterConfig(PublicConfig):
             if not any(c["id"] == mode["default_capsule_id"] for c in mode["capsules"]):
                 mode["default_capsule_id"] = ""
             for capsule in mode["capsules"]:
+                capsule.pop("h5_group_visible")
                 capsule.pop("h5_list_ids")
                 capsule.pop("h5_allowlist")
                 capsule.pop("system_prompt")

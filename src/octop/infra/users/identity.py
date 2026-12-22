@@ -27,6 +27,8 @@ class User:
     display_name: str | None
     locale: str = "zh"
     permissions: list[str] = field(default_factory=list)
+    # Session only. Never persisted as a role or account permission.
+    dyxz_employee: bool = False
 
     @property
     def label(self) -> str:

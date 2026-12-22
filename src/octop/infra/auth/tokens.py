@@ -44,6 +44,7 @@ def sign_token(
     ttl_seconds: int = 86400,
     mfa_version: int = 0,
     password_version: int = 0,
+    dyxz_employee: bool = False,
     amr: str | None = None,
     jti: str | None = None,
     agent_id: str | None = None,
@@ -62,6 +63,8 @@ def sign_token(
         "iat": now,
         "exp": now + ttl_seconds,
     }
+    if dyxz_employee and (purpose == PURPOSE_ACCESS or (purpose == PURPOSE_MFA and amr == "dyxz")):
+        payload["dyxz_employee"] = True
     if purpose == PURPOSE_ACCESS:
         payload["mfa_version"] = int(mfa_version)
         payload["password_version"] = int(password_version)

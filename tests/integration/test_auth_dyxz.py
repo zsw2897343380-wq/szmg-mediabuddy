@@ -94,3 +94,67 @@ async def test_sdk_respects_existing_mfa(app_client, monkeypatch):
     assert response.status_code == 200
     assert response.json()["mfa_required"] is True
     assert "access_token" not in response.json()
+
+
+async def test_group_capsules_are_session_scoped(env, monkeypatch):
+    import httpx
+
+    from octop.infra.chat_starters.service import defaults, save
+
+    c, server, admin = env
+    monkeypatch.setenv("OCTOP_DYXZ_ENV", "prod")
+
+    async def verified(self, **kwargs):
+        return DyxzIdentity("123", "13800138000", "Member")
+
+    monkeypatch.setattr(DyxzService, "verify", verified)
+    cfg = defaults()
+    employees, both, individual = cfg.modes[0].capsules[:3]
+    employees.h5_group_visible = both.h5_group_visible = True
+    both.h5_allowlist = ["13800138000"]
+    individual.h5_allowlist = ["other"]
+    repo = server.services.settings_repo
+    calls = []
+
+    async def check(self, url, **kwargs):
+        assert url == "https://szmgapi.szmg.com.cn/app/user/checkGroupUser"
+        assert kwargs["json"] == {"tenantId": "ysz", "token": "sdk", "uid": "123"}
+        calls.append(url)
+        if len(calls) == 3:
+            raise httpx.ReadTimeout("timeout")
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"code": 200, "data": {"isGroupUser": len(calls) == 1}},
+        )
+
+    from unittest.mock import patch
+
+    async def login():
+        post = c.post
+        with patch.object(httpx.AsyncClient, "post", check):
+            result = await post("/api/auth/dyxz/exchange", json={"token": "sdk", "uid": "123"})
+        assert result.status_code == 200
+        return {"Authorization": "Bearer " + result.json()["access_token"]}
+
+    async def visible(headers=None, path="/api/chat-starters/h5"):
+        result = await c.get(path, headers=headers)
+        assert result.status_code == 200 and "h5_group_visible" not in result.text
+        return {cap["id"] for mode in result.json()["modes"] for cap in mode["capsules"]}
+
+    save(repo, cfg, 0, publish=False)
+    await login()
+    assert not calls
+    save(repo, cfg, 1, publish=True)
+    guest = await visible(path="/api/chat-starters?surface=h5")
+    assert employees.id not in guest and both.id not in guest
+    assert employees.id in await visible(path="/api/chat-starters")
+    assert employees.id not in await visible(admin)
+    employee = await login()
+    allowed = await visible(employee)
+    assert {employees.id, both.id} <= allowed and individual.id not in allowed
+    for _ in range(2):
+        allowed = await visible(await login())
+        assert employees.id not in allowed and both.id in allowed
+    assert employees.id in await visible(employee)
+    assert len(calls) == 3

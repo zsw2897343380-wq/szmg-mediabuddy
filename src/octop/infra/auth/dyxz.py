@@ -14,13 +14,14 @@ import logging
 import os
 import re
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from email.utils import formatdate
 
 import httpx
 from cryptography.hazmat.primitives import padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
+from octop.infra.chat_starters.service import read_state
 from octop.infra.db.services import SharedServices
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.identity import User
@@ -205,6 +206,35 @@ class DyxzService:
         name = profile.get("nickname")
         return DyxzIdentity(str(member_id), mobile, name if isinstance(name, str) else None)
 
+    async def _group_employee(self, token: str, uid: str) -> bool:
+        # The group endpoint is production-only. Do not forward sandbox credentials.
+        if self.environment != "prod" or uid == "-1":
+            return False
+        published = read_state(self._services.settings_repo).published
+        if not any(
+            m.enabled and c.enabled and c.h5_group_visible
+            for m in published.modes
+            for c in m.capsules
+        ):
+            return False
+        try:
+            async with httpx.AsyncClient(timeout=3, follow_redirects=False) as client:
+                resp = await client.post(
+                    "https://szmgapi.szmg.com.cn/app/user/checkGroupUser",
+                    json={"tenantId": "ysz", "token": token, "uid": uid},
+                )
+                resp.raise_for_status()
+                body = resp.json()
+        except (httpx.HTTPError, ValueError):
+            logger.warning("First Scene group membership unavailable")
+            return False
+        return (
+            isinstance(body, dict)
+            and body.get("code") == 200
+            and isinstance(body.get("data"), dict)
+            and body["data"].get("isGroupUser") is True
+        )
+
     async def authenticate(self, *, token: str, uid: str) -> User:
         identity = await self.verify(token=token, uid=uid)
         # Separate providers allow the same verified phone to bind in each
@@ -233,4 +263,4 @@ class DyxzService:
         self._services.audit_repo.write(
             actor=user.username, action="auth.dyxz_login", target=user.username
         )
-        return user
+        return replace(user, dyxz_employee=await self._group_employee(token, uid))

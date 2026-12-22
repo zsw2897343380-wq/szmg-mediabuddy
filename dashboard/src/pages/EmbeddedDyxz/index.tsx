@@ -271,6 +271,8 @@ export default function EmbeddedDyxz() {
     const me = await embeddedDyxzApi.session(signal);
     assertActive(signal);
     setUser(me);
+    // A fresh exchange can change employee visibility even for the same account.
+    if (previous?.uid === credential.uid) starters.reload();
     identity.current = {
       ...credential,
       expiresAt: Date.now() + result.expires_in * 1000,

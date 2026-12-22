@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import Depends, Header, Query, Request
@@ -215,6 +216,8 @@ def resolve_user_from_token(
     current_password_version = int(row.password_version) if row is not None else 0
     if claim_password_version != current_password_version:
         raise OctopError(ErrorCode.AUTH_FAILED, "invalid token")
+    if purpose == PURPOSE_ACCESS and payload.get("dyxz_employee") is True:
+        return replace(user, dyxz_employee=True)
     return user
 
 
@@ -253,6 +256,7 @@ def maybe_sliding_renew_token(server: OctopServer, token: str, user: User) -> st
         uname=user.username,
         role=user.role,
         purpose=PURPOSE_ACCESS,
+        dyxz_employee=payload.get("dyxz_employee") is True,
         ttl_seconds=ttl,
         mfa_version=mfa_version,
         password_version=password_version,

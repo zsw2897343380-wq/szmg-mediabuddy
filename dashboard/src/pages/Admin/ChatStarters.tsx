@@ -240,6 +240,7 @@ export default function ChatStartersPage({
         .find((c) => c.id === editing.id);
       const capsule: StarterCapsule = {
         ...fields,
+        h5_group_visible: fields.h5_group_visible ?? false,
         h5_list_ids: fields.h5_list_ids ?? [],
         h5_allowlist: [
           ...new Set<string>(
@@ -502,8 +503,15 @@ export default function ChatStartersPage({
                                       <StarterIcon {...capsule} />{" "}
                                       {capsule.name}{" "}
                                       <Tag>
-                                        {capsule.h5_allowlist?.length ||
-                                        capsule.h5_list_ids?.length
+                                        {capsule.h5_group_visible
+                                          ? t(
+                                              capsule.h5_allowlist?.length ||
+                                                capsule.h5_list_ids?.length
+                                                ? "chatStarters.groupPlus"
+                                                : "chatStarters.groupOnly",
+                                            )
+                                          : capsule.h5_allowlist?.length ||
+                                            capsule.h5_list_ids?.length
                                           ? t("chatStarters.h5Count", {
                                               n:
                                                 capsule.h5_allowlist?.length ??
@@ -875,6 +883,14 @@ export default function ChatStartersPage({
                   }
                 />
               )}
+              <Form.Item
+                name="h5_group_visible"
+                label={t("chatStarters.groupVisible")}
+                extra={t("chatStarters.groupHelp")}
+                valuePropName="checked"
+              >
+                <Switch aria-label={t("chatStarters.groupVisible")} />
+              </Form.Item>
               <Form.Item name="h5_list_ids" label={t("audience.link")}>
                 <Select
                   mode="multiple"

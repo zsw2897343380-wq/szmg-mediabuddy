@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from dataclasses import replace
 from typing import Any, Literal
 
 from octop.infra.auth.mfa import reauth as reauth_mod
@@ -96,6 +97,7 @@ class MfaService:
             uname=user.username,
             role=user.role,
             purpose=PURPOSE_ACCESS,
+            dyxz_employee=user.dyxz_employee,
             ttl_seconds=ttl,
             mfa_version=self._mfa_version(user.id),
             password_version=self._password_version(user.id),
@@ -114,6 +116,7 @@ class MfaService:
             uname=user.username,
             role=user.role,
             purpose=PURPOSE_MFA,
+            dyxz_employee=user.dyxz_employee,
             ttl_seconds=MFA_TOKEN_TTL_SECONDS,
             mfa_version=version,
             amr=amr,
@@ -244,6 +247,8 @@ class MfaService:
         if consumed is None:
             raise OctopError(ErrorCode.MFA_INVALID, "invalid MFA challenge")
         self._s.user_repo.clear_mfa_throttle(user_id)
+        if payload.get("amr") == "dyxz" and payload.get("dyxz_employee") is True:
+            user = replace(user, dyxz_employee=True)
         token, ttl = self.mint_access_token(user)
         return {
             "access_token": token,

@@ -112,3 +112,37 @@ async def test_recovery_refused_without_verified_factor(env) -> None:
     with pytest.raises(OctopError) as ei:
         mfa.recovery_regenerate(user, reauth_token="not-a-token")
     assert ei.value.code in {ErrorCode.MFA_REAUTH_REQUIRED, ErrorCode.MFA_INVALID}
+
+
+async def test_employee_visibility_survives_first_scene_mfa_only(env):
+    from dataclasses import replace
+
+    from octop.infra.chat_starters.service import defaults, save
+
+    server, client = env
+    user = server.user_manager.get("admin")
+    secret = _enroll_totp(server, user.id, user.username)
+    config = defaults()
+    capsule = config.modes[0].capsules[0]
+    capsule.h5_group_visible = True
+    save(server.services.settings_repo, config, 0, publish=True)
+    mfa = MfaService(server.services)
+    challenge = mfa.issue_mfa_challenge(replace(user, dyxz_employee=True), amr="dyxz")
+    result = await client.post(
+        "/api/auth/mfa/verify",
+        json={
+            "mfa_token": challenge["mfa_token"],
+            "method": "totp",
+            "code": pyotp.TOTP(secret).now(),
+        },
+    )
+    assert result.status_code == 200
+    for token, visible in [
+        (result.json()["access_token"], True),
+        (mfa.mint_access_token(user)[0], False),
+    ]:
+        response = await client.get(
+            "/api/chat-starters/h5", headers={"Authorization": f"Bearer {token}"}
+        )
+        ids = {c["id"] for m in response.json()["modes"] for c in m["capsules"]}
+        assert (capsule.id in ids) is visible

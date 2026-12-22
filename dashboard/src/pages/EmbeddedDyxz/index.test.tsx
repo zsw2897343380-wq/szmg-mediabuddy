@@ -365,6 +365,23 @@ describe("embedded chat login gate", () => {
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "开始一项任务" })).toBeVisible();
   });
+  it("refreshes group visibility after a fresh login for the same user", async () => {
+    mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
+    render(<EmbeddedDyxz />);
+    expect(
+      await screen.findByRole("button", { name: /APEC专题/ }),
+    ).toBeVisible();
+    mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-2" });
+    vi.mocked(chatStartersApi.h5).mockResolvedValueOnce({
+      ...starterFixture,
+      modes: [],
+    });
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(chatStartersApi.h5).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /APEC专题/ })).toBeNull(),
+    );
+  });
   it("checks the native account when the welcome page returns to the foreground", async () => {
     render(<EmbeddedDyxz />);
     await waitFor(() => expect(mocks.silent).toHaveBeenCalledOnce());

@@ -63,7 +63,10 @@ def h5_config(
     assert server.services is not None
     mobile, matches = server.services.repos.capsule_list_repo.mobile_access(user.id)
     return service.read_state(server.services.settings_repo).published.public(
-        h5_mobile=mobile, matches=matches, h5_username=user.username
+        h5_mobile=mobile,
+        matches=matches,
+        h5_username=user.username,
+        group_employee=user.dyxz_employee,
     )
 
 
