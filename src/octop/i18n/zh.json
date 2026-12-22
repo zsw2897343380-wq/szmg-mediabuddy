@@ -1,4 +1,5 @@
 {
+  "capsule_excel": {"mobile": "手机号", "name": "姓名", "department": "部门", "remark": "备注", "row": "行号", "reason": "原因", "invalid": "手机号无效", "duplicate": "文件内重复", "long": "字段超长"},
   "library_reference": {"content": "正文", "excerpt": "节选", "source": "来源"},
   "channel_cli": {
     "invalid": "渠道字段 {field} 无效。",
@@ -701,6 +702,9 @@
     "SHARED_CATEGORY_INVALID": "请选择已配置的分类，或输入有效的分类名称。",
     "SHARED_CATEGORY_DUPLICATE": "同一层级已有同名分类。",
     "SHARED_CATEGORY_IN_USE": "该分类下有关联内容或子分类，无法删除。",
+    "CAPSULE_LIST_CONFLICT": "名称或号码重复、名单已更新或仍有关联。请刷新后检查。",
+    "CAPSULE_MOBILE_INVALID": "请输入有效的 11 位手机号。",
+    "CAPSULE_IMPORT_INVALID": "请使用模板格式的 .xlsx 文件，检查手机号列和文件大小。",
     "CAPSULE_UNAVAILABLE": "当前场景胶囊已下架或删除，请重新选择。",
     "CAPSULE_RESOURCE_UNAVAILABLE": "场景绑定的资源 {resource} 已下架、被禁用或尚未就绪，请检查后重试。",
     "FILE_STORAGE_INVALID": "文件存储配置无效，请检查模式、端点、存储桶及凭据。",

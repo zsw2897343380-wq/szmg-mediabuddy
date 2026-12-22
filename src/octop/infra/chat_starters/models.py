@@ -74,14 +74,15 @@ class Capsule(PublicCapsule):
     system_prompt: str = Field(default="", max_length=20000)
     expert_id: str = Field(default="", max_length=80)
     skill_slugs: list[Id] = Field(default_factory=list, max_length=20)
+    h5_list_ids: list[Id] = Field(default_factory=list, max_length=100)
     h5_allowlist: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]] = (
         Field(
             default_factory=list,
-            description="Exact signed-in usernames allowed to see this capsule in First Scene H5. Empty hides it.",
+            description="First Scene usernames or verified mobile numbers. No grants and no lists means public.",
         )
     )
 
-    @field_validator("h5_allowlist")
+    @field_validator("h5_allowlist", "h5_list_ids")
     @classmethod
     def unique_usernames(cls, names: list[str]) -> list[str]:
         return list(dict.fromkeys(names))
@@ -136,18 +137,35 @@ class StarterConfig(PublicConfig):
             raise ValueError("At least one mode must be enabled")
         return self
 
-    def public(self, *, h5_username: str | None = None) -> PublicConfig:
+    def public(
+        self,
+        *,
+        h5_username: str | None = None,
+        h5_mobile: str = "",
+        matches: set[str] | frozenset[str] = frozenset(),
+    ) -> PublicConfig:
         data = self.model_dump()
         data["modes"] = [m for m in data["modes"] if m["enabled"]]
         for mode in data["modes"]:
             mode["capsules"] = [
                 c
                 for c in mode["capsules"]
-                if c["enabled"] and (h5_username is None or h5_username in c["h5_allowlist"])
+                if c["enabled"]
+                and (
+                    h5_username is None
+                    or (not c["h5_allowlist"] and not c["h5_list_ids"])
+                    or bool(h5_username)
+                    and (
+                        h5_username in c["h5_allowlist"]
+                        or h5_mobile in c["h5_allowlist"]
+                        or not matches.isdisjoint(c["h5_list_ids"])
+                    )
+                )
             ]
             if not any(c["id"] == mode["default_capsule_id"] for c in mode["capsules"]):
                 mode["default_capsule_id"] = ""
             for capsule in mode["capsules"]:
+                capsule.pop("h5_list_ids")
                 capsule.pop("h5_allowlist")
                 capsule.pop("system_prompt")
                 capsule.pop("expert_id")

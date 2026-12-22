@@ -1,5 +1,7 @@
 """Chat starter public projection and permission-controlled publication."""
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, Response
 from pydantic import Field, field_validator
 
@@ -59,8 +61,9 @@ def h5_config(
 ) -> PublicConfig:
     response.headers["Cache-Control"] = "private, no-store"
     assert server.services is not None
+    mobile, matches = server.services.repos.capsule_list_repo.mobile_access(user.id)
     return service.read_state(server.services.settings_repo).published.public(
-        h5_username=user.username
+        h5_mobile=mobile, matches=matches, h5_username=user.username
     )
 
 
@@ -69,11 +72,17 @@ def h5_config(
     response_model=PublicConfig,
     summary="Published chat modes, capsules and templates",
 )
-def public_config(response: Response, server: OctopServer = Depends(get_server)) -> PublicConfig:
+def public_config(
+    response: Response,
+    surface: Literal["desktop", "h5"] = "desktop",
+    server: OctopServer = Depends(get_server),
+) -> PublicConfig:
     """Anonymous welcome-page data. Internal system instructions are never included."""
     response.headers["Cache-Control"] = "no-store"
     assert server.services is not None
-    return service.read_state(server.services.settings_repo).published.public()
+    return service.read_state(server.services.settings_repo).published.public(
+        h5_username="" if surface == "h5" else None
+    )
 
 
 @router.get(
@@ -103,9 +112,17 @@ def defaults() -> StarterConfig:
     response_model=StarterState,
     summary="Save a draft without changing the chat pages",
 )
-def draft(body: SaveStarter, server: OctopServer = Depends(get_server)) -> StarterState:
+def draft(
+    body: SaveStarter, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> StarterState:
     assert server.services is not None
-    return service.save(server.services.settings_repo, body.config, body.revision, publish=False)
+    return service.save(
+        server.services.settings_repo,
+        body.config,
+        body.revision,
+        actor=f"user:{user.id}",
+        publish=False,
+    )
 
 
 @router.post(
@@ -114,7 +131,15 @@ def draft(body: SaveStarter, server: OctopServer = Depends(get_server)) -> Start
     response_model=StarterState,
     summary="Publish chat starters to both dashboard and embedded H5",
 )
-def publish(body: SaveStarter, server: OctopServer = Depends(get_server)) -> StarterState:
+def publish(
+    body: SaveStarter, user: User = Depends(current_user), server: OctopServer = Depends(get_server)
+) -> StarterState:
     assert server.services is not None
     bindings.validate_publication(server.services, body.config)
-    return service.save(server.services.settings_repo, body.config, body.revision, publish=True)
+    return service.save(
+        server.services.settings_repo,
+        body.config,
+        body.revision,
+        actor=f"user:{user.id}",
+        publish=True,
+    )

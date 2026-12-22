@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from octop.infra.db.pool import DatabasePool
+from octop.infra.db.repos._base import now_ts
 from octop.infra.db.repos.secrets import put_secret
 
 
@@ -37,7 +38,15 @@ class SettingsRepo:
         with self._db.transaction() as conn:
             conn.execute("DELETE FROM settings WHERE key = ?", (key,))
 
-    def compare_and_set(self, key: str, expected: str | None, value: str) -> bool:
+    def compare_and_set(
+        self,
+        key: str,
+        expected: str | None,
+        value: str,
+        *,
+        audit: tuple[str, str] | None = None,
+        capsule_bindings: list[tuple[str, str, str]] | None = None,
+    ) -> bool:
         """Atomically reject a stale configuration editor on SQLite and PostgreSQL."""
         with self._db.transaction() as conn:
             if expected is None:
@@ -50,7 +59,28 @@ class SettingsRepo:
                     "UPDATE settings SET value = ? WHERE key = ? AND value = ?",
                     (value, key, expected),
                 )
-            return bool(result.rowcount == 1)
+            if result.rowcount != 1:
+                return False
+            if capsule_bindings is not None:
+                lock = " FOR UPDATE" if self._db.dialect == "postgresql" else ""
+                for wid in sorted({b[2] for b in capsule_bindings}):
+                    if not conn.execute(
+                        "SELECT whitelist_id FROM capsule_whitelists WHERE whitelist_id=?" + lock,
+                        (wid,),
+                    ).fetchone():
+                        raise LookupError
+                conn.execute("DELETE FROM capsule_whitelist_bindings")
+                if capsule_bindings:
+                    conn.executemany(
+                        "INSERT INTO capsule_whitelist_bindings(stage,capsule_id,whitelist_id) VALUES(?,?,?)",
+                        capsule_bindings,
+                    )
+            if audit:
+                conn.execute(
+                    "INSERT INTO audit_log(ts,actor,action,target) VALUES(?,?,?,?)",
+                    (now_ts(), *audit, key),
+                )
+            return True
 
     def get_active_model(self) -> tuple[str, str]:
         """Return (provider_name, model_id); empty strings if not set."""

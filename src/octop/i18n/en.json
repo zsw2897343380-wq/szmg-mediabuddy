@@ -1,4 +1,5 @@
 {
+  "capsule_excel": {"mobile": "Mobile", "name": "Name", "department": "Department", "remark": "Notes", "row": "Row", "reason": "Reason", "invalid": "Invalid mobile", "duplicate": "Duplicate in file", "long": "Field too long"},
   "library_reference": {"content": "Content", "excerpt": "Excerpt", "source": "Source"},
   "channel_cli": {
     "invalid": "Invalid channel field {field}.",
@@ -701,6 +702,9 @@
     "SHARED_CATEGORY_INVALID": "Select a configured category or enter a valid category name.",
     "SHARED_CATEGORY_DUPLICATE": "A category with this name already exists at this level.",
     "SHARED_CATEGORY_IN_USE": "This category contains content or subcategories and cannot be deleted.",
+    "CAPSULE_LIST_CONFLICT": "Duplicate name or mobile, stale list or active binding. Refresh and check the list.",
+    "CAPSULE_MOBILE_INVALID": "Enter a valid 11-digit mobile number.",
+    "CAPSULE_IMPORT_INVALID": "Use an .xlsx file with the template headers and check its size.",
     "CAPSULE_UNAVAILABLE": "This capsule is no longer available. Please select another.",
     "CAPSULE_RESOURCE_UNAVAILABLE": "Capsule resource {resource} is unpublished, disabled or not ready. Check it and retry.",
     "FILE_STORAGE_INVALID": "Invalid file storage configuration. Check mode, endpoint, bucket and credentials.",

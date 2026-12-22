@@ -17,6 +17,7 @@ from octop.infra.db.repos.audit import AuditRepo
 from octop.infra.db.repos.auth_challenges import AuthChallengeRepo
 from octop.infra.db.repos.backends import BackendRepo
 from octop.infra.db.repos.bridge_connections import BridgeConnectionRepo
+from octop.infra.db.repos.capsule_lists import CapsuleListRepo
 from octop.infra.db.repos.care_push import CarePushRepo
 from octop.infra.db.repos.channels import ChannelRepo
 from octop.infra.db.repos.connectors import ConnectorRepo
@@ -76,6 +77,7 @@ class RepoBundle:
     thread_share_repo: ThreadShareRepo
     trajectory_event_repo: TrajectoryEventRepo
     secret_repo: SecretRepo
+    capsule_list_repo: CapsuleListRepo
     audit_repo: AuditRepo
     usage_repo: UsageRepo
     settings_repo: SettingsRepo
@@ -125,6 +127,7 @@ class RepoBundle:
             thread_share_repo=ThreadShareRepo(db),
             trajectory_event_repo=TrajectoryEventRepo(db),
             secret_repo=secret_repo,
+            capsule_list_repo=CapsuleListRepo(db),
             audit_repo=AuditRepo(db),
             usage_repo=UsageRepo(db),
             settings_repo=SettingsRepo(db),

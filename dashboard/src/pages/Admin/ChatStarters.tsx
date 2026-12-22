@@ -31,6 +31,8 @@ import { useCurrentUser } from "../../hooks/useCurrentUser";
 import { userCan } from "../../utils/permissions";
 import styles from "./ChatStarters.module.less";
 import StarterIcon from "../../components/StarterIcon";
+import CapsuleLists from "./CapsuleLists";
+import { listsApi, type Audience } from "../../api/modules/capsuleLists";
 import CapsuleIconUpload from "./CapsuleIconUpload";
 import MenuSortList from "./MenuSortList";
 
@@ -70,6 +72,14 @@ export default function ChatStartersPage({
     experts: [],
     skills: [],
   });
+  const [lists, setLists] = useState<Audience[]>([]);
+  async function refreshLists() {
+    try {
+      setLists(await listsApi.all());
+    } catch (e) {
+      setError(apiErrorMessage(e, t("chatStarters.loadFailed"), t));
+    }
+  }
   const [resourceError, setResourceError] = useState("");
   const [resourceReload, setResourceReload] = useState(0);
   const [dirty, setDirty] = useState(false);
@@ -160,6 +170,7 @@ export default function ChatStartersPage({
       const data = await chatStartersApi.save(config, state.revision, publish);
       setState(data);
       setConfig(data.draft);
+      void refreshLists();
       setDirty(false);
       setStatus(t(publish ? "chatStarters.published" : "chatStarters.saved"));
     } catch (e) {
@@ -183,6 +194,7 @@ export default function ChatStartersPage({
     setEditing({ kind: "mode", modeId: item.id, id: item.id, fresh: !mode });
   };
   const openCapsule = (modeId: string, capsule?: StarterCapsule) => {
+    void refreshLists();
     const item = capsule ?? {
       id: id(),
       name: "",
@@ -228,6 +240,7 @@ export default function ChatStartersPage({
         .find((c) => c.id === editing.id);
       const capsule: StarterCapsule = {
         ...fields,
+        h5_list_ids: fields.h5_list_ids ?? [],
         h5_allowlist: [
           ...new Set<string>(
             (fields.h5_allowlist ?? [])
@@ -315,13 +328,22 @@ export default function ChatStartersPage({
     editing?.kind === "capsule"
       ? config?.modes.flatMap((mode) =>
           mode.capsules.flatMap((c) => {
-            const names = c.h5_allowlist;
-            if (c.id === editing.id || !names?.length) return [];
+            const names = c.h5_allowlist ?? [];
+            const listIds = c.h5_list_ids ?? [];
+            if (c.id === editing.id || (!names.length && !listIds.length))
+              return [];
             return [
               {
                 value: c.id,
-                label: mode.name + " / " + c.name + " (" + names.length + ")",
+                label:
+                  mode.name +
+                  " / " +
+                  c.name +
+                  " (" +
+                  (names.length + listIds.length) +
+                  ")",
                 names,
+                listIds,
               },
             ];
           }),
@@ -330,6 +352,11 @@ export default function ChatStartersPage({
   const source = sources.find((s) => s.value === copySource);
   function copyAllowlist(merge: boolean) {
     if (!source) return;
+    const ids: string[] = form.getFieldValue("h5_list_ids") ?? [];
+    form.setFieldValue(
+      "h5_list_ids",
+      merge ? [...new Set([...ids, ...source.listIds])] : [...source.listIds],
+    );
     const existing: string[] = form.getFieldValue("h5_allowlist") ?? [];
     form.setFieldValue(
       "h5_allowlist",
@@ -393,6 +420,9 @@ export default function ChatStartersPage({
         </Space>
         {config && (
           <Tabs
+            onChange={(key) => {
+              if (key === "lists") void refreshLists();
+            }}
             items={[
               {
                 key: "capsules",
@@ -472,9 +502,15 @@ export default function ChatStartersPage({
                                       <StarterIcon {...capsule} />{" "}
                                       {capsule.name}{" "}
                                       <Tag>
-                                        {capsule.h5_allowlist?.length
+                                        {capsule.h5_allowlist?.length ||
+                                        capsule.h5_list_ids?.length
                                           ? t("chatStarters.h5Count", {
-                                              n: capsule.h5_allowlist.length,
+                                              n:
+                                                capsule.h5_allowlist?.length ??
+                                                0,
+                                              lists:
+                                                capsule.h5_list_ids?.length ??
+                                                0,
                                             })
                                           : t("chatStarters.h5Hidden")}
                                       </Tag>
@@ -664,6 +700,11 @@ export default function ChatStartersPage({
                 ),
               },
               {
+                key: "lists",
+                label: t("audience.title"),
+                children: <CapsuleLists lists={lists} refresh={refreshLists} />,
+              },
+              {
                 key: "preview",
                 label: t("chatStarters.preview"),
                 children: (
@@ -834,6 +875,22 @@ export default function ChatStartersPage({
                   }
                 />
               )}
+              <Form.Item name="h5_list_ids" label={t("audience.link")}>
+                <Select
+                  mode="multiple"
+                  allowClear
+                  optionFilterProp="label"
+                  options={lists.map((l) => ({
+                    value: l.whitelist_id,
+                    label:
+                      l.name +
+                      " (" +
+                      l.total +
+                      ")" +
+                      (l.enabled ? "" : t("audience.pausedLabel")),
+                  }))}
+                />
+              </Form.Item>
               <Form.Item
                 name="h5_allowlist"
                 label={t("chatStarters.h5Allowlist")}

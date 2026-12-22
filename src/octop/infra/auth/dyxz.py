@@ -228,6 +228,7 @@ class DyxzService:
             mobile=identity.mobile,
             display_name=identity.display_name,
         )
+        self._services.repos.capsule_list_repo.verify_mobile(user.id, identity.mobile)
         self._services.user_repo.touch_last_login(user.id)
         self._services.audit_repo.write(
             actor=user.username, action="auth.dyxz_login", target=user.username

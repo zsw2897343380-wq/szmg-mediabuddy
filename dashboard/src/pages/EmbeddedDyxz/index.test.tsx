@@ -52,7 +52,7 @@ vi.mock("../../hooks/useClientMenus", () => ({
 }));
 vi.mock("../../api/modules/chatStarters", () => ({
   chatStartersApi: {
-    published: vi.fn(),
+    published: vi.fn(async () => ({ ...starterFixture, modes: [] })),
     h5: vi.fn(async () => starterFixture),
   },
 }));
@@ -354,12 +354,15 @@ describe("embedded chat login gate", () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
-  it("hides all H5 entries from guests and never uses the desktop feed", async () => {
+  it("shows unrestricted capsules from the guest H5 feed", async () => {
+    vi.mocked(chatStartersApi.published).mockResolvedValueOnce(starterFixture);
     render(<EmbeddedDyxz />);
     await waitFor(() => expect(mocks.silent).toHaveBeenCalled());
     expect(chatStartersApi.h5).not.toHaveBeenCalled();
-    expect(chatStartersApi.published).not.toHaveBeenCalled();
-    expect(screen.queryByRole("button", { name: /APEC专题/ })).toBeNull();
+    expect(chatStartersApi.published).toHaveBeenCalledWith("h5");
+    expect(
+      await screen.findByRole("button", { name: /APEC专题/ }),
+    ).toBeVisible();
     expect(screen.getByRole("button", { name: "开始一项任务" })).toBeVisible();
   });
   it("checks the native account when the welcome page returns to the foreground", async () => {

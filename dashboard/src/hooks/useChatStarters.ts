@@ -36,12 +36,13 @@ export function useChatStarters(key = "", h5Username?: string | null) {
     setError("");
     if (h5Username !== undefined) {
       setLoaded(undefined);
-      if (!h5Username) return;
     }
     const feed =
       h5Username === undefined
         ? chatStartersApi.published()
-        : chatStartersApi.h5();
+        : h5Username
+        ? chatStartersApi.h5()
+        : chatStartersApi.published("h5");
     feed
       .then((data) => {
         if (active) setLoaded({ username: h5Username, data });

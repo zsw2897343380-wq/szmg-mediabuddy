@@ -23,6 +23,7 @@ _DENIED_PREFIXES = (
     "/api/auth/",
     "/api/setup",
     "/api/internal/",
+    "/api/admin/chat-starters",
     "/api/admin/security",
     "/api/admin/tls",
     "/api/terminal",

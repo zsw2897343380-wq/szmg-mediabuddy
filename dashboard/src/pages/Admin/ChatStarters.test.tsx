@@ -19,6 +19,9 @@ vi.mock("../../utils/permissions", () => ({ userCan: () => true }));
 vi.mock("../../layouts/PageShell", () => ({
   default: ({ children }: { children: React.ReactNode }) => children,
 }));
+vi.mock("../../api/modules/capsuleLists", () => ({
+  listsApi: { all: async () => [] },
+}));
 vi.mock("../../api/modules/chatStarters", () => ({
   chatStartersApi: { management: vi.fn(), resources: vi.fn(), save: vi.fn() },
 }));
@@ -97,6 +100,7 @@ describe("H5 allowlist copy", () => {
       const draft = structuredClone(starterFixture);
       draft.modes[0].capsules[0].h5_allowlist = ["alice", "bob"];
       draft.modes[1].capsules[0].h5_allowlist = ["bob", "chen"];
+      draft.modes[1].capsules[0].h5_list_ids = ["news"];
       vi.mocked(chatStartersApi.management).mockResolvedValueOnce({
         revision: 0,
         published_at: null,
@@ -113,7 +117,7 @@ describe("H5 allowlist copy", () => {
       });
       fireEvent.mouseDown(picker);
       expect(screen.queryByText("媒体助理 / 深圳动态 (2)")).toBeNull();
-      fireEvent.click(await screen.findByText("新闻采编 / 稿件写作 (2)"));
+      fireEvent.click(await screen.findByText("新闻采编 / 稿件写作 (3)"));
       if (merge) fireEvent.click(dialog.getByText("chatStarters.mergeList"));
       else {
         fireEvent.click(dialog.getByText("chatStarters.replaceList"));
@@ -138,6 +142,7 @@ describe("H5 allowlist copy", () => {
       );
       await waitFor(() => expect(chatStartersApi.save).toHaveBeenCalled());
       const modes = vi.mocked(chatStartersApi.save).mock.calls[0][0].modes;
+      expect(modes[0].capsules[0].h5_list_ids).toEqual(["news"]);
       expect(modes[0].capsules[0].h5_allowlist).toEqual(
         merge ? ["alice", "bob", "chen"] : ["bob", "chen"],
       );

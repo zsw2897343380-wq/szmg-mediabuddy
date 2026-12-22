@@ -31,7 +31,12 @@ def read_state(repo: SettingsRepo) -> StarterState:
 
 
 def save(
-    repo: SettingsRepo, config: StarterConfig, revision: int, *, publish: bool
+    repo: SettingsRepo,
+    config: StarterConfig,
+    revision: int,
+    *,
+    publish: bool,
+    actor: str | None = None,
 ) -> StarterState:
     config = StarterConfig.model_validate(config.model_dump())
     raw = repo.get(KEY)
@@ -47,7 +52,26 @@ def save(
     if publish:
         state.published = config.model_copy(deep=True)
         state.published_at = datetime.now(UTC).isoformat()
-    if not repo.compare_and_set(KEY, raw, state.model_dump_json()):
+    links = [
+        (stage, c.id, wid)
+        for stage, cfg in (("draft", state.draft), ("published", state.published))
+        for m in cfg.modes
+        for c in m.capsules
+        for wid in c.h5_list_ids
+    ]
+    try:
+        saved = repo.compare_and_set(
+            KEY,
+            raw,
+            state.model_dump_json(),
+            capsule_bindings=links,
+            audit=(actor, "capsule_list.publish" if publish else "capsule_list.draft")
+            if actor
+            else None,
+        )
+    except LookupError as exc:
+        raise OctopError.localized(ErrorCode.CONFIG_CONFLICT) from exc
+    if not saved:
         raise OctopError.localized(ErrorCode.CONFIG_CONFLICT, status=409)
     return state
 

@@ -15,6 +15,7 @@ export interface StarterCapsule {
   icon: string;
   enabled: boolean;
   h5_url?: string;
+  h5_list_ids?: string[];
   h5_allowlist?: string[];
   templates: StarterTemplate[];
   system_prompt?: string;
@@ -64,11 +65,16 @@ export const chatStartersApi = {
     }),
   // Public welcome data must not be cancelled when native login rotates the
   // embedded session. No identity or private configuration travels here.
-  published: async (): Promise<StarterConfig> => {
-    const response = await fetch(getApiUrl("/chat-starters"), {
-      cache: "no-store",
-      credentials: "omit",
-    });
+  published: async (surface?: "h5"): Promise<StarterConfig> => {
+    const response = await fetch(
+      getApiUrl(
+        surface === "h5" ? "/chat-starters?surface=h5" : "/chat-starters",
+      ),
+      {
+        cache: "no-store",
+        credentials: "omit",
+      },
+    );
     if (!response.ok) throw new Error(`Request failed: ${response.status}`);
     return response.json();
   },

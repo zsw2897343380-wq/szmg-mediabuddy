@@ -196,7 +196,12 @@ def test_management_permission_and_anonymous_projection(repo: SettingsRepo) -> N
     app = FastAPI()
     app.include_router(router, prefix="/api")
     app.dependency_overrides[get_server] = lambda: SimpleNamespace(
-        services=SimpleNamespace(settings_repo=repo)
+        services=SimpleNamespace(
+            settings_repo=repo,
+            repos=SimpleNamespace(
+                capsule_list_repo=SimpleNamespace(mobile_access=lambda uid: ("", set()))
+            ),
+        )
     )
     user = User(id=1, username="test", role=Role.USER, display_name=None, permissions=[])
     app.dependency_overrides[current_user] = lambda: user
@@ -297,7 +302,10 @@ def test_link_publication_ignores_dormant_expert_and_skill_bindings() -> None:
 
 def test_h5_allowlist_projects_only_published_entries_for_session(repo: SettingsRepo) -> None:
     config = defaults()
-    assert not config.public(h5_username="test").modes
+    assert config.public(h5_username="test").modes
+    for mode in config.modes:
+        for cap in mode.capsules:
+            cap.h5_allowlist = ["nobody"]
     mode = config.modes[0]
     first, second, third = mode.capsules[:3]
     first.h5_allowlist = [" alice ", "alice"]
@@ -308,12 +316,17 @@ def test_h5_allowlist_projects_only_published_entries_for_session(repo: Settings
     mode.default_capsule_id = first.id
     state = save(repo, config, 0, publish=False)
     assert state.draft.modes[0].capsules[0].h5_allowlist == ["alice"]
-    assert not read_state(repo).published.public(h5_username="alice").modes
+    assert read_state(repo).published.public(h5_username="alice").modes
     save(repo, config, state.revision, publish=True)
     app = FastAPI()
     app.include_router(router, prefix="/api")
     app.dependency_overrides[get_server] = lambda: SimpleNamespace(
-        services=SimpleNamespace(settings_repo=repo)
+        services=SimpleNamespace(
+            settings_repo=repo,
+            repos=SimpleNamespace(
+                capsule_list_repo=SimpleNamespace(mobile_access=lambda uid: ("", set()))
+            ),
+        )
     )
     user = User(id=1, username="bob", role=Role.ADMIN, display_name="alice")
     app.dependency_overrides[current_user] = lambda: user
