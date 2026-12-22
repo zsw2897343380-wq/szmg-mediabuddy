@@ -82,6 +82,8 @@ export async function initialSession(
 ): Promise<SessionInfo> {
   const current = () => getSessionInfo(env.apiBaseUrl, env.clientId);
   if (!env.useLocalDemo) return current();
+  // Never reuse another Octop user's workshop login, even on localhost.
+  requireFreshSession();
   let required = true;
   try {
     const response = await fetch("/extensions/media-buddy/login-policy", {
@@ -101,22 +103,47 @@ export async function initialSession(
   } catch {
     // Storage may be disabled in the WebView.
   }
-  if (required || grant) requireFreshSession();
-  if (required) {
-    return current();
-  }
-  const cached = current();
-  if (cached.authenticated) return cached;
+  if (required) return current();
+  if (!grant) grant = await dashboardGrant(signal);
+  if (!grant) return current();
   return (await loginLocalDemo(signal, grant)) ?? current();
+}
+
+// Direct dashboard links and reloads have no capsule click to prepare a grant.
+// Embedded H5 and picker frames must only use the launching page's grant.
+async function dashboardGrant(signal: AbortSignal): Promise<string | null> {
+  if (window.self !== window.top) return null;
+  const query = new URLSearchParams(window.location.search);
+  if (
+    query.has("picker") ||
+    (query.has("chat") && query.get("chat") !== "dashboard")
+  )
+    return null;
+  const token =
+    window.localStorage.getItem("auth_token") ||
+    window.sessionStorage?.getItem("auth_token");
+  if (!token) return null;
+  const response = await fetch("/api/media-buddy/session-grant", {
+    method: "POST",
+    mode: "same-origin",
+    redirect: "error",
+    cache: "no-store",
+    headers: { Authorization: "Bearer " + token },
+    signal,
+  });
+  if (!response.ok) return null;
+  const { grant } = await response.json();
+  return typeof grant === "string" ? grant : null;
 }
 
 async function loginLocalDemo(
   signal: AbortSignal,
-  grant: string | null,
+  grant: string,
 ): Promise<SessionInfo | null> {
   const response = await fetch("/extensions/media-buddy/session", {
     method: "POST",
-    headers: grant ? { "X-Media-Grant": grant } : undefined,
+    headers: { "X-Media-Grant": grant },
+    redirect: "error",
     cache: "no-store",
     signal,
   });

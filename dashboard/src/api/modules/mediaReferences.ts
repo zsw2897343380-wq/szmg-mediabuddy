@@ -1,4 +1,4 @@
-import { request } from "../request";
+import { getAuthToken, request } from "../request";
 import type { ReferenceKind } from "../../utils/referenceCatalog";
 
 export interface MediaSnapshot {
@@ -30,6 +30,7 @@ export function claimMediaReference(id: string, signal: AbortSignal) {
 export async function prepareMediaSession() {
   const key = "mediabuddy.session-grant";
   sessionStorage.removeItem(key);
+  if (!getAuthToken()) return;
   const { grant } = await request<{ grant: string | null }>(
     "/media-buddy/session-grant",
     { method: "POST", cache: "no-store" },

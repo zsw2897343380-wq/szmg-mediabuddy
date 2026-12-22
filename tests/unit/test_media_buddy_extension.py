@@ -12,7 +12,7 @@ from octop.extensions import media_buddy
 from octop.extensions.media_buddy import gateway, session
 
 
-def test_demo_session_only_accepts_same_origin_loopback(monkeypatch: MonkeyPatch) -> None:
+def test_loopback_also_requires_authenticated_grant(monkeypatch: MonkeyPatch) -> None:
     async def sign_in(username: str, password: str) -> dict[str, Any]:
         assert (username, password) == ("local-demo", "local-password")
         return {"access_token": "demo-token", "expire_in": 60, "username": username}
@@ -23,14 +23,22 @@ def test_demo_session_only_accepts_same_origin_loopback(monkeypatch: MonkeyPatch
     monkeypatch.setattr(session, "login_demo_account", sign_in)
 
     app = FastAPI()
+    from octop.api.deps import current_user
+
+    session.mount_session_grants(app)
     app.get("/policy")(session.login_policy)
     app.post("/session")(session.local_demo_session)
     origin = "http://127.0.0.1:18765"
     with TestClient(app, base_url=origin, client=("127.0.0.1", 12345)) as browser:
+        assert browser.post("/session", headers={"Origin": origin}).status_code == 404
+        app.dependency_overrides[current_user] = lambda: object()
+        grant = browser.post("/api/media-buddy/session-grant").json()["grant"]
+        browser.headers["X-Media-Grant"] = grant
         unauthorized = browser.post("/session", headers={"Origin": "http://localhost:3000"})
         assert unauthorized.status_code == 404
         authorized = browser.post("/session", headers={"Origin": origin})
         assert authorized.status_code == 200
+        assert browser.post("/session", headers={"Origin": origin}).status_code == 404
         assert authorized.headers["Cache-Control"] == "no-store"
         assert authorized.json()["access_token"] == "demo-token"
         assert "local-password" not in authorized.text

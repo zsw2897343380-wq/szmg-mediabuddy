@@ -11,6 +11,7 @@ beforeEach(() => {
   request.mockReset();
   const entries = new Map<string, string>();
   vi.stubGlobal("window", {
+    location: { search: "" },
     localStorage: {
       getItem: (key: string) => entries.get(key) ?? null,
       setItem: (key: string, value: string) => entries.set(key, value),
@@ -21,23 +22,37 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-it("uses the local session by default and rechecks policy before reusing it", async () => {
+it("validates direct dashboard visits and never reuses cached business sessions", async () => {
   const { initialSession } = await import("./auth.api");
+  window.localStorage.setItem("auth_token", "dashboard");
   request
     .mockResolvedValueOnce(Response.json({ require_login: false }))
+    .mockResolvedValueOnce(Response.json({ grant: "once" }))
     .mockResolvedValueOnce(
       Response.json({ access_token: "token", username: "demo" }),
     )
     .mockResolvedValueOnce(Response.json({ require_login: false }));
   const signal = new AbortController().signal;
   expect((await initialSession(signal)).username).toBe("demo");
-  expect((await initialSession(signal)).authenticated).toBe(true);
-  expect(request.mock.calls.map((call) => call[0])).toEqual([
-    "/extensions/media-buddy/login-policy",
-    "/extensions/media-buddy/session",
-    "/extensions/media-buddy/login-policy",
-  ]);
+  expect(request.mock.calls[1][0]).toBe("/api/media-buddy/session-grant");
+  expect(request.mock.calls[2][1].headers).toEqual({ "X-Media-Grant": "once" });
+  window.localStorage.removeItem("auth_token");
+  expect((await initialSession(signal)).authenticated).toBe(false);
+  expect(request).toHaveBeenCalledTimes(4);
 });
+it.each(["?chat=embedded", "?picker=1"])(
+  "never borrows dashboard login for %s",
+  async (search) => {
+    const { initialSession } = await import("./auth.api");
+    window.location.search = search;
+    window.localStorage.setItem("auth_token", "dashboard");
+    request.mockResolvedValueOnce(Response.json({ require_login: false }));
+    expect(
+      (await initialSession(new AbortController().signal)).authenticated,
+    ).toBe(false);
+    expect(request).toHaveBeenCalledTimes(1);
+  },
+);
 
 it.each([true, null])(
   "avoids cached credentials and demo exchange when policy requires login or fails (%s)",

@@ -23,6 +23,7 @@ _DENIED_PREFIXES = (
     "/api/auth/",
     "/api/setup",
     "/api/internal/",
+    "/api/media-buddy/session-grant",
     "/api/admin/chat-starters",
     "/api/admin/security",
     "/api/admin/tls",

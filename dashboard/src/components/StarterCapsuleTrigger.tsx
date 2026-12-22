@@ -52,10 +52,7 @@ export default function StarterCapsuleTrigger({
       <a
         href={href}
         onClick={
-          mediaBuddy &&
-          !["127.0.0.1", "localhost", "[::1]"].includes(
-            window.location.hostname,
-          )
+          mediaBuddy
             ? async (event) => {
                 if (
                   event.ctrlKey ||

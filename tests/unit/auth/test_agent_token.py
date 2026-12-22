@@ -58,6 +58,7 @@ async def srv(tmp_path: Path):
         ("DELETE", "/api/agents/a1", True),
         ("GET", "/api/auth/me", True),
         ("POST", "/api/auth/login", False),
+        ("POST", "/api/media-buddy/session-grant", False),
         ("GET", "/api/auth/mfa/status", False),
         ("POST", "/api/auth/me", False),
         ("POST", "/api/setup/finish", False),

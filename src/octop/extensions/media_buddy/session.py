@@ -27,7 +27,6 @@ _PUBLIC_KEY = (
     "7Zcx8NTHIoaE8LChqhE3lkUKk9xyTTiGfskgpn4uPZXiPMKD/GphtMl5mIr1yxw6r+d2rHs2mYRT4rKWXecsJFTA"
     "1uXxCvs69lM44TMBWvJR5qfhXPnMj3yXSQIDAQAB"
 )
-_LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 
 
 async def login_demo_account(username: str, password: str) -> dict[str, Any]:
@@ -130,23 +129,13 @@ def mount_session_grants(app: FastAPI) -> None:
 async def local_demo_session(request: Request) -> JSONResponse:
     if not same_origin(request):
         raise HTTPException(status_code=404)
+    grants: dict[str, float] = getattr(request.app.state, "media_grants", {})
+    key = request.headers.get("x-media-grant", "")
+    if grants.pop(key, 0) <= time.monotonic():
+        raise HTTPException(status_code=404)
     credentials = demo_credentials()
     if not credentials:
         raise HTTPException(status_code=404)
-
-    local = (
-        request.url.hostname in _LOOPBACK
-        and request.client
-        and request.client.host in _LOOPBACK
-        and request.headers.get("origin") == str(request.base_url).rstrip("/")
-        and not request.headers.get("x-forwarded-host")
-        and not request.headers.get("x-forwarded-for")
-    )
-    if not local:
-        grants: dict[str, float] = getattr(request.app.state, "media_grants", {})
-        key = request.headers.get("x-media-grant", "")
-        if grants.pop(key, 0) <= time.monotonic():
-            raise HTTPException(status_code=404)
 
     try:
         data = await login_demo_account(*credentials)
