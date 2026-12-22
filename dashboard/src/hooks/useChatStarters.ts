@@ -6,7 +6,7 @@ import {
 } from "../api/modules/chatStarters";
 import { apiErrorMessage } from "../utils/apiError";
 
-// undefined selects the desktop feed. An anonymous H5 session never falls back to it.
+// undefined selects desktop. H5 waits for a verified identity.
 export function useChatStarters(key = "", h5Username?: string | null) {
   const conversationKey = JSON.stringify([key, h5Username]);
   const { t, i18n } = useTranslation();
@@ -37,12 +37,11 @@ export function useChatStarters(key = "", h5Username?: string | null) {
     if (h5Username !== undefined) {
       setLoaded(undefined);
     }
+    if (h5Username === null) return;
     const feed =
       h5Username === undefined
         ? chatStartersApi.published()
-        : h5Username
-        ? chatStartersApi.h5()
-        : chatStartersApi.published("h5");
+        : chatStartersApi.h5();
     feed
       .then((data) => {
         if (active) setLoaded({ username: h5Username, data });

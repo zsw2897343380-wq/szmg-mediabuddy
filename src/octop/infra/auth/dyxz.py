@@ -137,6 +137,14 @@ class DyxzService:
     def environment(self) -> str:
         return self._config.environment
 
+    async def browser_guest(self) -> User:
+        if not self.enabled or os.getenv("OCTOP_DYXZ_GUEST_ENABLED", "").strip().lower() not in {
+            "1",
+            "true",
+        }:
+            raise OctopError.localized(ErrorCode.FORBIDDEN)
+        return await self._users.h5_guest()
+
     async def verify(self, *, token: str, uid: str) -> DyxzIdentity:
         if not self.enabled:
             raise OctopError.localized(ErrorCode.DYXZ_NOT_CONFIGURED)

@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   document: vi.fn(),
   native: vi.fn(),
   silent: vi.fn(),
+  guest: vi.fn(),
   exchange: vi.fn(),
   agent: vi.fn(),
   create: vi.fn(),
@@ -72,7 +73,7 @@ vi.mock("../../api/modules/referenceSources", () => ({
   referenceSources: { document: mocks.document },
 }));
 vi.mock("../../api/modules/dyxz", () => ({
-  dyxzApi: { exchange: mocks.exchange },
+  dyxzApi: { exchange: mocks.exchange, guest: mocks.guest },
 }));
 vi.mock("../../api/modules/embeddedDyxz", () => ({
   embeddedDyxzApi: { defaultAgent: mocks.agent, session: mocks.session },
@@ -151,6 +152,7 @@ function EmbeddedDyxz({ path = "/" }: { path?: string }) {
     </MemoryRouter>
   );
 }
+import { NativeLoginError } from "./nativeLogin";
 import { getEmbeddedToken, setEmbeddedToken } from "../../api/embeddedSession";
 import { UNAUTHORIZED_EVENT } from "../../api/request";
 
@@ -162,7 +164,8 @@ beforeEach(() => {
   mocks.streamingThread = null;
   setEmbeddedToken("");
   mocks.native.mockResolvedValue({ uid: "member-1", token: "native-1" });
-  mocks.silent.mockRejectedValue(new Error("signed out"));
+  mocks.silent.mockRejectedValue(new Error("SDK unavailable"));
+  mocks.guest.mockResolvedValue({ access_token: "visitor", expires_in: 3600 });
   mocks.exchange.mockResolvedValue({
     access_token: "octop-1",
     expires_in: 3600,
@@ -223,6 +226,7 @@ describe("embedded chat login gate", () => {
     },
   );
   it("hides the business reference shortcut in an empty H5 chat", async () => {
+    mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
     render(<EmbeddedDyxz />);
     expect(
       await screen.findByRole("textbox", { name: "消息内容" }),
@@ -354,17 +358,28 @@ describe("embedded chat login gate", () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 
-  it("shows unrestricted capsules from the guest H5 feed", async () => {
-    vi.mocked(chatStartersApi.published).mockResolvedValueOnce(starterFixture);
-    render(<EmbeddedDyxz />);
-    await waitFor(() => expect(mocks.silent).toHaveBeenCalled());
-    expect(chatStartersApi.h5).not.toHaveBeenCalled();
-    expect(chatStartersApi.published).toHaveBeenCalledWith("h5");
-    expect(
-      await screen.findByRole("button", { name: /APEC专题/ }),
-    ).toBeVisible();
-    expect(screen.getByRole("button", { name: "开始一项任务" })).toBeVisible();
-  });
+  it.each(["/", "/tasks"])(
+    "requires client sign-in on %s and rechecks on resume",
+    async (path) => {
+      mocks.silent.mockRejectedValueOnce(new NativeLoginError("signedOut"));
+      render(<EmbeddedDyxz path={path} />);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        zh.embedded.signedOut,
+      );
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(mocks.guest).not.toHaveBeenCalled();
+      expect(chatStartersApi.published).not.toHaveBeenCalled();
+      expect(chatStartersApi.h5).not.toHaveBeenCalled();
+      expect(mocks.exchange).not.toHaveBeenCalled();
+      mocks.silent.mockResolvedValueOnce({
+        uid: "member-1",
+        token: "native-1",
+      });
+      fireEvent(document, new Event("visibilitychange"));
+      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      expect(mocks.exchange).toHaveBeenCalledOnce();
+    },
+  );
   it("refreshes group visibility after a fresh login for the same user", async () => {
     mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
     render(<EmbeddedDyxz />);
@@ -844,17 +859,36 @@ describe("embedded chat login gate", () => {
       expect(mocks.native).not.toHaveBeenCalled();
     },
   );
-  it("keeps failed silent login quiet and does not load protected pages", async () => {
+  it("uses the shared browser guest only outside the client", async () => {
+    mocks.silent.mockRejectedValueOnce(new NativeLoginError("outside"));
+    mocks.native.mockRejectedValueOnce(new NativeLoginError("outside"));
+    mocks.session.mockResolvedValue({
+      id: 2,
+      username: "h5_guest",
+      role: "user",
+      permissions: [],
+    });
+    render(<EmbeddedDyxz />);
+    await waitFor(() => expect(getEmbeddedToken()).toBe("visitor"));
+    expect(screen.queryByText(/共享访客账号/)).toBeNull();
+    compose();
+    send();
+    await waitFor(() => expect(mocks.send).toHaveBeenCalledOnce());
+    expect(mocks.guest).toHaveBeenCalledOnce();
+    expect(mocks.exchange).not.toHaveBeenCalled();
+  });
+  it("does not use guest login or load protected pages on SDK failure", async () => {
     render(<EmbeddedDyxz path="/tasks" />);
     await waitFor(() => expect(mocks.silent).toHaveBeenCalledOnce());
     expect(screen.queryByText("business-page")).toBeNull();
     expect(screen.queryByRole("button", { name: "登录并继续" })).toBeNull();
     expect(screen.queryByText(zh.embedded.loginRequired)).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(await screen.findByRole("alert")).toBeVisible();
+    expect(mocks.guest).not.toHaveBeenCalled();
     expect(mocks.native).not.toHaveBeenCalled();
     expect(mocks.exchange).not.toHaveBeenCalled();
   });
-  it("does not show or bypass an MFA challenge during silent page login", async () => {
+  it("requires MFA before using the native login session", async () => {
     mocks.silent.mockResolvedValue({ uid: "member-1", token: "native-1" });
     mocks.exchange.mockResolvedValue({
       mfa_required: true,
@@ -864,7 +898,9 @@ describe("embedded chat login gate", () => {
     render(<EmbeddedDyxz path="/tasks" />);
     await waitFor(() => expect(mocks.exchange).toHaveBeenCalledOnce());
     expect(screen.queryByText("business-page")).toBeNull();
-    expect(screen.queryByRole("button", { name: "verify-mfa" })).toBeNull();
+    expect(
+      await screen.findByRole("button", { name: "verify-mfa" }),
+    ).toBeVisible();
     expect(screen.queryByRole("button", { name: "登录并继续" })).toBeNull();
     expect(getEmbeddedToken()).toBe("");
   });
@@ -897,7 +933,7 @@ describe("embedded chat login gate", () => {
     expect(mocks.exchange).toHaveBeenCalledTimes(2);
     expect(getEmbeddedToken()).toBe("renewed-octop");
   });
-  it("shows the guest workbench without loading SDK or authenticated APIs", () => {
+  it("does not invoke interactive login or load history during the entry check", () => {
     render(<EmbeddedDyxz />);
     expect(screen.getByRole("heading", { name: "MediaBuddy" })).toBeTruthy();
     expect(mocks.native).not.toHaveBeenCalled();

@@ -158,3 +158,37 @@ async def test_group_capsules_are_session_scoped(env, monkeypatch):
         assert employees.id not in allowed and both.id in allowed
     assert employees.id in await visible(employee)
     assert len(calls) == 3
+
+
+async def test_shared_browser_guest(env, monkeypatch):
+    c, server, _ = env
+    url = "/api/auth/dyxz/guest"
+    monkeypatch.delenv("OCTOP_DYXZ_GUEST_ENABLED", raising=False)
+    assert (await c.post(url)).status_code == 403
+    monkeypatch.setenv("OCTOP_DYXZ_GUEST_ENABLED", "true")
+    first = await c.post(url)
+    assert first.status_code == 200, first.text
+    data = first.json()
+    guest = data["user"]
+    assert guest["username"] == "h5_guest" and guest["role"] == "user"
+    assert guest["permissions"] == []
+    assert (await c.post(url)).json()["user"]["id"] == guest["id"]
+    headers = {"Authorization": "Bearer " + data["access_token"]}
+    assert (await c.get("/api/auth/me", headers=headers)).json()["username"] == "h5_guest"
+    assert (await c.get("/api/chat-starters/h5", headers=headers)).status_code == 200
+    assert (await c.get("/api/admin/chat-starters", headers=headers)).status_code == 403
+    repo = server.services.user_repo
+    assert repo.get(guest["id"]).password_hash is None
+    repo.set_disabled(guest["id"], True)
+    assert (await c.post(url)).status_code == 403
+    repo.set_disabled(guest["id"], False)
+    repo.set_role(guest["id"], "admin")
+    assert (await c.post(url)).status_code == 403
+    assert (await c.get("/api/auth/me", headers=headers)).status_code == 403
+
+
+async def test_browser_guest_does_not_adopt_existing_user(env, monkeypatch):
+    c, server, _ = env
+    monkeypatch.setenv("OCTOP_DYXZ_GUEST_ENABLED", "true")
+    await server.user_manager.create(username="h5_guest", password="ExistingPass12", role="user")
+    assert (await c.post("/api/auth/dyxz/guest")).status_code == 403

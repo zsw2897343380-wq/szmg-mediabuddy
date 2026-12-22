@@ -10428,6 +10428,7 @@
     "newChat": "New task",
     "categories": "Task categories",
     "noHistory": "No tasks yet. Sent messages will appear here.",
+    "signedOut": "Sign in to the First Scene app before continuing.",
     "guestHistory": "Start a chat and sign in to view your task history.",
     "disclaimer": "AI-generated content. Verify important information.",
     "authenticating": "Checking your app session. Complete sign-in in the native screen…",

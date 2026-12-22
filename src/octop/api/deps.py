@@ -63,6 +63,7 @@ _JWT_EXEMPT_EXACT = (
     "/api/auth/login",
     "/api/auth/dyxz/status",
     "/api/auth/dyxz/exchange",
+    "/api/auth/dyxz/guest",
     # Desktop shells renew an expired session here; the device token is the
     # credential and the router enforces shell-flag + loopback + digest match.
     "/api/auth/device/token",
@@ -200,6 +201,10 @@ def resolve_user_from_token(
     if user is None:
         raise OctopError(ErrorCode.USER_DISABLED, "user not active")
     row = server.services.user_repo.get(user.id)
+    if getattr(
+        row, "registration_source", None
+    ) == "h5_guest" and not server.user_manager.is_h5_guest(row):
+        raise OctopError.localized(ErrorCode.FORBIDDEN)
     current_version = int(row.mfa_version) if row is not None else 0
     if purpose is None:
         if current_version != 0:

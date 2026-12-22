@@ -23,8 +23,9 @@ export async function nativeCredential(
     const sdk = await loadDyxzSdk();
     if (signal.aborted) throw new NativeLoginError("cancelled");
     const state = sdk.LoginUtil.checkSilent();
-    if (state.env !== "Y") throw new NativeLoginError("outside");
-    if (options.silent && !state.login) throw new NativeLoginError("signedOut");
+    if (state.env === "N") throw new NativeLoginError("outside");
+    if (state.env !== "Y") throw new NativeLoginError("failed");
+    if (!state.login) throw new NativeLoginError("signedOut");
     if (!pendingCheck) {
       if (options.refresh) {
         // check() otherwise reuses the H5 member cache even when the native

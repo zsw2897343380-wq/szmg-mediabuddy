@@ -260,6 +260,45 @@ class UserManager:
 
     # ----- auth -----
 
+    async def h5_guest(self) -> User:
+        """Provision one passwordless browser guest. Never adopt an existing account."""
+        name = "h5_guest"
+        repo = self._services.user_repo
+        async with self._lock:
+            row = repo.get_by_username(name)
+            if row is None:
+                try:
+                    repo.create(username=name, role=Role.USER, registration_source=name)
+                except Exception as exc:
+                    if not _is_unique_violation(exc):
+                        raise
+                else:
+                    self._services.audit_repo.write(
+                        actor=name, action="user.h5_guest_create", target=name
+                    )
+                row = repo.get_by_username(name)
+            if row is None or not self.is_h5_guest(row):
+                raise OctopError.localized(ErrorCode.FORBIDDEN)
+            guest = User(
+                id=row.id, username=name, role=Role.USER, display_name=None, locale=row.locale
+            )
+            self._users[name] = guest
+            repo.touch_last_login(row.id)
+            return guest
+
+    @staticmethod
+    def is_h5_guest(row: Any) -> bool:
+        return bool(
+            row.registration_source == "h5_guest"
+            and row.username == "h5_guest"
+            and row.role == Role.USER
+            and not row.disabled
+            and not row.permissions
+            and row.password_hash is None
+            and row.sso_provider_id is None
+            and not row.mfa_version
+        )
+
     async def resolve_or_create_dyxz_user(
         self, *, provider_id: int, subject: str, mobile: str, display_name: str | None
     ) -> User:

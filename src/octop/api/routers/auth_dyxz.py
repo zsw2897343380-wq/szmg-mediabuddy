@@ -11,6 +11,8 @@ from octop.api.deps import get_server
 from octop.api.routers.auth import _user_json
 from octop.infra.auth.dyxz import DyxzService
 from octop.infra.auth.mfa import MfaService
+from octop.infra.errors import ErrorCode, OctopError
+from octop.infra.users.identity import User
 
 router = APIRouter()
 
@@ -81,6 +83,24 @@ async def exchange(
     mfa = MfaService(server.services)
     if mfa.has_verified_factor(user.id):
         return DyxzMfaResponse.model_validate(mfa.issue_mfa_challenge(user, amr="dyxz"))
+    return _session(server, user, mfa)
+
+
+@router.post(
+    "/dyxz/guest",
+    response_model=DyxzLoginResponse,
+    summary="Open a shared browser guest session",
+    description="Opt-in public H5 access. All visitors share one ordinary account and its history. No caller-selected identity is accepted.",
+)
+async def browser_guest(server: Any = Depends(get_server)) -> DyxzLoginResponse:
+    guest = await DyxzService(server.services, server.user_manager).browser_guest()
+    mfa = MfaService(server.services)
+    if mfa.has_verified_factor(guest.id):
+        raise OctopError.localized(ErrorCode.FORBIDDEN)
+    return _session(server, guest, mfa)
+
+
+def _session(server: Any, user: User, mfa: MfaService) -> DyxzLoginResponse:
     token, ttl = mfa.mint_access_token(user)
     profile = _user_json(user, locale=user.locale)
     profile["registration_source"] = server.user_manager.get_row(user.id).registration_source

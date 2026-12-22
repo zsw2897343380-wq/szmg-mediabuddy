@@ -48,10 +48,12 @@ describe("SDK 2.0.0 native login", () => {
       sdk.CommonUtil.clearLocalStorage.mock.invocationCallOrder[1],
     ).toBeLessThan(sdk.LoginUtil.check.mock.invocationCallOrder[0]);
   });
-  it("invokes the same documented check for a signed-out app", async () => {
+  it("requires client login even on an explicit user action", async () => {
     sdk.LoginUtil.checkSilent.mockReturnValue({ env: "Y", login: false });
-    await nativeCredential(new AbortController().signal);
-    expect(sdk.LoginUtil.check).toHaveBeenCalledTimes(1);
+    await expect(
+      nativeCredential(new AbortController().signal),
+    ).rejects.toMatchObject({ reason: "signedOut" });
+    expect(sdk.LoginUtil.check).not.toHaveBeenCalled();
   });
   it("does not open H5 SDK login outside the client", async () => {
     sdk.LoginUtil.checkSilent.mockReturnValue({ env: "N", login: true });

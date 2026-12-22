@@ -10428,6 +10428,7 @@
     "newChat": "新建任务",
     "categories": "任务分类",
     "noHistory": "暂无历史任务，发送消息后即可在这里查看。",
+    "signedOut": "请先登录第一现场客户端后再使用。",
     "guestHistory": "开始聊天并登录后，即可查看你的历史任务。",
     "disclaimer": "内容由 AI 生成，请核实重要信息",
     "authenticating": "正在确认客户端登录，请在原生界面完成登录…",

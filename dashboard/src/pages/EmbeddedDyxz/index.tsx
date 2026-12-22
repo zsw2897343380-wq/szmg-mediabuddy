@@ -45,7 +45,12 @@ import EmbeddedNavigation from "./EmbeddedNavigation";
 import { useClientMenus } from "../../hooks/useClientMenus";
 import styles from "./index.module.less";
 
-type Identity = { uid: string; token: string; expiresAt: number };
+type Identity = {
+  uid: string;
+  token: string;
+  expiresAt: number;
+  guest?: boolean;
+};
 const EmbeddedRoutes = lazy(() => import("./EmbeddedRoutes"));
 
 export default function EmbeddedDyxz() {
@@ -61,6 +66,7 @@ export default function EmbeddedDyxz() {
   const [agentId, setAgentId] = useState<string | null>(null);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [entryError, setEntryError] = useState("");
   const [notice, setNotice] = useState("");
   const menus = useClientMenus();
   const [sheet, setSheet] = useState<"history" | "features" | null>(null);
@@ -189,11 +195,38 @@ export default function EmbeddedDyxz() {
       setUser(me);
       return false;
     }
-    let credential = await nativeCredential(signal, {
-      silent,
-    });
-    assertActive(signal);
     const previous = identity.current;
+    let credential: { uid: string; token: string };
+    try {
+      credential = await nativeCredential(signal, { silent });
+    } catch (error) {
+      if (!(error instanceof NativeLoginError) || error.reason !== "outside")
+        throw error;
+      assertActive(signal);
+      const changed = !!previous && !previous.guest;
+      if (changed) clearConversation();
+      if (
+        !previous?.guest ||
+        previous.expiresAt <= Date.now() + 30000 ||
+        !getEmbeddedToken()
+      ) {
+        setEmbeddedToken("");
+        const session = await dyxzApi.guest(signal);
+        assertActive(signal);
+        setEmbeddedToken(session.access_token);
+        identity.current = {
+          guest: true,
+          uid: "",
+          token: "",
+          expiresAt: Date.now() + session.expires_in * 1000,
+        };
+      }
+      const me = await embeddedDyxzApi.session(signal);
+      assertActive(signal);
+      setUser(me);
+      return changed;
+    }
+    assertActive(signal);
     const clearChangedAccount = () => {
       if (!previous || previous.uid === credential.uid) return false;
       clearConversation();
@@ -248,7 +281,8 @@ export default function EmbeddedDyxz() {
     }
     assertActive(signal);
     if (isMfaChallenge(result)) {
-      if (silent) throw new NativeLoginError("signedOut");
+      setEntryError("");
+      silentOperation.current = null;
       const pending = result;
       result = await new Promise<LoginResponse>((resolve, reject) => {
         const abort = () => {
@@ -301,12 +335,32 @@ export default function EmbeddedDyxz() {
     try {
       const changed = await authenticate(controller.signal, options.silent);
       assertActive(controller.signal);
+      setEntryError("");
       verified = true;
       await action(controller.signal, changed);
     } catch (error) {
       if (operation.current !== controller) return;
       if (!verified && !controller.signal.aborted) setUser(null);
-      if (options.silent) return;
+      if (
+        !verified &&
+        error instanceof NativeLoginError &&
+        error.reason === "signedOut"
+      ) {
+        identity.current = null;
+        setEmbeddedToken("");
+        clearConversation();
+        setDraft("");
+        setFiles([]);
+        setSheet(null);
+        setNotice("");
+        setEntryError(t("embedded.signedOut"));
+        return;
+      }
+      if (options.silent) {
+        setEmbeddedToken("");
+        setEntryError(apiErrorMessage(error, t("embedded.failed"), t));
+        return;
+      }
       if (controller.signal.aborted) setNotice(t("embedded.cancelled"));
       else if (error instanceof NativeLoginError)
         setNotice(t(`embedded.${error.reason}`));
@@ -344,7 +398,6 @@ export default function EmbeddedDyxz() {
 
   // The native app can sign in or switch accounts while this WebView is hidden.
   useEffect(() => {
-    if (!home || threadId) return;
     const resume = () => {
       if (document.visibilityState !== "visible" || operation.current) return;
       setUser(null);
@@ -352,7 +405,7 @@ export default function EmbeddedDyxz() {
     };
     document.addEventListener("visibilitychange", resume);
     return () => document.removeEventListener("visibilitychange", resume);
-  }, [home, threadId]);
+  }, []);
 
   useEffect(() => {
     const expired = () => {
@@ -482,9 +535,19 @@ export default function EmbeddedDyxz() {
     );
   }
 
+  if (entryError && !user && !challenge)
+    return (
+      <p role="alert" className={styles.notice}>
+        {entryError}
+      </p>
+    );
+
   return (
     <CurrentUserProvider user={user} setUser={setUser}>
-      <div className={styles.page}>
+      <div
+        className={styles.page}
+        data-checking={(!user && !notice && !challenge) || undefined}
+      >
         {!home && (
           <section className={styles.businessShell}>
             <header className={styles.header}>
