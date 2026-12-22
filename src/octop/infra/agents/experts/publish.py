@@ -231,6 +231,29 @@ def _manifest_from_metadata(
     return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
 
+def shared_snapshot_files(
+    metadata: PublishedExpertSnapshotMeta, slug: str, files: dict[str, bytes]
+) -> list[tuple[str, bytes]]:
+    """Apply the same export policy and manifest format as personal snapshots."""
+    snapshot: dict[str, bytes] = {}
+    for path, content in files.items():
+        if not _is_seedable_path(path):
+            continue
+        logical = _logical_seed_path(path)
+        if logical in snapshot or ":" in logical:
+            raise ValueError("Invalid or duplicate snapshot path")
+        snapshot[logical] = content
+    prompts = sorted(path for path in snapshot if path in _EXPORT_ROOT_MD)
+    if not any(
+        snapshot.get(path, b"").decode("utf-8-sig").strip() for path in ("SOUL.md", "AGENTS.md")
+    ):
+        raise ValueError("Missing expert prompt")
+    snapshot[MANIFEST_FILENAME] = _manifest_from_metadata(
+        metadata, manifest_id=slug, prompt_files=prompts
+    )
+    return list(snapshot.items())
+
+
 def _validate_manifest(content: bytes | None) -> None:
     if content is None:
         raise ValueError(f"workspace does not contain {MANIFEST_FILENAME}")
@@ -240,6 +263,16 @@ def _validate_manifest(content: bytes | None) -> None:
         raise ValueError(f"{MANIFEST_FILENAME} must be a valid JSON object") from exc
     if not isinstance(data, dict):
         raise ValueError(f"{MANIFEST_FILENAME} must be a valid JSON object")
+
+
+async def composer_snapshot_files(workspace: BackendWorkspace) -> dict[str, bytes]:
+    files = {}
+    for path in await _workspace_file_paths(workspace):
+        if _is_seedable_path(path):
+            content = await workspace.adownload_bytes(path)
+            if content is not None:
+                files[path] = content
+    return files
 
 
 async def _workspace_file_paths(workspace: BackendWorkspace) -> list[str]:

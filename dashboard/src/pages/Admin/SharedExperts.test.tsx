@@ -1,3 +1,4 @@
+import userEvent from "@testing-library/user-event";
 import {
   fireEvent,
   render,
@@ -10,6 +11,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import SharedExpertsPage from "./SharedExperts";
 
 const mocks = vi.hoisted(() => ({
+  create: vi.fn(),
+  request: vi.fn(),
   management: vi.fn(),
   editableFiles: vi.fn(),
   uploadAvatar: vi.fn(),
@@ -20,6 +23,20 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
   categories: vi.fn(),
   permissions: ["shared_experts_manage"],
+}));
+vi.mock("../../api/request", () => ({ request: mocks.request }));
+vi.mock("../Experts/components/CreateFromExpertDrawer", () => ({
+  default: ({
+    shared,
+    source,
+  }: {
+    shared: { fields: React.ReactNode };
+    source: { expert: { id: string } };
+  }) => (
+    <div role="dialog" aria-label={source.expert.id}>
+      {shared.fields}
+    </div>
+  ),
 }));
 vi.mock("../../api/modules/publishedExperts", () => ({
   publishedExpertsApi: mocks,
@@ -77,7 +94,7 @@ vi.mock("../../layouts/PageShell", () => ({
 }));
 vi.mock("react-i18next", () => {
   const t = (key: string) => key;
-  return { useTranslation: () => ({ t }) };
+  return { useTranslation: () => ({ t, i18n: { language: "zh" } }) };
 });
 const listed = {
   id: "shared",
@@ -141,6 +158,57 @@ const show = () =>
       <SharedExpertsPage />
     </MemoryRouter>,
   );
+it("opens the personal creation drawer with the default template and shared categories", async () => {
+  mocks.request.mockResolvedValue({ id: "default-template" });
+  show();
+  await screen.findByRole("button", { name: "common.edit" });
+  fireEvent.click(screen.getByRole("button", { name: "sharedExperts.create" }));
+  const drawer = await screen.findByRole("dialog", {
+    name: "default-template",
+  });
+  expect(mocks.request).toHaveBeenCalledWith("/experts/default");
+  expect(
+    within(drawer).getByLabelText("sharedSkills.primaryCategory"),
+  ).toBeInTheDocument();
+  expect(within(drawer).getByRole("checkbox")).not.toBeChecked();
+  expect(mocks.publish).not.toHaveBeenCalled();
+});
+
+it("creates a standalone draft from a ZIP without a personal expert", async () => {
+  mocks.create.mockResolvedValue(listed);
+  show();
+  await screen.findByRole("button", { name: "common.edit" });
+  fireEvent.click(
+    screen.getByRole("button", { name: "sharedExperts.importZip" }),
+  );
+  const zip = new File(["data"], "Reporter.zip", { type: "application/zip" });
+  await userEvent.upload(
+    await screen.findByLabelText("sharedExperts.archive"),
+    zip,
+  );
+  fireEvent.change(screen.getByLabelText("sharedSkills.primaryCategory"), {
+    target: { value: "Industry" },
+  });
+  fireEvent.change(screen.getByLabelText("sharedExperts.category"), {
+    target: { value: "Reporting" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "common.save" }));
+  await waitFor(() =>
+    expect(mocks.create).toHaveBeenCalledWith(
+      {
+        name: "Reporter",
+        description: "",
+        prompt: "",
+        primary_category: "Industry",
+        category: "Reporting",
+        published: false,
+      },
+      zip,
+    ),
+  );
+  expect(mocks.publish).not.toHaveBeenCalled();
+});
+
 it("updates metadata and prompt content without publishing a new expert", async () => {
   show();
   fireEvent.click(await screen.findByRole("button", { name: "common.edit" }));
@@ -262,6 +330,6 @@ it("keeps the expert editor open after an icon upload failure and supports retry
   fireEvent.click(screen.getByRole("button", { name: "common.save" }));
   await waitFor(() => expect(mocks.uploadAvatar).toHaveBeenCalledTimes(2));
   await waitFor(() =>
-    expect(screen.getByLabelText("Icon file")).not.toBeVisible(),
+    expect(screen.queryByLabelText("Icon file")).not.toBeInTheDocument(),
   );
 });

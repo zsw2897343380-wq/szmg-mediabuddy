@@ -132,6 +132,12 @@ export type CreateFromTemplateSource =
   | { kind: "market"; expert: MarketExpert };
 
 interface CreateFromExpertDrawerProps {
+  shared?: {
+    fields: React.ReactNode;
+    primary_category: string;
+    category: string;
+    published: boolean;
+  };
   open: boolean;
   source: CreateFromTemplateSource | null;
   lang: "zh" | "en";
@@ -238,7 +244,9 @@ export default function CreateFromExpertDrawer({
   lang,
   onClose,
   onCreated,
+  shared,
 }: CreateFromExpertDrawerProps) {
+  const isShared = !!shared;
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const { t } = useTranslation();
   const currentUser = useCurrentUser();
@@ -401,6 +409,11 @@ export default function CreateFromExpertDrawer({
         ]),
       );
       for (const file of data.file_contents ?? []) files.set(file.name, file);
+      // Personal bootstrap and memory files are excluded from shared snapshots.
+      if (isShared) {
+        files.delete("BOOTSTRAP.md");
+        files.delete("MEMORY.md");
+      }
       const initialFiles = ensurePromptFiles([...files.values()]);
       setFileContents(initialFiles);
       setOriginalFileContents(initialFiles);
@@ -417,10 +430,10 @@ export default function CreateFromExpertDrawer({
     return () => {
       cancelled = true;
     };
-  }, [open, source, sourceKey, lang, form, createBackendChoice, t]);
+  }, [open, source, sourceKey, lang, form, createBackendChoice, t, isShared]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || isShared) return;
     let cancelled = false;
     setSkillPackagesLoading(true);
     skillPackagesApi
@@ -437,7 +450,7 @@ export default function CreateFromExpertDrawer({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, isShared]);
 
   const handleCreate = async () => {
     if (!source) return;
@@ -449,6 +462,57 @@ export default function CreateFromExpertDrawer({
     const stored = form.getFieldsValue(true) as {
       welcome_message?: string;
     };
+    const welcomeText = (stored.welcome_message ?? "").trim();
+    const welcomeSnap = welcomeConfigRef.current?.getSnapshot();
+    const color = isCuratedPalette(colorPalette)
+      ? expertPaletteColor(colorPalette)
+      : colorPalette;
+    if (shared) {
+      if (!shared.primary_category) {
+        message.error(t("sharedSkills.primaryRequired"));
+        return;
+      }
+      setSubmitting(true);
+      try {
+        const saved = await publishedExpertsApi.compose({
+          primary_category: shared.primary_category,
+          category: shared.category,
+          published: shared.published,
+          name: values.name.trim(),
+          description: values.description ?? "",
+          color,
+          icon_url: avatarPresetTouched
+            ? expertPresetSrc(avatarPresetId ?? "default")
+            : undefined,
+          welcome_message: welcomeText,
+          quick_prompts: serializeQuickPrompts(
+            welcomeSnap?.data.quick_prompts ?? templatePrompts,
+          ),
+          file_overrides: diffComposerFiles([], fileContents).file_overrides,
+          hub_skills: pendingHubSkills,
+          copy_skills: pendingCopySkills,
+        });
+        if (avatarFile) {
+          try {
+            await publishedExpertsApi.uploadAvatar(saved.id, avatarFile);
+          } catch {
+            message.warning(t("experts.avatarUploadLater"));
+          }
+        }
+        message.success(
+          t("sharedExperts.created", {
+            name: saved.name,
+            count: saved.skill_count ?? 0,
+          }),
+        );
+        onCreated(saved.id, saved.name);
+      } catch (err) {
+        message.error(apiErrorMessage(err, t("experts.createFailed"), t));
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (values.backend_choice === "composite") {
       const pathError = validatePathMappings(pathMappings, t);
       if (pathError) {
@@ -512,12 +576,10 @@ export default function CreateFromExpertDrawer({
         values.root_dir,
       );
 
-      const welcomeText = (stored.welcome_message ?? "").trim();
       const composerPatch = diffComposerFiles(
         originalFileContents,
         fileContents,
       );
-      const welcomeSnap = welcomeConfigRef.current?.getSnapshot();
       const pageConfigPrompts =
         welcomeSnap &&
         shouldWriteWelcomeManifest(welcomeSnap.status, welcomeSnap.dirty)
@@ -535,9 +597,7 @@ export default function CreateFromExpertDrawer({
           : [],
         knowledge_base_ids: values.knowledge_base_ids ?? [],
         mcp_servers: values.mcp_servers ?? [],
-        color: isCuratedPalette(colorPalette)
-          ? expertPaletteColor(colorPalette)
-          : colorPalette,
+        color,
         ...(welcomeText ? { welcome_message: welcomeText } : {}),
         ...buildAgentRuntimeRequest(values),
         enable_trajectory: values.enable_trajectory === true,
@@ -645,12 +705,13 @@ export default function CreateFromExpertDrawer({
       prev.map((m, i) => (i === index ? { ...m, [field]: value } : m)),
     );
 
-  const hasNoModels = !modelsLoading && models.length === 0;
+  const hasNoModels = !shared && !modelsLoading && models.length === 0;
   const modelOptions = buildModelSelectOptions(
     models,
     t("experts.defaultModelAuto"),
   );
-  const createBlocked = submitting || hasNoModels;
+  const createBlocked =
+    submitting || hasNoModels || (!!shared && detailLoading);
 
   const { configFiles, skillGroups, subagentFiles } = groupExpertFiles(
     ensurePromptFiles(fileContents),
@@ -742,7 +803,7 @@ export default function CreateFromExpertDrawer({
   return (
     <Drawer
       open={open}
-      title={title}
+      title={shared ? t("sharedExperts.create") : title}
       width={expertDrawerWidth}
       onClose={onClose}
       destroyOnHidden
@@ -854,36 +915,43 @@ export default function CreateFromExpertDrawer({
           >
             <Input />
           </Form.Item>
-          <Form.Item
-            name="agent_id"
-            label={t("experts.customIdLabel")}
-            tooltip={t("experts.customIdHint")}
-            rules={[
-              {
-                validator: (_: unknown, value: string | undefined) => {
-                  const v = value?.trim() ?? "";
-                  if (!v) return Promise.resolve();
-                  if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,62}[a-zA-Z0-9]$/.test(v)) {
-                    return Promise.reject(
-                      new Error(t("experts.customIdInvalid")),
-                    );
-                  }
-                  if (
-                    ["api", "admin", "agents", "experts"].includes(
-                      v.toLowerCase(),
-                    )
-                  ) {
-                    return Promise.reject(
-                      new Error(t("experts.customIdReserved", { id: v })),
-                    );
-                  }
-                  return Promise.resolve();
+          {!shared && (
+            <Form.Item
+              name="agent_id"
+              label={t("experts.customIdLabel")}
+              tooltip={t("experts.customIdHint")}
+              rules={[
+                {
+                  validator: (_: unknown, value: string | undefined) => {
+                    const v = value?.trim() ?? "";
+                    if (!v) return Promise.resolve();
+                    if (
+                      !/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,62}[a-zA-Z0-9]$/.test(v)
+                    ) {
+                      return Promise.reject(
+                        new Error(t("experts.customIdInvalid")),
+                      );
+                    }
+                    if (
+                      ["api", "admin", "agents", "experts"].includes(
+                        v.toLowerCase(),
+                      )
+                    ) {
+                      return Promise.reject(
+                        new Error(t("experts.customIdReserved", { id: v })),
+                      );
+                    }
+                    return Promise.resolve();
+                  },
                 },
-              },
-            ]}
-          >
-            <Input placeholder={t("experts.customIdPlaceholder")} allowClear />
-          </Form.Item>
+              ]}
+            >
+              <Input
+                placeholder={t("experts.customIdPlaceholder")}
+                allowClear
+              />
+            </Form.Item>
+          )}
 
           <ExpertTextAssistField
             name="description"
@@ -892,87 +960,95 @@ export default function CreateFromExpertDrawer({
           >
             <Input.TextArea autoSize={{ minRows: 2 }} />
           </ExpertTextAssistField>
-          <AgentBackendFields
-            backends={backends}
-            backendsLoading={backendsLoading}
-            backendChoice={backendChoice}
-            pathMappings={pathMappings}
-            rootDirMode="create"
-            onAddPathMapping={addPathMapping}
-            onRemovePathMapping={removePathMapping}
-            onUpdatePathMapping={updatePathMapping}
-          />
-          <Form.Item
-            name="conversation_mode"
-            label={t("experts.defaultModeLabel")}
-            tooltip={t("experts.defaultModeHint")}
-            initialValue={DEFAULT_CONVERSATION_MODE}
-          >
-            <Select
-              options={CONVERSATION_MODES.map((mode) => ({
-                value: mode,
-                label: t(`chat.conversationMode.${mode}`),
-              }))}
-            />
-          </Form.Item>
-          <Form.Item
-            name="default_model"
-            label={t("experts.defaultModelLabel")}
-            initialValue={MODEL_AUTO_VALUE}
-          >
-            <Select
-              loading={modelsLoading}
-              options={modelOptions}
-              placeholder={t("experts.defaultModelPlaceholder")}
-              showSearch
-              filterOption={(input, opt) =>
-                ((opt?.label as string) ?? "")
-                  .toLowerCase()
-                  .includes(input.toLowerCase())
-              }
-            />
-          </Form.Item>
-          {sharingAvailable ? (
-            <ResourceVisibilityFormItem
-              allowOwner
-              visibility={expertVisibility}
-              groupIds={expertGroupIds}
-              tooltip={t("experts.visibilityHint")}
-              onChange={(next) => {
-                setExpertVisibility(next.visibility);
-                setExpertGroupIds(
-                  next.visibility === "groups" ? next.groupIds : [],
-                );
-              }}
-            />
-          ) : null}
+          {shared ? (
+            shared.fields
+          ) : (
+            <>
+              <AgentBackendFields
+                backends={backends}
+                backendsLoading={backendsLoading}
+                backendChoice={backendChoice}
+                pathMappings={pathMappings}
+                rootDirMode="create"
+                onAddPathMapping={addPathMapping}
+                onRemovePathMapping={removePathMapping}
+                onUpdatePathMapping={updatePathMapping}
+              />
+              <Form.Item
+                name="conversation_mode"
+                label={t("experts.defaultModeLabel")}
+                tooltip={t("experts.defaultModeHint")}
+                initialValue={DEFAULT_CONVERSATION_MODE}
+              >
+                <Select
+                  options={CONVERSATION_MODES.map((mode) => ({
+                    value: mode,
+                    label: t(`chat.conversationMode.${mode}`),
+                  }))}
+                />
+              </Form.Item>
+              <Form.Item
+                name="default_model"
+                label={t("experts.defaultModelLabel")}
+                initialValue={MODEL_AUTO_VALUE}
+              >
+                <Select
+                  loading={modelsLoading}
+                  options={modelOptions}
+                  placeholder={t("experts.defaultModelPlaceholder")}
+                  showSearch
+                  filterOption={(input, opt) =>
+                    ((opt?.label as string) ?? "")
+                      .toLowerCase()
+                      .includes(input.toLowerCase())
+                  }
+                />
+              </Form.Item>
+              {sharingAvailable ? (
+                <ResourceVisibilityFormItem
+                  allowOwner
+                  visibility={expertVisibility}
+                  groupIds={expertGroupIds}
+                  tooltip={t("experts.visibilityHint")}
+                  onChange={(next) => {
+                    setExpertVisibility(next.visibility);
+                    setExpertGroupIds(
+                      next.visibility === "groups" ? next.groupIds : [],
+                    );
+                  }}
+                />
+              ) : null}
+            </>
+          )}
         </ExpertDrawerSection>
 
         {/* ── Skills & resources ───────────────────────────── */}
-        <ExpertDrawerSection id={SECTION_IDS.resources}>
-          <Form.Item
-            name="skill_package_ids"
-            label={t("experts.skillPackagesLabel")}
-            tooltip={
-              skillPackagesSupported
-                ? t("experts.skillPackagesHint")
-                : t("experts.skillPackagesUnsupportedHint")
-            }
-          >
-            <Select
-              mode="multiple"
-              allowClear
-              disabled={!skillPackagesSupported}
-              loading={skillPackagesLoading}
-              options={skillPackages.map((pack) => ({
-                value: pack.id,
-                label: pack.name,
-              }))}
-              placeholder={t("experts.skillPackagesPlaceholder")}
-            />
-          </Form.Item>
-          <ExpertComposerDefaultsFields />
-        </ExpertDrawerSection>
+        {!shared && (
+          <ExpertDrawerSection id={SECTION_IDS.resources}>
+            <Form.Item
+              name="skill_package_ids"
+              label={t("experts.skillPackagesLabel")}
+              tooltip={
+                skillPackagesSupported
+                  ? t("experts.skillPackagesHint")
+                  : t("experts.skillPackagesUnsupportedHint")
+              }
+            >
+              <Select
+                mode="multiple"
+                allowClear
+                disabled={!skillPackagesSupported}
+                loading={skillPackagesLoading}
+                options={skillPackages.map((pack) => ({
+                  value: pack.id,
+                  label: pack.name,
+                }))}
+                placeholder={t("experts.skillPackagesPlaceholder")}
+              />
+            </Form.Item>
+            <ExpertComposerDefaultsFields />
+          </ExpertDrawerSection>
+        )}
 
         <ExpertDrawerSection id={SECTION_IDS.advanced} compact>
           <Form.Item name="welcome_message" noStyle>
@@ -985,8 +1061,16 @@ export default function CreateFromExpertDrawer({
             />
           </Form.Item>
           <ExpertSettingsDrawer
-            title={t("experts.expertFilesAccessTitle")}
-            summary={t("experts.expertFilesAccessSummary")}
+            title={t(
+              shared
+                ? "sharedExperts.filesTitle"
+                : "experts.expertFilesAccessTitle",
+            )}
+            summary={t(
+              shared
+                ? "sharedExperts.filesSummary"
+                : "experts.expertFilesAccessSummary",
+            )}
           >
             <Form.Item
               label={
@@ -1181,7 +1265,7 @@ export default function CreateFromExpertDrawer({
                 ))
               )}
             </Form.Item>
-            <AgentTrajectoryField />
+            {!shared && <AgentTrajectoryField />}
             <SkillSourcePickerModal
               open={skillPickerOpen}
               excludeSlugs={selectedSkillSlugs}
@@ -1211,15 +1295,17 @@ export default function CreateFromExpertDrawer({
               }}
             />
           </ExpertSettingsDrawer>
-          <ExpertSettingsDrawer
-            title={t("experts.advancedOptions")}
-            summary={t("experts.runtimeSettingsSummary")}
-            fields={runtimeSettingsFields}
-            open={runtimeOpen}
-            onOpenChange={setRuntimeOpen}
-          >
-            <AgentAdvancedConfigFields grouped />
-          </ExpertSettingsDrawer>
+          {!shared && (
+            <ExpertSettingsDrawer
+              title={t("experts.advancedOptions")}
+              summary={t("experts.runtimeSettingsSummary")}
+              fields={runtimeSettingsFields}
+              open={runtimeOpen}
+              onOpenChange={setRuntimeOpen}
+            >
+              <AgentAdvancedConfigFields grouped />
+            </ExpertSettingsDrawer>
+          )}
         </ExpertDrawerSection>
       </Form>
     </Drawer>

@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, File, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from octop.api.common.agent import apply_agent_audience, require_agent_owner_row, user_owns_agent
@@ -94,6 +94,7 @@ from octop.infra.market import (
     list_market_experts,
 )
 from octop.infra.market.errors import local_network_error
+from octop.infra.skills.skill_packages import MAX_SKILL_BYTES
 from octop.infra.utils.locale import resolve_request_locale, resolve_user_locale
 
 logger = logging.getLogger(__name__)
@@ -289,11 +290,11 @@ class InstallPublishedExpertBody(AgentRuntimeFields):
 
 
 def _composer_plan_from_body(
-    body: FromExpertBody | InstallPublishedExpertBody,
+    body: FromExpertBody | InstallPublishedExpertBody | SharedComposerBody,
 ) -> tuple[ComposerWorkspacePatch, tuple[ComposerSkillCopy, ...]]:
     return composer_plan_from_payload(
         file_overrides=[item.model_dump() for item in (body.file_overrides or [])],
-        omit_files=body.omit_files,
+        omit_files=None if isinstance(body, SharedComposerBody) else body.omit_files,
         hub_skills=[item.model_dump() for item in (body.hub_skills or [])],
         copy_skills=[item.model_dump() for item in (body.copy_skills or [])],
     )
@@ -326,7 +327,7 @@ def _resolve_composer_copies(
 
 
 def _composer_apply(
-    body: FromExpertBody | InstallPublishedExpertBody,
+    body: FromExpertBody | InstallPublishedExpertBody | SharedComposerBody,
     *,
     user: Any,
     server: Any,
@@ -419,7 +420,7 @@ def _portal_hub_item(
 
 
 def _quick_prompts_from_body(
-    body: FromExpertBody | InstallPublishedExpertBody,
+    body: FromExpertBody | InstallPublishedExpertBody | SharedComposerBody,
 ) -> list[dict[str, Any]] | None:
     if body.quick_prompts is None:
         return None
@@ -646,6 +647,90 @@ def _published_summary_dict(row: Any, server: Any) -> dict[str, Any]:
 def _require_published_expert(server: Any, expert_id: str) -> Any:
     assert server.services is not None
     return require_published_expert(server.services, expert_id)
+
+
+class SharedComposerBody(ExpertListingBody):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=20_000)
+    published: bool = False
+    color: str = Field(default="", max_length=80)
+    icon_url: str | None = None
+    welcome_message: str = ""
+    quick_prompts: list[QuickPromptResponse] = Field(default_factory=list)
+    file_overrides: list[ComposerFileOverrideBody]
+    hub_skills: list[ComposerHubSkillBody] | None = None
+    copy_skills: list[ComposerCopySkillBody] | None = None
+
+
+@router.post(
+    "/experts/management/compose",
+    response_model=SharedExpertSummary,
+    status_code=201,
+    summary="Compose a shared expert from editable files and selected skills",
+    description="Requires shared_experts_manage. Saves a template without creating a personal agent.",
+)
+async def compose_shared_expert(
+    body: SharedComposerBody,
+    user: Any = Depends(require_permission("shared_experts_manage")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    patch, copies, report = _composer_apply(body, user=user, server=server)
+    files = await shared_management.compose_files(patch, copies, report)
+    row = await asyncio.to_thread(
+        shared_management.create_listing,
+        server.services,
+        user,
+        name=body.name,
+        description=body.description,
+        primary_category=body.primary_category,
+        category=body.category,
+        published=body.published,
+        prompt="",
+        archive=None,
+        composed=files,
+        welcome_message=body.welcome_message,
+        color=body.color,
+        icon_url=public_portrait_icon_url(body.icon_url),
+        quick_prompts=tuple(_quick_prompt_body_dict(p) for p in body.quick_prompts),
+    )
+    return await asyncio.to_thread(_published_summary_dict, row, server)
+
+
+@router.post(
+    "/experts/management/listings",
+    response_model=SharedExpertSummary,
+    status_code=201,
+    summary="Create a standalone shared expert",
+    description="Requires shared_experts_manage. Supply a prompt or a workspace or single-agent CodeBuddy ZIP. No personal agent is created.",
+)
+@original_upload_limit(MAX_SKILL_BYTES)
+async def create_shared_expert(
+    name: Annotated[str, Form(min_length=1, max_length=200)],
+    primary_category: Annotated[str, Form(min_length=1, max_length=80)],
+    category: Annotated[str, Form(max_length=80)] = "",
+    description: Annotated[str, Form(max_length=20_000)] = "",
+    prompt: Annotated[str, Form(description="Optional override for SOUL.md")] = "",
+    published: Annotated[
+        bool, Form(description="Make available for installation immediately")
+    ] = False,
+    file: Annotated[UploadFile | None, File(description="Expert ZIP, up to 64 MiB")] = None,
+    user: Any = Depends(require_permission("shared_experts_manage")),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    archive = await read_upload_capped(file, max_bytes=MAX_SKILL_BYTES) if file else None
+    row = await asyncio.to_thread(
+        shared_management.create_listing,
+        server.services,
+        user,
+        name=name,
+        description=description,
+        primary_category=primary_category,
+        category=category,
+        prompt=prompt,
+        published=published,
+        archive=archive,
+    )
+    return await asyncio.to_thread(_published_summary_dict, row, server)
 
 
 @router.get(

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Button,
@@ -32,6 +32,14 @@ import SharedCategoryManager from "./SharedCategoryManager";
 import { ResourceAvatarPicker } from "../../components/AvatarPicker";
 import { ExpertIcon } from "../Experts/components/iconForName";
 
+import { request } from "../../api/request";
+import type { CreateFromTemplateSource } from "../Experts/components/CreateFromExpertDrawer";
+import type { ExpertSummary } from "../Experts/components/ExpertCard";
+
+const CreateFromExpertDrawer = lazy(
+  () => import("../Experts/components/CreateFromExpertDrawer"),
+);
+
 type Row = {
   key: string;
   name: string;
@@ -46,7 +54,8 @@ type Row = {
 };
 
 export default function SharedExpertsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [source, setSource] = useState<CreateFromTemplateSource | null>(null);
   const user = useCurrentUser();
   const canManage = userCan(user, "shared_experts_manage");
   const { agents } = useAgent();
@@ -62,6 +71,10 @@ export default function SharedExpertsPage() {
   const [notice, setNotice] = useState("");
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<Row | null>(null);
+  const [archive, setArchive] = useState<File | null>(null);
+  const [prompt, setPrompt] = useState("");
+  const creating =
+    !!editing && !editing.listing && !editing.agentId && !editing.templateId;
   const [primary, setPrimary] = useState("");
   const [category, setCategory] = useState("");
   const [published, setPublished] = useState(true);
@@ -151,10 +164,14 @@ export default function SharedExpertsPage() {
       setFiles(contents);
       setSelectedFile(contents[0]?.name ?? "");
       setEditing(row);
+      setArchive(null);
+      setPrompt("");
       setAvatarFile(null);
       setPrimary(row.primary_category);
       setCategory(row.category);
-      setPublished(row.listing ? row.published : true);
+      setPublished(
+        row.listing ? row.published : !!(row.agentId || row.templateId),
+      );
       setName(row.listing?.name ?? row.name);
       setDescription(row.listing?.description ?? row.description);
       setSaveError("");
@@ -166,11 +183,15 @@ export default function SharedExpertsPage() {
   };
   const save = async () => {
     if (!editing || saving) return;
+    if (creating && !archive) {
+      setSaveError(t("sharedExperts.zipRequired"));
+      return;
+    }
     if (!primary.trim()) {
       setSaveError(t("sharedSkills.primaryRequired"));
       return;
     }
-    if ((editing.listing || editing.agentId) && !name.trim()) {
+    if (!editing.templateId && !name.trim()) {
       setSaveError(t("sharedExperts.nameRequired"));
       return;
     }
@@ -183,7 +204,20 @@ export default function SharedExpertsPage() {
     };
     try {
       let saved: ManagedExpert | undefined;
-      if (editing.listing)
+      if (creating) {
+        saved = await publishedExpertsApi.create(
+          { ...body, name: name.trim(), description, prompt },
+          archive,
+        );
+        setQuery("");
+        setTab("shared");
+        setNotice(
+          t("sharedExperts.created", {
+            name: saved.name,
+            count: saved.skill_count ?? 0,
+          }),
+        );
+      } else if (editing.listing)
         saved = await publishedExpertsApi.updateListing(editing.listing.id, {
           ...body,
           name: name.trim(),
@@ -238,15 +272,77 @@ export default function SharedExpertsPage() {
       setSaving(false);
     }
   };
+  const openManual = async () => {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const expert = await request<ExpertSummary>("/experts/default");
+      setPrimary("");
+      setCategory("");
+      setPublished(false);
+      setSource({ kind: "builtin", expert });
+    } catch (err) {
+      setError(apiErrorMessage(err, t("experts.createFailed"), t));
+    } finally {
+      setSaving(false);
+    }
+  };
+  const listingFields = (
+    <>
+      <SharedCategoryFields
+        categories={categories}
+        primary={primary}
+        secondary={category}
+        onPrimary={setPrimary}
+        onSecondary={setCategory}
+        disabled={saving}
+        secondaryLabel={t("sharedExperts.category")}
+      />
+      <Checkbox
+        name="published"
+        checked={published}
+        onChange={(event) => setPublished(event.target.checked)}
+        disabled={saving}
+      >
+        {t("sharedSkills.published")}
+      </Checkbox>
+    </>
+  );
   return (
     <PageShell
       title={t("sharedExperts.title")}
       subtitle={t("sharedExperts.subtitle")}
       actions={
         canManage && (
-          <Button onClick={reload} disabled={loading}>
-            {t("common.refresh")}
-          </Button>
+          <Space>
+            <Button onClick={reload} disabled={loading}>
+              {t("common.refresh")}
+            </Button>
+            <Button
+              disabled={loading || saving}
+              onClick={() => {
+                setTab("shared");
+                void edit({
+                  key: "new",
+                  name: "",
+                  description: "",
+                  primary_category: "",
+                  category: "",
+                  published: false,
+                });
+              }}
+            >
+              {t("sharedExperts.importZip")}
+            </Button>
+            <Button
+              type="primary"
+              disabled={loading || saving}
+              onClick={() => void openManual()}
+            >
+              {t("sharedExperts.create")}
+            </Button>
+          </Space>
         )
       }
     >
@@ -262,6 +358,38 @@ export default function SharedExpertsPage() {
           />
           {error && <Alert type="error" role="alert" message={error} />}
           {notice && <Alert type="success" role="status" message={notice} />}
+          {source && (
+            <Suspense fallback={null}>
+              <CreateFromExpertDrawer
+                open
+                source={source}
+                lang={i18n.language?.startsWith("zh") ? "zh" : "en"}
+                shared={{
+                  fields: (
+                    <>
+                      <Alert
+                        type="info"
+                        showIcon
+                        message={t("sharedExperts.manualHint")}
+                        style={{ marginBottom: 16 }}
+                      />
+                      {listingFields}
+                    </>
+                  ),
+                  primary_category: primary,
+                  category,
+                  published,
+                }}
+                onClose={() => setSource(null)}
+                onCreated={() => {
+                  setSource(null);
+                  setQuery("");
+                  setTab("shared");
+                  reload();
+                }}
+              />
+            </Suspense>
+          )}
           <Tabs
             activeKey={tab}
             onChange={setTab}
@@ -317,7 +445,9 @@ export default function SharedExpertsPage() {
                       t(
                         row.templateId || row.listing?.builtin_template_id
                           ? "sharedExperts.fromBuiltin"
-                          : "sharedExperts.fromMine",
+                          : row.agentId || row.listing?.source_agent_id
+                          ? "sharedExperts.fromMine"
+                          : "sharedExperts.standalone",
                       ),
                   },
                   {
@@ -400,7 +530,8 @@ export default function SharedExpertsPage() {
               />
               <Modal
                 open={!!editing}
-                title={editing?.name}
+                destroyOnHidden
+                title={creating ? t("sharedExperts.importZip") : editing?.name}
                 footer={null}
                 closable={!saving}
                 maskClosable={!saving}
@@ -427,7 +558,29 @@ export default function SharedExpertsPage() {
                       />
                     </Form.Item>
                   )}
-                  {(editing?.agentId || editing?.listing) && (
+                  {creating && (
+                    <Form.Item
+                      label={t("sharedExperts.archive")}
+                      required
+                      htmlFor="expert-archive"
+                      help={t("sharedExperts.archiveHint")}
+                    >
+                      <input
+                        type="file"
+                        accept=".zip,application/zip"
+                        aria-required="true"
+                        id="expert-archive"
+                        disabled={saving}
+                        onChange={(event) => {
+                          const file = event.target.files?.[0] ?? null;
+                          setArchive(file);
+                          if (file && !name.trim())
+                            setName(file.name.replace(/\.zip$/i, ""));
+                        }}
+                      />
+                    </Form.Item>
+                  )}
+                  {(creating || editing?.agentId || editing?.listing) && (
                     <>
                       <Form.Item
                         label={t("sharedExperts.name")}
@@ -458,6 +611,21 @@ export default function SharedExpertsPage() {
                         />
                       </Form.Item>
                     </>
+                  )}
+                  {creating && (
+                    <Form.Item
+                      label={t("sharedExperts.promptContent")}
+                      htmlFor="expert-prompt"
+                      help={t("sharedExperts.promptHint")}
+                    >
+                      <Input.TextArea
+                        id="expert-prompt"
+                        rows={5}
+                        value={prompt}
+                        disabled={saving}
+                        onChange={(event) => setPrompt(event.target.value)}
+                      />
+                    </Form.Item>
                   )}
                   {files.length > 0 && (
                     <>
@@ -506,23 +674,7 @@ export default function SharedExpertsPage() {
                       </Form.Item>
                     </>
                   )}
-                  <SharedCategoryFields
-                    categories={categories}
-                    primary={primary}
-                    secondary={category}
-                    onPrimary={setPrimary}
-                    onSecondary={setCategory}
-                    disabled={saving}
-                    secondaryLabel={t("sharedExperts.category")}
-                  />
-                  <Checkbox
-                    name="published"
-                    checked={published}
-                    onChange={(event) => setPublished(event.target.checked)}
-                    disabled={saving}
-                  >
-                    {t("sharedSkills.published")}
-                  </Checkbox>
+                  {listingFields}
                   {saveError && (
                     <Alert
                       type="error"

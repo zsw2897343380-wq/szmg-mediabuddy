@@ -1,5 +1,8 @@
 """Shared catalog publication is explicit, permission protected and reversible."""
 
+import asyncio
+import io
+import zipfile
 from typing import Any
 
 import pytest
@@ -23,6 +26,144 @@ def configured_categories(env: Any) -> None:
                 "VALUES (?, ?, ?, ?, 10)",
                 (f"{root}:{child}", child, root, child),
             )
+
+
+def _package(files: dict[str, str]) -> bytes:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for path, content in files.items():
+            archive.writestr(path, content)
+    return buffer.getvalue()
+
+
+async def test_standalone_expert_draft_and_install(env_with_provider: Any) -> None:
+    client, server, admin = env_with_provider
+    user = await create_user(client, admin, username="reader")
+    path = "/api/experts/management/listings"
+    compose = "/api/experts/management/compose"
+    data = {
+        "name": "Reporter",
+        "primary_category": "行业专家",
+        "category": "新闻",
+        "file_overrides": [
+            {"name": "SOUL.md", "content": "Write news"},
+            {
+                "name": "skills/report/SKILL.md",
+                "content": "---\nname: report\ndescription: Report\n---\nReport",
+            },
+        ],
+        "welcome_message": "Hello",
+        "quick_prompts": [{"title": {"zh": "标题"}, "description": {}, "prompt": {"zh": "选题"}}],
+    }
+    assert (await client.post(compose, headers=user, json=data)).status_code == 403
+    response = await client.post(compose, headers=admin, json=data)
+    assert response.status_code == 201, response.text
+    row = response.json()
+    assert not row["published"] and row["source_agent_id"] is None
+    assert row["skill_count"] == 1
+    assert (await client.get("/api/experts/published", headers=user)).json() == []
+    files = server.services.control_file_repo
+    assert files.get(files.PUBLISHED_EXPERT, row["id"], "SOUL.md") == b"Write news"
+    saved = await client.put(
+        f"{path}/{row['id']}",
+        headers=admin,
+        json={
+            "primary_category": "行业专家",
+            "category": "新闻",
+            "published": True,
+        },
+    )
+    assert saved.status_code == 200, saved.text
+    template = await client.get(f"/api/experts/published/{row['id']}", headers=user)
+    assert template.json()["welcome_message"]["zh"] == "Hello"
+    assert template.json()["quick_prompts"][0]["prompt"]["zh"] == "选题"
+    installed = await client.post(
+        f"/api/experts/published/{row['id']}/install", headers=admin, json={"name": "My reporter"}
+    )
+    assert installed.status_code == 201, installed.text
+    base = f"/api/agents/{installed.json()['agent_id']}"
+    async with asyncio.timeout(15):
+        while True:
+            detail = await client.get(base, headers=admin)
+            assert detail.status_code == 200, detail.text
+            if detail.json()["state"] != "starting":
+                break
+            await asyncio.sleep(0.05)
+    assert detail.json()["state"] == "running", detail.text
+    soul = await client.get(f"{base}/workspace/file", headers=admin, params={"path": "SOUL.md"})
+    assert soul.status_code == 200, soul.text
+    assert soul.json()["content"] == "Write news"
+    # Exercise copying a skill even when the source expert is offline.
+    stopped = await client.post(f"{base}/stop", headers=admin)
+    assert stopped.status_code in {200, 204}
+    copied = await client.post(
+        compose,
+        headers=admin,
+        json={
+            **data,
+            "name": "Another reporter",
+            "file_overrides": [{"name": "SOUL.md", "content": "Edit"}],
+            "copy_skills": [{"agent_id": installed.json()["agent_id"], "slug": "report"}],
+        },
+    )
+    assert copied.status_code == 201, copied.text
+    assert copied.json()["skill_count"] == 1
+
+
+@pytest.mark.parametrize("plugin", [False, True])
+async def test_import_expert_with_skills(env: Any, plugin: bool) -> None:
+    client, server, admin = env
+    files = {"reporter/skills/write/SKILL.md": "# Write", "reporter/skills/write/.env": "private"}
+    if plugin:
+        files.update(
+            {
+                "reporter/.codebuddy-plugin/plugin.json": "{}",
+                "reporter/agents/writer.md": "---\nname: writer\n---\nWrite news",
+                "reporter/runtime/assets/terms.txt": "terms",
+            }
+        )
+    else:
+        files["reporter/SOUL.md"] = "Write news"
+    response = await client.post(
+        "/api/experts/management/listings",
+        headers=admin,
+        data={
+            "name": "Reporter",
+            "primary_category": "行业专家",
+            "category": "新闻",
+            "published": "true",
+        },
+        files={"file": ("reporter.zip", _package(files), "application/zip")},
+    )
+    assert response.status_code == 201, response.text
+    row = response.json()
+    assert row["skill_count"] == 1 and row["published"] and row["source_agent_id"] is None
+    repo = server.services.control_file_repo
+    stored = dict(repo.list_files(repo.PUBLISHED_EXPERT, row["id"]))
+    assert stored["SOUL.md"] == b"Write news"
+    assert stored["skills/write/SKILL.md"] == b"# Write"
+    assert "skills/write/.env" not in stored
+    if plugin:
+        assert stored["skills/write/runtime/assets/terms.txt"] == b"terms"
+    installed = await client.post(
+        f"/api/experts/published/{row['id']}/install", headers=admin, json={"name": "Reporter copy"}
+    )
+    assert installed.status_code == 201, installed.text
+
+
+@pytest.mark.parametrize(
+    "archive", [b"bad", _package({"../SOUL.md": "bad"}), _package({"README.md": "only"})]
+)
+async def test_invalid_expert_package_creates_no_listing(env: Any, archive: bytes) -> None:
+    client, server, admin = env
+    result = await client.post(
+        "/api/experts/management/listings",
+        headers=admin,
+        data={"name": "Invalid", "primary_category": "行业专家"},
+        files={"file": ("expert.zip", archive, "application/zip")},
+    )
+    assert result.status_code == 400, result.text
+    assert not server.services.published_expert_repo.list_all()
 
 
 async def test_private_creation_is_not_shared_and_cannot_publish(env: Any) -> None:

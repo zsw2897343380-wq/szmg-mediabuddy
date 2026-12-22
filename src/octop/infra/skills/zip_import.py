@@ -66,6 +66,19 @@ def _read(archive: zipfile.ZipFile, member: zipfile.ZipInfo, limit: int) -> byte
     return data
 
 
+def read_package_files(data: bytes) -> dict[str, bytes]:
+    """Read a bounded ZIP with the same path and member checks as skill imports."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            return {
+                path: _read(archive, member, MAX_SKILL_BYTES)
+                for path, member in _members(archive).items()
+                if not member.is_dir()
+            }
+    except _ZIP_ERRORS as exc:
+        raise SkillPackageError("Invalid package archive") from exc
+
+
 def _index(
     archive: zipfile.ZipFile, filename: str
 ) -> tuple[list[ArchivedSkill], dict[str, zipfile.ZipInfo]]:

@@ -107,6 +107,40 @@ const publishedPath = (expertId: string) =>
   `/experts/published/${encodeURIComponent(expertId)}`;
 
 export const publishedExpertsApi = {
+  compose: (
+    values: ExpertListingBody &
+      Pick<
+        InstallPublishedExpertBody,
+        | "name"
+        | "description"
+        | "welcome_message"
+        | "quick_prompts"
+        | "color"
+        | "hub_skills"
+        | "copy_skills"
+      > & {
+        file_overrides: { name: string; content: string }[];
+        icon_url?: string;
+      },
+  ) =>
+    request<ManagedExpert>("/experts/management/compose", {
+      method: "POST",
+      body: JSON.stringify(values),
+    }),
+  create: (
+    values: ExpertListingBody & {
+      name: string;
+      description: string;
+      prompt: string;
+    },
+    file: File | null,
+  ) => {
+    const body = new FormData();
+    for (const [key, value] of Object.entries(values))
+      body.append(key, String(value));
+    if (file) body.append("file", file);
+    return requestUpload<ManagedExpert>("/experts/management/listings", body);
+  },
   uploadAvatar: (id: string, file: File) => {
     const body = new FormData();
     body.append("file", file);
