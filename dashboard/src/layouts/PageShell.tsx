@@ -204,6 +204,7 @@ function PageShell({
           {titleActions && (
             <div
               data-page-shell-actions
+              className={DESKTOP_NO_DRAG_CLASS}
               style={{ flexShrink: 0, paddingTop: 2 }}
             >
               {titleActions}

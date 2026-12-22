@@ -2459,6 +2459,19 @@ def _ensure_knowledge_base_icon_url_schema(db: DatabasePool) -> None:
     _ensure_column(db, "knowledge_bases", "icon_url", "TEXT NOT NULL DEFAULT ''")
 
 
+def _ensure_turn_result_schema(db: DatabasePool) -> None:
+    if _table_exists(db, "threads"):
+        _ensure_column(db, "threads", "last_turn_id", "TEXT")
+        _ensure_column(db, "threads", "last_turn_json", "TEXT")
+    if _table_exists(db, "usage_log"):
+        _ensure_column(db, "usage_log", "turn_id", "TEXT")
+        _ensure_column(db, "usage_log", "outcome_json", "TEXT")
+        with db.connect() as conn:
+            conn.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS idx_usage_chat_turn ON usage_log(thread_id, turn_id) WHERE turn_id IS NOT NULL"
+            )
+
+
 def _ensure_knowledge_base_config_json_schema(db: DatabasePool) -> None:
     """Per-knowledge-base layered indexing and retrieval settings. Idempotent."""
     if not _table_exists(db, "knowledge_bases"):
@@ -2650,6 +2663,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
                 _ensure_invite_expert_template_schema(db)
             if max_version >= 52:
                 _ensure_tailscale_runtime_schema(db)
+            if max_version >= 53:
+                _ensure_turn_result_schema(db)
             with db.connect() as conn:
                 conn.execute("UPDATE _schema_version SET version = %s", (max_version,))
             return
@@ -2706,6 +2721,8 @@ def _reconcile_pre_squash_schema_version(db: DatabasePool) -> None:
     _ensure_invite_expert_template_schema(db)
     if max_version >= 52:
         _ensure_tailscale_runtime_schema(db)
+    if max_version >= 53:
+        _ensure_turn_result_schema(db)
     with db.connect() as conn:
         conn.execute("UPDATE _schema_version SET version = ?", (max_version,))
 
@@ -2984,6 +3001,11 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         return
     if version == 52:
         _ensure_tailscale_runtime_schema(db)
+        with db.connect() as conn:
+            conn.execute("UPDATE _schema_version SET version = ?", (version,))
+        return
+    if version == 53:
+        _ensure_turn_result_schema(db)
         with db.connect() as conn:
             conn.execute("UPDATE _schema_version SET version = ?", (version,))
         return
@@ -3326,6 +3348,7 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_knowledge_base_icon_url_schema(db)
     _ensure_knowledge_base_config_json_schema(db)
     _ensure_knowledge_document_source_url_schema(db)
+    _ensure_turn_result_schema(db)
     _ensure_bridge_icon_url_schema(db)
     _ensure_bridge_shared_schema(db)
     # Always repair: version may already be 25 while MFA tables, lease
