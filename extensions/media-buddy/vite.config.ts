@@ -27,8 +27,9 @@ export default defineConfig(({ mode }) => {
       },
       proxy: {
         "/ns-api": {
-          target: "https://int-rag.sztv.com.cn",
+          target: "https://teaistudioapi.sztv.com.cn",
           changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/ns-api(?=\/|$)/, ""),
         },
       },
     },

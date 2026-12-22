@@ -5,7 +5,7 @@ import re
 import httpx
 from fastapi import HTTPException, Request, Response
 
-GATEWAY = "https://int-rag.sztv.com.cn/ns-api"
+GATEWAY = "https://teaistudioapi.sztv.com.cn"
 
 _READ = re.compile(
     r"(?:"
