@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, Response
 from pydantic import Field, field_validator
 
-from octop.api.deps import get_server, require_permission
+from octop.api.deps import current_user, get_server, require_permission
 from octop.infra.chat_starters import bindings, service
 from octop.infra.chat_starters.icons import validate_svg
 from octop.infra.chat_starters.models import (
@@ -14,6 +14,7 @@ from octop.infra.chat_starters.models import (
     StrictModel,
 )
 from octop.infra.server import OctopServer
+from octop.infra.users.identity import User
 
 router = APIRouter()
 manage = [Depends(require_permission("chat_starters_manage"))]
@@ -39,11 +40,28 @@ def upload_icon(body: CapsuleIcon) -> CapsuleIcon:
     "/admin/chat-starters/resources",
     dependencies=manage,
     response_model=bindings.BindingOptions,
-    summary="List published experts and skills available for capsule binding",
+    summary="List active user options, published experts and skills for capsule configuration",
 )
 def resources(server: OctopServer = Depends(get_server)) -> bindings.BindingOptions:
     assert server.services is not None
     return bindings.options(server.services)
+
+
+@router.get(
+    "/chat-starters/h5",
+    response_model=PublicConfig,
+    summary="List published First Scene capsules visible to the signed-in user",
+)
+def h5_config(
+    response: Response,
+    user: User = Depends(current_user),
+    server: OctopServer = Depends(get_server),
+) -> PublicConfig:
+    response.headers["Cache-Control"] = "private, no-store"
+    assert server.services is not None
+    return service.read_state(server.services.settings_repo).published.public(
+        h5_username=user.username
+    )
 
 
 @router.get(

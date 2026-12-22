@@ -15,6 +15,7 @@ export interface StarterCapsule {
   icon: string;
   enabled: boolean;
   h5_url?: string;
+  h5_allowlist?: string[];
   templates: StarterTemplate[];
   system_prompt?: string;
   icon_svg?: string;
@@ -49,6 +50,7 @@ export interface StarterResourceOption {
   category: string;
 }
 export interface StarterBindingOptions {
+  users: { username: string; display_name: string | null }[];
   experts: StarterResourceOption[];
   skills: StarterResourceOption[];
 }
@@ -70,6 +72,7 @@ export const chatStartersApi = {
     if (!response.ok) throw new Error(`Request failed: ${response.status}`);
     return response.json();
   },
+  h5: () => request<StarterConfig>("/chat-starters/h5", { cache: "no-store" }),
   management: () =>
     request<StarterState>("/admin/chat-starters", { cache: "no-store" }),
   defaults: () => request<StarterConfig>("/admin/chat-starters/defaults"),

@@ -74,6 +74,17 @@ class Capsule(PublicCapsule):
     system_prompt: str = Field(default="", max_length=20000)
     expert_id: str = Field(default="", max_length=80)
     skill_slugs: list[Id] = Field(default_factory=list, max_length=20)
+    h5_allowlist: list[Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]] = (
+        Field(
+            default_factory=list,
+            description="Exact signed-in usernames allowed to see this capsule in First Scene H5. Empty hides it.",
+        )
+    )
+
+    @field_validator("h5_allowlist")
+    @classmethod
+    def unique_usernames(cls, names: list[str]) -> list[str]:
+        return list(dict.fromkeys(names))
 
 
 class PublicMode(StrictModel):
@@ -125,15 +136,23 @@ class StarterConfig(PublicConfig):
             raise ValueError("At least one mode must be enabled")
         return self
 
-    def public(self) -> PublicConfig:
+    def public(self, *, h5_username: str | None = None) -> PublicConfig:
         data = self.model_dump()
         data["modes"] = [m for m in data["modes"] if m["enabled"]]
         for mode in data["modes"]:
-            mode["capsules"] = [c for c in mode["capsules"] if c["enabled"]]
+            mode["capsules"] = [
+                c
+                for c in mode["capsules"]
+                if c["enabled"] and (h5_username is None or h5_username in c["h5_allowlist"])
+            ]
+            if not any(c["id"] == mode["default_capsule_id"] for c in mode["capsules"]):
+                mode["default_capsule_id"] = ""
             for capsule in mode["capsules"]:
+                capsule.pop("h5_allowlist")
                 capsule.pop("system_prompt")
                 capsule.pop("expert_id")
                 capsule.pop("skill_slugs")
+        data["modes"] = [m for m in data["modes"] if m["capsules"]]
         return PublicConfig.model_validate(data)
 
 

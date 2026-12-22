@@ -66,6 +66,7 @@ export default function ChatStartersPage({
   const [busy, setBusy] = useState(false);
   const [iconBusy, setIconBusy] = useState(false);
   const [resources, setResources] = useState<StarterBindingOptions>({
+    users: [],
     experts: [],
     skills: [],
   });
@@ -75,6 +76,7 @@ export default function ChatStartersPage({
   const [reload, setReload] = useState(0);
   const [modeFilter, setModeFilter] = useState("");
   const [previewMode, setPreviewMode] = useState("");
+  const [copySource, setCopySource] = useState<string>();
   const [previewCapsule, setPreviewCapsule] = useState("");
   const [previewPrompt, setPreviewPrompt] = useState("");
   const [editing, setEditing] = useState<{
@@ -197,6 +199,7 @@ export default function ChatStartersPage({
       ],
     };
     form.resetFields();
+    setCopySource(undefined);
     form.setFieldsValue({ ...item, modeId });
     setEditing({ kind: "capsule", modeId, id: item.id, fresh: !capsule });
   };
@@ -225,6 +228,13 @@ export default function ChatStartersPage({
         .find((c) => c.id === editing.id);
       const capsule: StarterCapsule = {
         ...fields,
+        h5_allowlist: [
+          ...new Set<string>(
+            (fields.h5_allowlist ?? [])
+              .map((s: string) => s.trim())
+              .filter(Boolean),
+          ),
+        ],
         id: editing.id,
         expert_id: isLinkCapsule
           ? previous?.expert_id ?? ""
@@ -301,6 +311,32 @@ export default function ChatStartersPage({
     shownChatCapsules.find((c) => c.id === previewCapsule) ??
     shownChatCapsules.find((c) => c.id === shownMode?.default_capsule_id) ??
     shownChatCapsules[0];
+  const sources =
+    editing?.kind === "capsule"
+      ? config?.modes.flatMap((mode) =>
+          mode.capsules.flatMap((c) => {
+            const names = c.h5_allowlist;
+            if (c.id === editing.id || !names?.length) return [];
+            return [
+              {
+                value: c.id,
+                label: mode.name + " / " + c.name + " (" + names.length + ")",
+                names,
+              },
+            ];
+          }),
+        ) ?? []
+      : [];
+  const source = sources.find((s) => s.value === copySource);
+  function copyAllowlist(merge: boolean) {
+    if (!source) return;
+    const existing: string[] = form.getFieldValue("h5_allowlist") ?? [];
+    form.setFieldValue(
+      "h5_allowlist",
+      merge ? [...new Set([...existing, ...source.names])] : [...source.names],
+    );
+    setCopySource(undefined);
+  }
   const editingMode = config?.modes.find((m) => m.id === editing?.modeId);
   return (
     <PageShell title={t("chatStarters.title")} embedded={embedded}>
@@ -435,6 +471,13 @@ export default function ChatStartersPage({
                                     <span className={styles.sortName}>
                                       <StarterIcon {...capsule} />{" "}
                                       {capsule.name}{" "}
+                                      <Tag>
+                                        {capsule.h5_allowlist?.length
+                                          ? t("chatStarters.h5Count", {
+                                              n: capsule.h5_allowlist.length,
+                                            })
+                                          : t("chatStarters.h5Hidden")}
+                                      </Tag>
                                       {!capsule.enabled && (
                                         <Tag>{t("chatStarters.disabled")}</Tag>
                                       )}
@@ -780,6 +823,78 @@ export default function ChatStartersPage({
               >
                 <CapsuleIconUpload onBusyChange={setIconBusy} />
               </Form.Item>
+              {resourceError && (
+                <Alert
+                  type="error"
+                  message={resourceError}
+                  action={
+                    <Button onClick={() => setResourceReload((v) => v + 1)}>
+                      {t("common.retry")}
+                    </Button>
+                  }
+                />
+              )}
+              <Form.Item
+                name="h5_allowlist"
+                label={t("chatStarters.h5Allowlist")}
+                extra={
+                  <>
+                    {t("chatStarters.h5AllowlistHelp")}
+                    <div className={styles.copyAllowlist}>
+                      <Select
+                        aria-label={t("chatStarters.copyFrom")}
+                        placeholder={t(
+                          sources.length
+                            ? "chatStarters.copyFrom"
+                            : "chatStarters.noSource",
+                        )}
+                        showSearch
+                        allowClear
+                        optionFilterProp="label"
+                        disabled={!sources.length}
+                        value={copySource}
+                        onChange={setCopySource}
+                        options={sources}
+                      />
+                      <Button
+                        disabled={!source}
+                        onClick={() => copyAllowlist(true)}
+                      >
+                        {t("chatStarters.mergeList")}
+                      </Button>
+                      <Popconfirm
+                        disabled={!source}
+                        title={t("chatStarters.replaceConfirm", {
+                          name: source?.label,
+                        })}
+                        okText={t("chatStarters.replaceList")}
+                        cancelText={t("common.cancel")}
+                        onConfirm={() => copyAllowlist(false)}
+                      >
+                        <Button disabled={!source}>
+                          {t("chatStarters.replaceList")}
+                        </Button>
+                      </Popconfirm>
+                    </div>
+                  </>
+                }
+              >
+                <Select
+                  mode="tags"
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  tokenSeparators={[",", "，", "\n"]}
+                  maxTagCount="responsive"
+                  placeholder={t("chatStarters.h5Pick")}
+                  options={resources.users.map((u) => ({
+                    value: u.username,
+                    label: u.display_name
+                      ? u.display_name + " (@" + u.username + ")"
+                      : u.username,
+                  }))}
+                />
+              </Form.Item>
               <Form.Item
                 name="h5_url"
                 label={t("chatStarters.h5Url")}
@@ -819,17 +934,6 @@ export default function ChatStartersPage({
               )}
               {!isLinkCapsule && (
                 <>
-                  {resourceError && (
-                    <Alert
-                      type="error"
-                      message={resourceError}
-                      action={
-                        <Button onClick={() => setResourceReload((v) => v + 1)}>
-                          {t("common.retry")}
-                        </Button>
-                      }
-                    />
-                  )}
                   <Form.Item
                     name="expert_id"
                     label={t("chatStarters.boundExpert")}

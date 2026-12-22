@@ -1,3 +1,4 @@
+import { isDyxzEmbedded } from "../../api/embeddedSession";
 import { useChatStarters } from "@/hooks/useChatStarters";
 import { useState, useCallback, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
@@ -203,6 +204,7 @@ function ChatPageInner() {
   );
   const starters = useChatStarters(
     `${routeAgentId ?? ""}/${threadId ?? location.key}`,
+    isDyxzEmbedded() ? user?.username ?? null : undefined,
   );
   const resetStarters = starters.reset;
 

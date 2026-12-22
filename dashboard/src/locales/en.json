@@ -10686,6 +10686,16 @@
     ]
   },
   "chatStarters": {
+    "copyFrom": "Copy allowlist from another capsule",
+    "noSource": "No other capsule has an allowlist",
+    "mergeList": "Merge unique users",
+    "replaceList": "Replace list",
+    "replaceConfirm": "Replace the current list with users from “{{name}}”? Only users on the source list will remain.",
+    "h5Allowlist": "First Scene H5 allowlist",
+    "h5AllowlistHelp": "Exact match on the signed-in username. An empty list hides this capsule on H5. Desktop is unaffected. Save and publish to apply.",
+    "h5Pick": "Search by name or username, or enter a username and press Enter",
+    "h5Hidden": "Hidden on H5",
+    "h5Count": "H5 · {{n}}",
     "h5Url": "H5 page URL",
     "h5UrlHelp": "Optional. When set, clicking opens this page instead of selecting a chat scene. Templates, system prompts, experts and skills are inactive. Clear the URL to restore chat behavior.",
     "invalidH5Url": "Enter a complete http:// or https:// URL without whitespace or credentials.",

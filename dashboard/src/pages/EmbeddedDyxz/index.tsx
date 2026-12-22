@@ -132,7 +132,10 @@ export default function EmbeddedDyxz() {
     };
   }, []);
 
-  const starters = useChatStarters(`${agentId ?? ""}/${threadId ?? ""}`);
+  const starters = useChatStarters(
+    `${agentId ?? ""}/${threadId ?? ""}`,
+    user?.username ?? null,
+  );
   const { config, label } = starters;
   const selected = starters.capsule;
   const suggestions = selected
@@ -292,12 +295,16 @@ export default function EmbeddedDyxz() {
       setBusy(true);
       setNotice("");
     }
+    let verified = false;
     try {
       const changed = await authenticate(controller.signal, options.silent);
       assertActive(controller.signal);
+      verified = true;
       await action(controller.signal, changed);
     } catch (error) {
-      if (options.silent || operation.current !== controller) return;
+      if (operation.current !== controller) return;
+      if (!verified && !controller.signal.aborted) setUser(null);
+      if (options.silent) return;
       if (controller.signal.aborted) setNotice(t("embedded.cancelled"));
       else if (error instanceof NativeLoginError)
         setNotice(t(`embedded.${error.reason}`));
@@ -318,7 +325,7 @@ export default function EmbeddedDyxz() {
     return result.agent_id;
   }
 
-  // Verify once at the H5 entry. All routes share this user and the in-memory
+  // Verify at the H5 entry. All routes share this user and the in-memory
   // embedded token; changing pages must not restart authentication.
   const enterPage = useRef<() => void>(() => {});
   enterPage.current = () => {
@@ -332,6 +339,18 @@ export default function EmbeddedDyxz() {
       setBusy(false);
     };
   }, []);
+
+  // The native app can sign in or switch accounts while this WebView is hidden.
+  useEffect(() => {
+    if (!home || threadId) return;
+    const resume = () => {
+      if (document.visibilityState !== "visible" || operation.current) return;
+      setUser(null);
+      enterPage.current();
+    };
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, [home, threadId]);
 
   useEffect(() => {
     const expired = () => {
@@ -348,6 +367,13 @@ export default function EmbeddedDyxz() {
     const text = draft.trim();
     if (reference.blocked || (!text && !files.length)) return;
     void withIdentity(async (signal, changed) => {
+      if (changed && selected) {
+        starters.reset();
+        setOffset(0);
+        setDraft("");
+        reference.remove();
+        return;
+      }
       if (changed && reference.card) {
         reference.remove();
         setDraft("");
@@ -560,29 +586,31 @@ export default function EmbeddedDyxz() {
                       : t("embedded.subtitle")}
                   </p>
                 </div>
-                <div
-                  className={styles.tabs}
-                  role="group"
-                  aria-label={t("embedded.categories")}
-                >
-                  {config?.modes.map((item) => (
-                    <button
-                      type="button"
-                      key={item.id}
-                      aria-pressed={starters.mode?.id === item.id}
-                      className={
-                        starters.mode?.id === item.id ? styles.active : ""
-                      }
-                      onClick={() => {
-                        starters.selectMode(item.id);
-                        setOffset(0);
-                      }}
-                    >
-                      <span aria-hidden="true">{item.icon}</span>
-                      <span>{label(item.name, item.name_en)}</span>
-                    </button>
-                  ))}
-                </div>
+                {Boolean(config?.modes.length) && (
+                  <div
+                    className={styles.tabs}
+                    role="group"
+                    aria-label={t("embedded.categories")}
+                  >
+                    {config?.modes.map((item) => (
+                      <button
+                        type="button"
+                        key={item.id}
+                        aria-pressed={starters.mode?.id === item.id}
+                        className={
+                          starters.mode?.id === item.id ? styles.active : ""
+                        }
+                        onClick={() => {
+                          starters.selectMode(item.id);
+                          setOffset(0);
+                        }}
+                      >
+                        <span aria-hidden="true">{item.icon}</span>
+                        <span>{label(item.name, item.name_en)}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {starters.error && (
                   <div role="alert">
                     {starters.error}
@@ -591,26 +619,28 @@ export default function EmbeddedDyxz() {
                     </button>
                   </div>
                 )}
-                <div className={styles.skills}>
-                  {starters.displayMode?.capsules.map((item) => (
-                    <StarterCapsuleTrigger
-                      key={item.id}
-                      capsule={item}
-                      label={label(item.name, item.name_en)}
-                      selected={selected?.id === item.id}
-                      embedded
-                      className={
-                        selected?.id === item.id ? styles.selected : ""
-                      }
-                      onSelect={() => {
-                        starters.selectCapsule(
-                          selected?.id === item.id ? "" : item.id,
-                        );
-                        setOffset(0);
-                      }}
-                    />
-                  ))}
-                </div>
+                {starters.displayMode && (
+                  <div className={styles.skills}>
+                    {starters.displayMode?.capsules.map((item) => (
+                      <StarterCapsuleTrigger
+                        key={item.id}
+                        capsule={item}
+                        label={label(item.name, item.name_en)}
+                        selected={selected?.id === item.id}
+                        embedded
+                        className={
+                          selected?.id === item.id ? styles.selected : ""
+                        }
+                        onSelect={() => {
+                          starters.selectCapsule(
+                            selected?.id === item.id ? "" : item.id,
+                          );
+                          setOffset(0);
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
                 {suggestions.length > 0 && (
                   <div className={styles.section}>
                     <span>{t("embedded.try")}</span>

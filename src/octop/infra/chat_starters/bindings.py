@@ -23,6 +23,7 @@ from octop.infra.chat_starters.service import resolve_capsule
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.file_storage.service import FileStorageService
 from octop.infra.skills.shared_catalog import SharedSkillCatalog
+from octop.infra.users.identity import InviteCandidate
 
 _locks: weakref.WeakValueDictionary[tuple[int, int], asyncio.Lock] = weakref.WeakValueDictionary()
 
@@ -34,6 +35,7 @@ class ResourceOption(StrictModel):
 
 
 class BindingOptions(StrictModel):
+    users: list[InviteCandidate]
     experts: list[ResourceOption]
     skills: list[ResourceOption]
 
@@ -49,6 +51,7 @@ def catalog(services: Any) -> SharedSkillCatalog:
 
 def options(services: Any) -> BindingOptions:
     return BindingOptions(
+        users=[InviteCandidate(r.username, r.display_name) for r in services.user_repo.list()],
         experts=[
             ResourceOption(id=r.id, name=r.name, category=f"{r.primary_category} / {r.category}")
             for r in services.published_expert_repo.list_all()

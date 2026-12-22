@@ -180,6 +180,7 @@ async def test_real_checkpoint_retains_id_without_leaking_to_other_threads(
 def test_public_get_only_auth_exemption() -> None:
     for method, path, expected in [
         ("GET", "/api/chat-starters", True),
+        ("GET", "/api/chat-starters/h5", False),
         ("POST", "/api/chat-starters", False),
         ("GET", "/api/admin/chat-starters", False),
     ]:
@@ -292,3 +293,43 @@ def test_link_publication_ignores_dormant_expert_and_skill_bindings() -> None:
     capsule.expert_id = "retired-expert"
     capsule.skill_slugs = ["retired-skill"]
     validate_publication(SimpleNamespace(), config)
+
+
+def test_h5_allowlist_projects_only_published_entries_for_session(repo: SettingsRepo) -> None:
+    config = defaults()
+    assert not config.public(h5_username="test").modes
+    mode = config.modes[0]
+    first, second, third = mode.capsules[:3]
+    first.h5_allowlist = [" alice ", "alice"]
+    second.h5_allowlist = ["bob"]
+    second.h5_url = "https://example.org/b"
+    third.h5_allowlist = ["bob"]
+    third.enabled = False
+    mode.default_capsule_id = first.id
+    state = save(repo, config, 0, publish=False)
+    assert state.draft.modes[0].capsules[0].h5_allowlist == ["alice"]
+    assert not read_state(repo).published.public(h5_username="alice").modes
+    save(repo, config, state.revision, publish=True)
+    app = FastAPI()
+    app.include_router(router, prefix="/api")
+    app.dependency_overrides[get_server] = lambda: SimpleNamespace(
+        services=SimpleNamespace(settings_repo=repo)
+    )
+    user = User(id=1, username="bob", role=Role.ADMIN, display_name="alice")
+    app.dependency_overrides[current_user] = lambda: user
+    with TestClient(app) as client:
+        pc = client.get("/api/chat-starters")
+        assert "h5_allowlist" not in pc.text
+        assert len(pc.json()["modes"]) == len(config.modes)
+        resp = client.get("/api/chat-starters/h5?username=alice")
+        assert resp.headers["cache-control"] == "private, no-store"
+        assert "h5_allowlist" not in resp.text and "system_prompt" not in resp.text
+        modes = resp.json()["modes"]
+        assert len(modes) == 1 and modes[0]["default_capsule_id"] == ""
+        assert [c["id"] for c in modes[0]["capsules"]] == [second.id]
+        user.username = "alice"
+        modes = client.get("/api/chat-starters/h5").json()["modes"]
+        assert [c["id"] for c in modes[0]["capsules"]] == [first.id]
+        assert modes[0]["default_capsule_id"] == first.id
+        user.username = "Alice"
+        assert client.get("/api/chat-starters/h5").json()["modes"] == []

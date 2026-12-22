@@ -5,7 +5,7 @@ import { starterFixture } from "./chatStarters.fixture";
 import { useChatStarters } from "./useChatStarters";
 
 vi.mock("../api/modules/chatStarters", () => ({
-  chatStartersApi: { published: vi.fn() },
+  chatStartersApi: { published: vi.fn(), h5: vi.fn() },
 }));
 
 beforeEach(() => {
@@ -120,4 +120,30 @@ describe("explicit chat scene selection", () => {
     await waitFor(() => expect(result.current.mode).toBeUndefined());
     expect(result.current.capsuleId).toBe("");
   });
+});
+
+it("discards late H5 data and resets selection across identities", async () => {
+  let finish!: (data: typeof starterFixture) => void;
+  vi.mocked(chatStartersApi.h5)
+    .mockResolvedValueOnce(starterFixture)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ ...starterFixture, modes: [] });
+  const { result, rerender } = renderHook(
+    ({ name }) => useChatStarters("same", name),
+    { initialProps: { name: "one" } },
+  );
+  await waitFor(() => expect(result.current.mode?.id).toBe("media"));
+  act(() => result.current.selectCapsule("apec"));
+  rerender({ name: "two" });
+  expect(result.current.config).toBeNull();
+  expect(result.current.capsuleId).toBeUndefined();
+  rerender({ name: "three" });
+  await waitFor(() => expect(result.current.config?.modes).toEqual([]));
+  await act(async () => finish(starterFixture));
+  expect(result.current.config?.modes).toEqual([]);
 });

@@ -6,11 +6,17 @@ import {
 } from "../api/modules/chatStarters";
 import { apiErrorMessage } from "../utils/apiError";
 
-export function useChatStarters(conversationKey = "") {
+// undefined selects the desktop feed. An anonymous H5 session never falls back to it.
+export function useChatStarters(key = "", h5Username?: string | null) {
+  const conversationKey = JSON.stringify([key, h5Username]);
   const { t, i18n } = useTranslation();
   const translator = useRef(t);
   translator.current = t;
-  const [config, setConfig] = useState<StarterConfig | null>(null);
+  const [loaded, setLoaded] = useState<{
+    username?: string | null;
+    data: StarterConfig;
+  }>();
+  const config = loaded && loaded.username === h5Username ? loaded.data : null;
   const [storedSelection, setSelection] = useState({
     conversationKey,
     modeId: null as string | null,
@@ -28,10 +34,17 @@ export function useChatStarters(conversationKey = "") {
   useEffect(() => {
     let active = true;
     setError("");
-    chatStartersApi
-      .published()
+    if (h5Username !== undefined) {
+      setLoaded(undefined);
+      if (!h5Username) return;
+    }
+    const feed =
+      h5Username === undefined
+        ? chatStartersApi.published()
+        : chatStartersApi.h5();
+    feed
       .then((data) => {
-        if (active) setConfig(data);
+        if (active) setLoaded({ username: h5Username, data });
       })
       .catch((e) => {
         if (active)
@@ -46,7 +59,7 @@ export function useChatStarters(conversationKey = "") {
     return () => {
       active = false;
     };
-  }, [version, i18n.language]);
+  }, [version, i18n.language, h5Username]);
   const mode =
     selection.modeId === null
       ? config?.modes[0]
