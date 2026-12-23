@@ -54,9 +54,39 @@ def test_loopback_also_requires_authenticated_grant(monkeypatch: MonkeyPatch) ->
         assert remote.post("/session", headers={"Origin": origin}).status_code == 404
 
 
+def test_gateway_default(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.delenv("OCTOP_MEDIA_BUDDY_GATEWAY", raising=False)
+    assert gateway.gateway_url() == "https://teaistudioapi.sztv.com.cn"
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_GATEWAY", "  ")
+    assert gateway.gateway_url() == gateway.DEFAULT_GATEWAY
+
+
+async def test_gateway_login_uses_env_file(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
+    from octop.infra.utils.env_file import apply_env_file
+
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_GATEWAY", "")
+    config = tmp_path / "env"
+    config.write_text("OCTOP_MEDIA_BUDDY_GATEWAY=https://media.example.com/ns-api/\n")
+    apply_env_file(config)
+
+    async def post(client: httpx.AsyncClient, url: str, **kwargs: Any) -> httpx.Response:
+        assert url == "https://media.example.com/ns-api/auth/login"
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json={"code": 200, "data": {"access_token": "ok"}},
+        )
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    result = await session.login_demo_account("demo", "test")
+    assert result["access_token"] == "ok"
+
+
 def test_gateway_forwards_only_supported_media_requests(monkeypatch: MonkeyPatch) -> None:
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_GATEWAY", " https://media.example.com/ns-api/ ")
+
     def respond(request: httpx.Request) -> httpx.Response:
-        assert str(request.url) == f"{gateway.GATEWAY}/admin/ns/news/list?pageNum=2"
+        assert str(request.url) == "https://media.example.com/ns-api/admin/ns/news/list?pageNum=2"
         assert request.headers["authorization"] == "Bearer media-token"
         assert "cookie" not in request.headers
         return httpx.Response(200, json={"rows": [], "total": 0})
@@ -78,6 +108,9 @@ def test_gateway_forwards_only_supported_media_requests(monkeypatch: MonkeyPatch
         assert result.json() == {"rows": [], "total": 0}
         assert browser.get("/gateway/admin/system/users").status_code == 404
         assert browser.post("/gateway/admin/ns/news/list").status_code == 404
+        for invalid in ("http://insecure.example", "https://user@test.example", "invalid"):
+            monkeypatch.setenv("OCTOP_MEDIA_BUDDY_GATEWAY", invalid)
+            assert browser.get("/gateway/admin/ns/news/list").status_code == 503
 
 
 def test_extension_mount_keeps_dashboard_and_api_routes_separate(

@@ -4,6 +4,17 @@ import { defineConfig, loadEnv } from "vite";
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
+  const gateway =
+    env.OCTOP_MEDIA_BUDDY_GATEWAY?.trim() || "https://teaistudioapi.sztv.com.cn";
+  const url = new URL(gateway);
+  if (
+    url.protocol !== "https:" ||
+    url.username ||
+    url.password ||
+    /[?#]/.test(gateway)
+  ) {
+    throw new Error("Invalid OCTOP_MEDIA_BUDDY_GATEWAY");
+  }
 
   return {
     base: "./",
@@ -27,7 +38,7 @@ export default defineConfig(({ mode }) => {
       },
       proxy: {
         "/ns-api": {
-          target: "https://teaistudioapi.sztv.com.cn",
+          target: url.href.replace(/\/+$/, ""),
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/ns-api(?=\/|$)/, ""),
         },

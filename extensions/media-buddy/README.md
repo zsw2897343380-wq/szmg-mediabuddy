@@ -9,7 +9,17 @@ npm --prefix extensions/media-buddy ci
 npm --prefix extensions/media-buddy run dev
 ```
 
-开发服务默认使用 5190 端口，转发请求前会移除本地前缀 `/ns-api`。开发代理和 Octop 内置网关均使用 `https://teaistudioapi.sztv.com.cn`，自动登录请求发往该域名下的 `/auth/login`。构建并通过 Octop 提供页面时，运行 `npm --prefix extensions/media-buddy run build`，然后启动 Octop。Docker 镜像和 `make build-wheel` 会构建并打包该扩展。
+开发服务默认使用 5190 端口，转发请求前会移除本地前缀 `/ns-api`。构建并通过 Octop 提供页面时，运行 `npm --prefix extensions/media-buddy run build`，然后启动 Octop。Docker 镜像和 `make build-wheel` 会构建并打包该扩展。
+
+### 业务网关
+
+```env
+OCTOP_MEDIA_BUDDY_GATEWAY=https://teaistudioapi.sztv.com.cn
+```
+
+未设置或留空时使用上面的默认地址。请仅配置可信的 HTTPS 服务，不要包含账号、密码、查询参数或片段。业务请求和自动登录共用此地址。若上游需要路径前缀，可配置为 `https://media.example.com/ns-api`，自动登录将请求 `https://media.example.com/ns-api/auth/login`。
+
+Octop 从进程环境或数据目录下的 `env` 文件读取配置。更新后重启服务，Docker Compose 需重新创建容器，Kubernetes 需更新 Deployment 环境变量并滚动发布。已部署支持该变量的版本后，切换地址无需重新构建。独立运行 Vite 时，在启动环境或扩展目录的 `.env` 中设置同名变量后重启开发服务。
 
 Octop 内的扩展默认通过同源路由转发到 Hotspot-Workshop 使用的业务网关。独立部署时可用 `VITE_API_BASE_URL` 指定 API 地址，该地址须允许 H5 的来源或由部署网关提供同源转发。Octop 的身份令牌不会发送给业务接口。
 

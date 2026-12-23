@@ -17,7 +17,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from octop.api.deps import current_user
-from octop.extensions.media_buddy.gateway import GATEWAY
+from octop.extensions.media_buddy.gateway import gateway_url
 from octop.extensions.media_buddy.origin import same_origin
 from octop.infra.utils.paths import PathLayout
 
@@ -49,7 +49,7 @@ async def login_demo_account(username: str, password: str) -> dict[str, Any]:
 
     async with httpx.AsyncClient(timeout=8) as client:
         response = await client.post(
-            f"{GATEWAY}/auth/login",
+            f"{gateway_url()}/auth/login",
             headers={
                 "clientid": _CLIENT_ID,
                 "Content-Type": "application/json",

@@ -1,11 +1,25 @@
 """Same-origin access to the media APIs used by the four bundled pages."""
 
+import os
 import re
 
 import httpx
 from fastapi import HTTPException, Request, Response
 
-GATEWAY = "https://teaistudioapi.sztv.com.cn"
+DEFAULT_GATEWAY = "https://teaistudioapi.sztv.com.cn"
+
+
+def gateway_url() -> str:
+    # Octop loads its env file after importing the extension.
+    value = os.getenv("OCTOP_MEDIA_BUDDY_GATEWAY", "").strip() or DEFAULT_GATEWAY
+    try:
+        url = httpx.URL(value)
+    except httpx.InvalidURL as exc:
+        raise HTTPException(status_code=503) from exc
+    if url.scheme != "https" or not url.host or url.userinfo or "?" in value or "#" in value:
+        raise HTTPException(status_code=503)
+    return str(url).rstrip("/")
+
 
 _READ = re.compile(
     r"(?:"
@@ -42,7 +56,7 @@ async def media_gateway(request: Request, path: str) -> Response:
         async with httpx.AsyncClient(timeout=20) as client:
             upstream = await client.request(
                 request.method,
-                f"{GATEWAY}/{path}",
+                f"{gateway_url()}/{path}",
                 params=request.url.query,
                 headers=headers,
                 content=await request.body() if request.method == "POST" else None,
