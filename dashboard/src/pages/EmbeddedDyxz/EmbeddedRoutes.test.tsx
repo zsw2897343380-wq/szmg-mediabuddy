@@ -35,7 +35,11 @@ vi.mock("../KnowledgeBases", () => ({ default: () => <p>knowledge</p> }));
 vi.mock("../Control/Workbench", () => ({ default: () => <p>workbench</p> }));
 vi.mock("../Chat", () => ({ default: () => <p>expert-conversation</p> }));
 
-function mount(path: string, permissions: string[]) {
+function mount(
+  path: string,
+  permissions: string[],
+  publishedConnectors = false,
+) {
   const user: OctopUser = {
     id: 2,
     username: "reader",
@@ -50,7 +54,7 @@ function mount(path: string, permissions: string[]) {
       initialEntries={[`/embed/dyxz${path}`]}
     >
       <CurrentUserProvider user={user} setUser={vi.fn()}>
-        <EmbeddedRoutes />
+        <EmbeddedRoutes publishedConnectors={publishedConnectors} />
       </CurrentUserProvider>
     </MemoryRouter>,
   );
@@ -96,4 +100,9 @@ describe("embedded shared business routes", () => {
     fireEvent.click(chat);
     expect(await screen.findByText("expert-conversation")).toBeTruthy();
   });
+});
+
+it("allows the published H5 connector catalog without management permissions", async () => {
+  mount("/connectors", [], true);
+  expect(await screen.findByText("capabilities")).toBeTruthy();
 });

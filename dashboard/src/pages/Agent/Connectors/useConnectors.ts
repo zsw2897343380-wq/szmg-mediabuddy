@@ -11,7 +11,7 @@ const EMPTY = {
   instances: [] as ConnectorInstance[],
 };
 
-export function useConnectorInstances() {
+export function useConnectorInstances(includeInstances = true) {
   const { t } = useTranslation();
 
   const { data, loading, refresh } = useAsyncResource(
@@ -19,11 +19,11 @@ export function useConnectorInstances() {
     async () => {
       const [cat, inst] = await Promise.all([
         connectorsApi.catalog(),
-        connectorsApi.listInstances(),
+        includeInstances ? connectorsApi.listInstances() : [],
       ]);
       return { catalog: cat ?? [], instances: inst ?? [] };
     },
-    [],
+    [includeInstances],
     { errorFallback: t("connectors.loadFailed"), t, logLabel: "Connectors" },
   );
 

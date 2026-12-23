@@ -13,7 +13,11 @@ const Chat = lazy(() => import("../Chat"));
 const Workbench = lazy(() => import("../Control/Workbench"));
 
 /** Shared business pages under the embedded router basename, with its own shell. */
-export default function EmbeddedRoutes() {
+export default function EmbeddedRoutes({
+  publishedConnectors = false,
+}: {
+  publishedConnectors?: boolean;
+}) {
   return (
     <AgentProvider persistSelection={false}>
       <VoiceOutputProvider>
@@ -29,7 +33,11 @@ export default function EmbeddedRoutes() {
                   ) : (
                     route.element
                   );
-                  if (routeNeedsPermission(route.path))
+                  // The H5 shell checks the published menu and group before rendering this catalog.
+                  if (
+                    routeNeedsPermission(route.path) &&
+                    !(publishedConnectors && route.path === "/connectors")
+                  )
                     element = <RequirePermission>{element}</RequirePermission>;
                   return (
                     <Route

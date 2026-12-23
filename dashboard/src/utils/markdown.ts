@@ -137,3 +137,18 @@ export function parseWorkflowFrontmatterMeta(
     children: yamlChildList(block),
   };
 }
+
+/** Short description supplied by the author of a bundled SKILL.md. */
+export function skillDescription(markdown: string) {
+  const { raw } = splitMarkdownFrontmatter(markdown.trimStart());
+  if (!raw) return null;
+  return (
+    yamlTopLevelScalar(raw, "description") ??
+    raw
+      .match(
+        /^description:[ \t]*[>|]-?[ \t]*\r?\n((?:[ \t]+[^\n]+(?:\n|$))+)/m,
+      )?.[1]
+      .trim()
+      .replace(/\s+/g, " ")
+  );
+}

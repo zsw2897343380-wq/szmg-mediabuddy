@@ -72,3 +72,69 @@ it("prevents opening external pages while the H5 navigation is disabled", () => 
   expect(link).toHaveAttribute("aria-disabled", "true");
   expect(fireEvent.click(link)).toBe(false);
 });
+
+it("groups published H5 catalogs without exposing desktop management to a guest", () => {
+  const onNavigate = vi.fn();
+  const surface = {
+    menu_visible: true,
+    groups: [
+      { id: "c_capabilities", enabled: true, name: "工具", name_en: "Tools" },
+    ],
+    items: ["experts", "skills", "connectors"].map((key) => ({
+      key,
+      enabled: true,
+      name: key,
+      name_en: key,
+      icon: "",
+      group: "c_capabilities",
+    })),
+  };
+  const user = {
+    id: 1,
+    role: "user" as const,
+    username: "h5_guest",
+    locale: "zh",
+    display_name: null,
+    permissions: [],
+  };
+  const { rerender } = render(
+    <MemoryRouter>
+      <EmbeddedNavigation
+        user={user}
+        config={surface}
+        disabled={false}
+        onNavigate={onNavigate}
+      />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "工具" }));
+  expect(onNavigate).toHaveBeenCalledWith("/experts");
+  expect(screen.queryByRole("button", { name: "skills" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "connectors" })).toBeNull();
+  surface.items[0].enabled = false;
+  surface.items[1].enabled = false;
+  rerender(
+    <MemoryRouter>
+      <EmbeddedNavigation
+        user={user}
+        config={surface}
+        disabled={false}
+        onNavigate={onNavigate}
+      />
+    </MemoryRouter>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "工具" }));
+  expect(onNavigate).toHaveBeenLastCalledWith("/connectors");
+  surface.groups[0].enabled = false;
+  rerender(
+    <MemoryRouter>
+      <EmbeddedNavigation
+        user={user}
+        config={surface}
+        disabled={false}
+        onNavigate={onNavigate}
+      />
+    </MemoryRouter>,
+  );
+  expect(screen.queryByRole("button", { name: "工具" })).toBeNull();
+});

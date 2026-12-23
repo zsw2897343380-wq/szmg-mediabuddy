@@ -89,9 +89,9 @@ it("uses route links to switch the content behind a single capability entry", as
     "page",
   );
 });
-it("uses H5 order and intersects enabled children with user permissions", async () => {
+it("uses published H5 order for guests without management permissions", async () => {
   mocks.embedded = true;
-  mocks.permissions = ["skills", "connector_builtin"];
+  mocks.permissions = [];
   mocks.menus!.h5.items[0].name = "我的连接";
   render(
     <MemoryRouter
@@ -105,9 +105,10 @@ it("uses H5 order and intersects enabled children with user permissions", async 
   const links = within(screen.getByRole("navigation")).getAllByRole("link");
   expect(links.map((link) => link.textContent)).toEqual([
     "我的连接",
+    "nav.experts",
     "nav.skills",
   ]);
-  expect(links[1]).toHaveAttribute("href", "/embed/dyxz/skills");
+  expect(links[2]).toHaveAttribute("href", "/embed/dyxz/skills");
 });
 it("does not display disabled child tabs", () => {
   mocks.menus!.pc.items[1].enabled = false;
@@ -156,4 +157,19 @@ it("continues using published H5 child configuration for administrators", () => 
       .getAllByRole("link")
       .map((link) => link.textContent),
   ).toEqual(["我的连接", "nav.skills"]);
+});
+
+it("keeps PC tabs permission-filtered when all H5 resources are published", async () => {
+  mocks.permissions = ["skills"];
+  render(
+    <MemoryRouter initialEntries={["/skills"]}>
+      <CapabilityCenter />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByText("skill content")).toBeInTheDocument();
+  expect(
+    within(screen.getByRole("navigation"))
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["nav.skills"]);
 });

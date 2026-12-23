@@ -1,3 +1,4 @@
+import type { MenuSurface } from "../../api/modules/clientMenus";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
@@ -22,7 +23,7 @@ const SkillPackagesPage = lazy(() => import("../SkillPackages"));
 const SkillCatalog = lazy(() => import("./SkillCatalog"));
 
 export default function CapabilityCenter() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { pathname } = useLocation();
   const user = useCurrentUser();
   const menus = useClientMenus();
@@ -32,6 +33,49 @@ export default function CapabilityCenter() {
       ? undefined
       : menus?.[embedded ? "h5" : "pc"];
   const { activeAgentId } = useAgent();
+  const active: CapabilityResource =
+    pathname === "/connectors"
+      ? "connectors"
+      : pathname === "/skills" || pathname === "/skill-packages"
+      ? "skills"
+      : "experts";
+  return (
+    <CapabilityLayout surface={surface} active={active} shared={embedded}>
+      {active === "experts" ? (
+        <ExpertsPage embedded />
+      ) : active === "connectors" ? (
+        <ConnectorsPage embedded />
+      ) : pathname === "/skill-packages" ? (
+        <SkillPackagesPage />
+      ) : (
+        <PageShell
+          title={t("nav.skills")}
+          agentScoped
+          hideManaged
+          embedded
+          fill
+        >
+          <SkillCatalog agentId={activeAgentId} />
+        </PageShell>
+      )}
+    </CapabilityLayout>
+  );
+}
+
+export function CapabilityLayout({
+  surface,
+  active,
+  shared,
+  children,
+}: {
+  surface?: MenuSurface;
+  active: CapabilityResource;
+  shared: boolean;
+  children: React.ReactNode;
+}) {
+  const { t, i18n } = useTranslation();
+  const { pathname } = useLocation();
+  const user = useCurrentUser();
   const [headerElement, setHeaderElement] = useState<HTMLDivElement | null>(
     null,
   );
@@ -41,18 +85,12 @@ export default function CapabilityCenter() {
     "skill_market",
   ]);
   const canPackages = navAllowed(user, "skill-packages");
-  const active: CapabilityResource =
-    pathname === "/connectors"
-      ? "connectors"
-      : pathname === "/skills" || pathname === "/skill-packages"
-      ? "skills"
-      : "experts";
   const headerContext = useMemo(
     () => ({ element: headerElement, resource: active }),
     [headerElement, active],
   );
   const availableTabs = [
-    ...(navAllowed(user, "experts")
+    ...(shared || navAllowed(user, "experts")
       ? [
           {
             key: "experts",
@@ -62,7 +100,7 @@ export default function CapabilityCenter() {
           },
         ]
       : []),
-    ...(canSkills || canPackages
+    ...(shared || canSkills || canPackages
       ? [
           {
             key: "skills",
@@ -72,7 +110,7 @@ export default function CapabilityCenter() {
           },
         ]
       : []),
-    ...(navAllowed(user, "connectors")
+    ...(shared || navAllowed(user, "connectors")
       ? [
           {
             key: "connectors",
@@ -125,7 +163,8 @@ export default function CapabilityCenter() {
             ))}
           </nav>
           <div ref={setHeaderElement} className={styles.headerPortal} />
-          {active === "skills" &&
+          {!shared &&
+            active === "skills" &&
             pathname === "/skill-packages" &&
             (canSkills || canPackages) && (
               <div className={styles.headerActions}>
@@ -135,25 +174,7 @@ export default function CapabilityCenter() {
         </header>
         <div className={styles.content}>
           <section className={styles.panel} aria-label={t(`nav.${active}`)}>
-            <Suspense fallback={<PageLoading />}>
-              {active === "experts" ? (
-                <ExpertsPage embedded />
-              ) : active === "connectors" ? (
-                <ConnectorsPage embedded />
-              ) : pathname === "/skill-packages" ? (
-                <SkillPackagesPage />
-              ) : (
-                <PageShell
-                  title={t("nav.skills")}
-                  agentScoped
-                  hideManaged
-                  embedded
-                  fill
-                >
-                  <SkillCatalog agentId={activeAgentId} />
-                </PageShell>
-              )}
-            </Suspense>
+            <Suspense fallback={<PageLoading />}>{children}</Suspense>
           </section>
         </div>
       </div>

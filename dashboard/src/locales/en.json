@@ -10395,6 +10395,25 @@
     "newsPrompt": "Summarize “{{title}}” and suggest follow-up stories."
   },
   "embedded": {
+    "searchCatalog": "Search name or description",
+    "emptyCatalog": "Nothing published yet",
+    "summon": "Summon",
+    "use": "Use",
+    "viewDetails": "View details",
+    "examples": "Examples",
+    "includedSkills": "Included skills",
+    "instructions": "How to use",
+    "skillGuide": "Select Use to insert {{command}} in the chat, then add your instructions and send.",
+    "connect": "Connect",
+    "disconnected": "Not connected",
+    "backChat": "Back to chat",
+    "connectorGuide": "This connection is enabled. Mention the connector and describe your task in chat.",
+    "currentSkills": "Current expert skills",
+    "disabledSkill": "This skill is disabled for the current expert. Choose another skill.",
+    "notReady": "The expert is not ready. Please retry shortly.",
+    "resetAgent": "Return to default assistant",
+    "unavailable": "This entry is unavailable",
+    "all": "All",
     "suggestions": {
       "task": {
         "title": "Start a task",

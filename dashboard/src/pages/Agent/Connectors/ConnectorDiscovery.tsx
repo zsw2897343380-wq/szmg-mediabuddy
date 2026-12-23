@@ -8,6 +8,9 @@ import type {
 } from "../../../api/modules/connectors";
 import { CapabilityHeaderActions } from "../../CapabilityCenter/HeaderActions";
 import { ConnectorLogo } from "./connectorDefs";
+import { isDyxzEmbedded } from "../../../api/embeddedSession";
+import ResourceDrawer from "../../CapabilityCenter/ResourceDrawer";
+import { useNavigate } from "react-router-dom";
 import styles from "./discovery.module.less";
 
 interface Props {
@@ -16,6 +19,7 @@ interface Props {
   instances: ConnectorInstance[];
   loading: boolean;
   canCustom: boolean;
+  canConnect: boolean;
   userId: number | undefined;
   onCustom: () => void;
   onRefresh: () => void;
@@ -32,6 +36,7 @@ export default function ConnectorDiscovery({
   instances,
   loading,
   canCustom,
+  canConnect,
   userId,
   onCustom,
   onRefresh,
@@ -40,6 +45,14 @@ export default function ConnectorDiscovery({
 }: Props) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
+  const h5 = isDyxzEmbedded();
+  const [selected, setSelected] = useState<{
+    entry?: ConnectorCatalogEntry;
+    instance?: ConnectorInstance;
+    configure?: () => void;
+  }>();
+  const { entry: detail, instance: current, configure } = selected ?? {};
+  const active = current?.status === "active";
   const needle = query.trim().toLowerCase();
   const matches = (...text: (string | null | undefined)[]) =>
     text.some((part) => (part ?? "").toLowerCase().includes(needle));
@@ -87,15 +100,21 @@ export default function ConnectorDiscovery({
                 (canCustom &&
                   instance.kind === "custom-mcp" &&
                   instance.owner_user_id === userId));
+            const edit = () =>
+              entry ? onConfigure(entry, instance) : onEditCustom(instance);
             return (
               <article className={styles.card} key={instance.instance_id}>
                 <button
                   className={styles.main}
-                  disabled={!editable}
+                  disabled={!h5 && !editable}
                   onClick={() =>
-                    entry
-                      ? onConfigure(entry, instance)
-                      : onEditCustom(instance)
+                    h5
+                      ? setSelected({
+                          entry,
+                          instance,
+                          configure: editable ? edit : undefined,
+                        })
+                      : edit()
                   }
                 >
                   <span className={styles.icon}>
@@ -127,8 +146,18 @@ export default function ConnectorDiscovery({
             <article className={styles.card} key={entry.kind}>
               <button
                 className={styles.main}
-                disabled={entry.phase !== "available"}
-                onClick={() => onConfigure(entry, null)}
+                disabled={!h5 && (!canConnect || entry.phase !== "available")}
+                onClick={() =>
+                  h5
+                    ? setSelected({
+                        entry,
+                        configure:
+                          canConnect && entry.phase === "available"
+                            ? () => onConfigure(entry, null)
+                            : undefined,
+                      })
+                    : onConfigure(entry, null)
+                }
               >
                 <span className={styles.icon}>
                   <ConnectorLogo
@@ -143,7 +172,11 @@ export default function ConnectorDiscovery({
                     {entry.description}
                   </span>
                 </span>
-                <Plus size={16} aria-hidden />
+                {h5 ? (
+                  <ArrowUpRight size={16} aria-hidden />
+                ) : (
+                  <Plus size={16} aria-hidden />
+                )}
               </button>
             </article>
           ))}
@@ -152,6 +185,73 @@ export default function ConnectorDiscovery({
           )}
         </div>
       )}
+      {selected && (
+        <ResourceDrawer
+          name={current?.display_name || detail?.name || ""}
+          icon={
+            <ConnectorLogo
+              kind={current?.kind ?? detail?.kind ?? ""}
+              icon={detail?.icon}
+              size={40}
+            />
+          }
+          subtitle={
+            current
+              ? t(active ? "common.enabled" : "common.disabled")
+              : detail?.phase === "coming_soon"
+              ? t("common.comingSoon")
+              : !canConnect && !instances.length
+              ? undefined
+              : instances.some(
+                  (i) => i.kind === detail?.kind && i.status === "active",
+                )
+              ? t("connectors.configuredBadge")
+              : t("embedded.disconnected")
+          }
+          description={current?.description || detail?.description}
+          onClose={() => setSelected(undefined)}
+          actions={
+            configure || active ? (
+              <div
+                style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}
+              >
+                {configure && (
+                  <Button
+                    type={active ? "default" : "primary"}
+                    onClick={() => {
+                      setSelected(undefined);
+                      configure();
+                    }}
+                  >
+                    <span>
+                      {t(current ? "common.edit" : "embedded.connect")}
+                    </span>
+                  </Button>
+                )}
+                {active && <BackToChat />}
+              </div>
+            ) : undefined
+          }
+        >
+          {active && <p>{t("embedded.connectorGuide")}</p>}
+          {configure && detail?.auth_hint && <p>{detail.auth_hint}</p>}
+          {detail?.doc_url && /^https?:\/\//i.test(detail.doc_url) && (
+            <a target="_blank" rel="noreferrer" href={detail.doc_url}>
+              {t("embedded.instructions")}
+            </a>
+          )}
+        </ResourceDrawer>
+      )}
     </div>
+  );
+}
+
+function BackToChat() {
+  const navigate = useNavigate();
+  const { t } = useTranslation();
+  return (
+    <Button type="primary" onClick={() => navigate("/")}>
+      {t("embedded.backChat")}
+    </Button>
   );
 }

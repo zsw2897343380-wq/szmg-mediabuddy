@@ -31,7 +31,7 @@ import {
 } from "../../api/modules/auth";
 import { CurrentUserProvider } from "../../hooks/useCurrentUser";
 import PageLoading from "../../components/PageLoading";
-import { UNAUTHORIZED_EVENT } from "../../api/request";
+import { request, UNAUTHORIZED_EVENT } from "../../api/request";
 import { getEmbeddedToken, setEmbeddedToken } from "../../api/embeddedSession";
 import { isImeComposing } from "../../utils/ime";
 import { apiErrorMessage, parseApiError } from "../../utils/apiError";
@@ -42,6 +42,7 @@ import { nativeCredential, NativeLoginError } from "./nativeLogin";
 import MfaVerification from "./MfaVerification";
 import EmbeddedMessages from "./EmbeddedMessages";
 import EmbeddedNavigation from "./EmbeddedNavigation";
+import { CLIENT_MENUS_CHANGED } from "../../api/modules/clientMenus";
 import { useClientMenus } from "../../hooks/useClientMenus";
 import styles from "./index.module.less";
 
@@ -51,7 +52,17 @@ type Identity = {
   expiresAt: number;
   guest?: boolean;
 };
+import { insertSkillSlash } from "../Chat/utils/skillSlash";
+import type { CatalogItem } from "./SharedCatalog";
+import { publishedExpertsApi } from "../../api/modules/publishedExperts";
+import { sharedSkillsApi } from "../../api/modules/sharedSkills";
+import { octopAgentsApi } from "../../api/modules/octopAgents";
+const SharedCatalog = lazy(() => import("./SharedCatalog"));
 const EmbeddedRoutes = lazy(() => import("./EmbeddedRoutes"));
+
+function refreshPublishedMenus() {
+  window.dispatchEvent(new Event(CLIENT_MENUS_CHANGED));
+}
 
 export default function EmbeddedDyxz() {
   const { t } = useTranslation();
@@ -69,6 +80,29 @@ export default function EmbeddedDyxz() {
   const [entryError, setEntryError] = useState("");
   const [notice, setNotice] = useState("");
   const menus = useClientMenus();
+  const [expertName, setExpertName] = useState("");
+  const route = location.pathname.replace(/\/+$/, "").toLowerCase();
+  const kind =
+    route === "/experts"
+      ? "experts"
+      : route === "/skills" ||
+        route === "/skill-packages" ||
+        route === "/personalization/skills"
+      ? "skills"
+      : null;
+  const surface = menus?.h5;
+  const resource = route === "/connectors" ? "connectors" : kind;
+  const allowed =
+    surface?.menu_visible &&
+    surface.items.some(
+      (item) =>
+        item.key === resource &&
+        item.enabled &&
+        (!item.group ||
+          surface.groups.some(
+            (group) => group.id === item.group && group.enabled,
+          )),
+    );
   const [sheet, setSheet] = useState<"history" | "features" | null>(null);
   const [history, setHistory] = useState<OctopThread[]>([]);
   const [challenge, setChallenge] = useState<MfaChallengeResponse | null>(null);
@@ -172,6 +206,7 @@ export default function EmbeddedDyxz() {
     chatStore.resetChatSessions();
     setThreadId(null);
     setAgentId(null);
+    setExpertName("");
     setHistory([]);
   }
 
@@ -399,12 +434,18 @@ export default function EmbeddedDyxz() {
   // The native app can sign in or switch accounts while this WebView is hidden.
   useEffect(() => {
     const resume = () => {
-      if (document.visibilityState !== "visible" || operation.current) return;
+      if (document.visibilityState !== "visible") return;
+      refreshPublishedMenus();
+      if (operation.current) return;
       setUser(null);
       enterPage.current();
     };
     document.addEventListener("visibilitychange", resume);
-    return () => document.removeEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", refreshPublishedMenus);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", refreshPublishedMenus);
+    };
   }, []);
 
   useEffect(() => {
@@ -497,6 +538,68 @@ export default function EmbeddedDyxz() {
     navigate("/");
   }
 
+  function useItem(item: CatalogItem) {
+    void withIdentity(async (signal, changed) => {
+      if (changed) {
+        navigate("/");
+        return;
+      }
+      let target: string;
+      if ("id" in item) {
+        const agents = await request<
+          Array<{
+            agent_id: string;
+            user_id: number;
+            published_expert_id?: string;
+          }>
+        >("/agents", { signal });
+        const existing = agents.find(
+          (a) => a.user_id === user?.id && a.published_expert_id === item.id,
+        );
+        target =
+          existing?.agent_id ??
+          (await publishedExpertsApi.install(item.id, { name: item.name }))
+            .agent_id;
+      } else target = await resolveAgent(signal, false);
+      const status = () =>
+        request<{ state: string }>(`/agents/${encodeURIComponent(target)}`, {
+          signal,
+          cache: "no-store",
+        });
+      let row = await status();
+      if (row.state === "stopped" || row.state === "failed") {
+        await octopAgentsApi.setRunning(target, true);
+        row = await status();
+      }
+      for (let n = 0; n < 40 && row.state === "starting"; n++) {
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
+        row = await status();
+      }
+      if (row.state !== "running") {
+        setNotice(t("embedded.notReady"));
+        return;
+      }
+      if (!("id" in item)) {
+        const installed = await sharedSkillsApi.listAgentSkills(target);
+        assertActive(signal);
+        const skill = installed.find(
+          (skill) => (skill.slug ?? skill.name) === item.slug,
+        );
+        if (skill?.enabled === false) {
+          setNotice(t("embedded.disabledSkill"));
+          return;
+        }
+        if (!skill) await sharedSkillsApi.install(target, item.slug);
+      }
+      assertActive(signal);
+      newChat();
+      setHistory([]);
+      setAgentId(target);
+      if ("id" in item) setExpertName(item.name);
+      else setDraft(insertSkillSlash("", item.slug));
+    });
+  }
+
   function showHistory() {
     setSheet("history");
     if (!user) {
@@ -542,6 +645,19 @@ export default function EmbeddedDyxz() {
       </p>
     );
 
+  const menuButton = menus?.h5.menu_visible && (
+    <button
+      type="button"
+      aria-label={t("embedded.features")}
+      disabled={busy}
+      onClick={() => {
+        refreshPublishedMenus();
+        setSheet("features");
+      }}
+    >
+      <Menu size={21} />
+    </button>
+  );
   return (
     <CurrentUserProvider user={user} setUser={setUser}>
       <div
@@ -559,19 +675,48 @@ export default function EmbeddedDyxz() {
                 <ArrowLeft size={21} />
               </button>
               <strong>MediaBuddy</strong>
-              <button
-                type="button"
-                aria-label={t("embedded.newChat")}
-                disabled={busy}
-                onClick={newChat}
-              >
-                <SquarePlus size={22} />
-              </button>
+              <div>
+                {menuButton}
+                <button
+                  type="button"
+                  aria-label={t("embedded.newChat")}
+                  disabled={busy}
+                  onClick={newChat}
+                >
+                  <SquarePlus size={22} />
+                </button>
+              </div>
             </header>
+            {notice && (
+              <p role="alert" className={styles.notice}>
+                {notice}
+              </p>
+            )}
             <main className={styles.businessContent}>
               {user && (
                 <Suspense fallback={<PageLoading />}>
-                  <EmbeddedRoutes key={user.id} />
+                  {resource ? (
+                    !menus ? (
+                      <PageLoading />
+                    ) : allowed && kind ? (
+                      <SharedCatalog
+                        surface={menus.h5}
+                        agentId={agentId}
+                        key={user.id + kind}
+                        kind={kind}
+                        busy={busy || chat.isStreaming}
+                        onUse={useItem}
+                      />
+                    ) : allowed ? (
+                      <EmbeddedRoutes key={user.id} publishedConnectors />
+                    ) : (
+                      <p className={styles.notice}>
+                        {t("embedded.unavailable")}
+                      </p>
+                    )
+                  ) : (
+                    <EmbeddedRoutes key={user.id} />
+                  )}
                 </Suspense>
               )}
             </main>
@@ -605,16 +750,7 @@ export default function EmbeddedDyxz() {
             </div>
             <strong>MediaBuddy</strong>
             <div>
-              {menus?.h5.menu_visible && (
-                <button
-                  type="button"
-                  aria-label={t("embedded.features")}
-                  disabled={busy}
-                  onClick={() => setSheet("features")}
-                >
-                  <Menu size={21} />
-                </button>
-              )}
+              {menuButton}
               <button
                 type="button"
                 aria-label={t("embedded.newChat")}
@@ -625,6 +761,23 @@ export default function EmbeddedDyxz() {
               </button>
             </div>
           </header>
+          {expertName && (
+            <div className={styles.currentExpert}>
+              {expertName}
+              <button
+                disabled={busy}
+                onClick={() => {
+                  newChat();
+                  setAgentId(null);
+                  setExpertName("");
+                  setHistory([]);
+                }}
+                aria-label={t("embedded.resetAgent")}
+              >
+                <X size={18} />
+              </button>
+            </div>
+          )}
           <main
             ref={scrollArea}
             className={styles.main}
@@ -910,7 +1063,10 @@ export default function EmbeddedDyxz() {
         </div>
         <Drawer
           placement="bottom"
-          open={sheet !== null}
+          open={
+            sheet === "history" ||
+            (sheet === "features" && !!surface?.menu_visible)
+          }
           onClose={() => setSheet(null)}
           height="auto"
           title={t(

@@ -17,6 +17,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 
+import { isDyxzEmbedded } from "../../../api/embeddedSession";
 import PageShell from "../../../layouts/PageShell";
 import PillScroller from "../../../components/PillScroller";
 import TabBar, { type TabBarItem } from "../../../components/TabLabel/TabBar";
@@ -2764,8 +2765,13 @@ export default function ConnectorsPage({
     serverName: string | null;
     avatarUrl: string | null;
   }>({ open: false, serverName: null, avatarUrl: null });
-  const { catalog, instances, loading, refresh } = useConnectorInstances();
   const user = useCurrentUser();
+  const h5 = embedded && isDyxzEmbedded();
+  const canConnect = userCan(user, CONNECTOR_TAB_PERMISSIONS.builtin);
+  const canSeeInstances = userCan(user, CONNECTOR_TAB_PERMISSIONS.enabled);
+  const { catalog, instances, loading, refresh } = useConnectorInstances(
+    !h5 || canSeeInstances,
+  );
   const canAddCustom = userCan(user, "connector_custom");
   const visibleConnectorTabs = useMemo(
     () =>
@@ -2893,7 +2899,7 @@ export default function ConnectorsPage({
 
   useEffect(() => {
     const oauthState = searchParams.get("oauth_state");
-    if (!oauthState) return;
+    if (!oauthState || (h5 && !canConnect)) return;
     void (async () => {
       try {
         const pending = await connectorsApi.oauthPending(oauthState);
@@ -2932,7 +2938,7 @@ export default function ConnectorsPage({
       searchParams.delete("oauth_state");
       setSearchParams(searchParams, { replace: true });
     })();
-  }, [searchParams, setSearchParams, catalog, refresh, t]);
+  }, [searchParams, setSearchParams, catalog, refresh, t, h5, canConnect]);
 
   const handleConfigure = useCallback(
     (entry: ConnectorCatalogEntry, instance: ConnectorInstance | null) => {
@@ -2972,14 +2978,9 @@ export default function ConnectorsPage({
         <ConnectorDiscovery
           userId={user?.id}
           catalog={catalog}
-          showCatalog={visibleConnectorTabs.some(
-            (tab) => tab.key === "builtin",
-          )}
-          instances={
-            visibleConnectorTabs.some((tab) => tab.key === "enabled")
-              ? instances
-              : []
-          }
+          showCatalog={h5 || canConnect}
+          canConnect={canConnect}
+          instances={canSeeInstances ? instances : []}
           loading={loading}
           canCustom={canAddCustom}
           onCustom={() => {

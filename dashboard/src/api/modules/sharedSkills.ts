@@ -91,8 +91,13 @@ export const sharedSkillsApi = {
       { method: "POST" },
     ),
   listAgentSkills: (agentId: string) =>
-    request<Array<{ slug?: string; name: string; kind?: string }>>(
-      `/agents/${encodeURIComponent(agentId)}/skills`,
-      { cache: "no-store" },
-    ),
+    request<
+      Array<{
+        slug?: string;
+        name: string;
+        kind?: string;
+        enabled?: boolean;
+        description?: string;
+      }>
+    >(`/agents/${encodeURIComponent(agentId)}/skills`, { cache: "no-store" }),
 };

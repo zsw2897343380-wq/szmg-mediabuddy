@@ -9,6 +9,7 @@ import {
   applyClientMenus,
   clientMenuCatalog,
   clientNavigationSections,
+  menuIcon,
 } from "../../layouts/clientMenus";
 import type { MenuSurface } from "../../api/modules/clientMenus";
 
@@ -58,6 +59,31 @@ interface Props {
   onNavigate: (path: string) => void;
 }
 
+// Keep H5 capabilities together even when published in separate menu groups.
+function embeddedSections(sections: NavSection[]): NavSection[] {
+  const keys = new Set(["experts", "skills", "connectors"]);
+
+  const children = sections.flatMap((section) =>
+    section.items.filter((item) => keys.has(item.key)),
+  );
+  if (!children.length) return sections;
+  const title = sections.find((section) => section.id === "c_capabilities")
+    ?.title;
+  const grouped: NavSection[] = [];
+  for (const section of sections) {
+    const items = section.items.filter((item) => !keys.has(item.key));
+    if (section.items.includes(children[0])) {
+      const first = section.items.indexOf(children[0]);
+      if (first)
+        grouped.push({ ...section, items: section.items.slice(0, first) });
+      grouped.push({ id: "c_capabilities", title, items: children });
+      items.splice(0, first);
+    }
+    if (items.length) grouped.push({ ...section, items });
+  }
+  return clientNavigationSections(grouped);
+}
+
 function NavigationItems({
   sections,
   disabled,
@@ -67,7 +93,7 @@ function NavigationItems({
   const { pathname } = useLocation();
   return (
     <nav aria-label={t("embedded.features")} className={styles.featureNav}>
-      {clientNavigationSections(sections).map((section, index) => (
+      {embeddedSections(sections).map((section, index) => (
         <div key={section.id || index}>
           {navSectionLabel(section, t) && (
             <h3>{navSectionLabel(section, t)}</h3>
@@ -109,17 +135,35 @@ function AuthenticatedNavigation({ user, ...props }: Props) {
   const { mobileEnabled } = useServerCapabilities();
   const pluginApps = usePluginApps(user?.id);
   const { i18n } = useTranslation();
+  const catalog = clientMenuCatalog(user, mobileEnabled, {
+    pluginApps,
+    locale: i18n.language,
+  });
+  // H5 offers published resources, separate from the PC management pages.
+  const shared =
+    props.config?.items.filter((item) =>
+      ["experts", "skills", "connectors"].includes(item.key),
+    ) ?? [];
+  const keys = new Set(shared.map((item) => item.key));
+  const sections = catalog.map((section) => ({
+    ...section,
+    items: section.items.filter((item) => !keys.has(item.key)),
+  }));
+  sections.push({
+    id: "optional",
+    items: shared.map(({ key }) => ({
+      key,
+      path: "/" + key,
+      labelKey: "nav." + key,
+      icon: menuIcon(
+        key === "experts" ? "bot" : key === "skills" ? "sparkles" : "puzzle",
+      ),
+    })),
+  });
   return (
     <NavigationItems
       {...props}
-      sections={applyClientMenus(
-        clientMenuCatalog(user, mobileEnabled, {
-          pluginApps,
-          locale: i18n.language,
-        }),
-        props.config,
-        i18n.language,
-      )}
+      sections={applyClientMenus(sections, props.config, i18n.language)}
     />
   );
 }

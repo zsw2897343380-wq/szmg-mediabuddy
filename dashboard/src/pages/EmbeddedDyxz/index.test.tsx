@@ -105,6 +105,13 @@ vi.mock("../Chat/hooks/chatStore", () => ({
 vi.mock("../../hooks/useServerCapabilities", () => ({
   useServerCapabilities: () => ({ mobileEnabled: false }),
 }));
+vi.mock("./SharedCatalog", () => ({
+  default: () => (
+    <div>
+      business-page<Link to="/knowledge-bases">open-knowledge</Link>
+    </div>
+  ),
+}));
 vi.mock("./EmbeddedRoutes", () => ({
   default: () => (
     <div>
@@ -158,7 +165,21 @@ import { UNAUTHORIZED_EVENT } from "../../api/request";
 
 beforeEach(() => {
   vi.unstubAllEnvs();
-  mocks.menus = null;
+  const surface = {
+    menu_visible: true,
+    groups: [],
+    items: [
+      {
+        key: "experts",
+        name: "",
+        name_en: "",
+        icon: "",
+        enabled: true,
+        group: null,
+      },
+    ],
+  };
+  mocks.menus = { pc: surface, h5: surface };
   vi.clearAllMocks();
   mocks.streaming = false;
   mocks.streamingThread = null;

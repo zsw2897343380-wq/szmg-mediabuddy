@@ -10395,6 +10395,25 @@
     "newsPrompt": "请汇总并分析这条资讯，提炼新闻要点及可延伸的选题：{{title}}。"
   },
   "embedded": {
+    "searchCatalog": "搜索名称或简介",
+    "emptyCatalog": "暂无已上架内容",
+    "summon": "召唤",
+    "use": "使用",
+    "viewDetails": "查看详情",
+    "examples": "适用场景",
+    "includedSkills": "配套技能",
+    "instructions": "使用说明",
+    "skillGuide": "点击「使用」将 {{command}} 填入对话框，补充任务要求后发送。",
+    "connect": "连接",
+    "disconnected": "未连接",
+    "backChat": "返回对话",
+    "connectorGuide": "连接已启用，可在对话中说明要使用的连接器和任务。",
+    "currentSkills": "当前专家技能",
+    "disabledSkill": "当前专家已停用该技能，请选择其他技能。",
+    "notReady": "专家暂未就绪，请稍后重试",
+    "resetAgent": "返回默认助理",
+    "unavailable": "此入口尚未开放",
+    "all": "全部",
     "suggestions": {
       "task": {
         "title": "开始一项任务",

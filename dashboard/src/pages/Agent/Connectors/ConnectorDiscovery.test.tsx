@@ -4,6 +4,11 @@ import type {
   ConnectorCatalogEntry,
   ConnectorInstance,
 } from "../../../api/modules/connectors";
+import { MemoryRouter } from "react-router-dom";
+import { isDyxzEmbedded } from "../../../api/embeddedSession";
+vi.mock("../../../api/embeddedSession", () => ({
+  isDyxzEmbedded: vi.fn(() => false),
+}));
 import ConnectorDiscovery from "./ConnectorDiscovery";
 
 vi.mock("react-i18next", () => ({
@@ -31,6 +36,7 @@ const props = () => ({
   instances: [],
   loading: false,
   canCustom: true,
+  canConnect: true,
   userId: 1,
   onCustom: vi.fn(),
   onRefresh: vi.fn(),
@@ -96,4 +102,52 @@ describe("connector discovery", () => {
     expect(screen.getByRole("button", { name: /Documents/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: /My server/ })).toBeDisabled();
   });
+});
+
+it("opens connector details first on H5", async () => {
+  vi.mocked(isDyxzEmbedded).mockReturnValue(true);
+  try {
+    const p = props();
+    render(
+      <MemoryRouter>
+        <ConnectorDiscovery {...p} />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Documents/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "Find documents",
+    );
+    expect(p.onConfigure).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("embedded.connect"));
+    expect(p.onConfigure).toHaveBeenCalledWith(entry, null);
+  } finally {
+    vi.mocked(isDyxzEmbedded).mockReturnValue(false);
+  }
+});
+
+it("lets an H5 guest browse details without offering authorization", async () => {
+  vi.mocked(isDyxzEmbedded).mockReturnValue(true);
+  try {
+    const p = props();
+    render(
+      <MemoryRouter>
+        <ConnectorDiscovery
+          {...p}
+          canConnect={false}
+          canCustom={false}
+          catalog={[{ ...entry, auth_hint: "Configure account" }]}
+        />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Documents/ }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "Find documents",
+    );
+    expect(screen.queryByText("embedded.connect")).toBeNull();
+    expect(screen.queryByText("Configure account")).toBeNull();
+    expect(screen.queryByText("connectors.tabCustom")).toBeNull();
+    expect(p.onConfigure).not.toHaveBeenCalled();
+  } finally {
+    vi.mocked(isDyxzEmbedded).mockReturnValue(false);
+  }
 });
