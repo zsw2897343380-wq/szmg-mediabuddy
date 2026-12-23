@@ -47,25 +47,11 @@ export function hasActiveNewsFilters(filters: NewsFilters): boolean {
   );
 }
 
-/**
- * 网关的 startTime / endTime 按 UTC 解析，但资讯时间按北京时间展示。
- * 因此查询“北京时间某一天”时，需要把当天 00:00:00–23:59:59 整体减 8 小时。
- */
-export function buildNewsDayRange(dateValue: string): {
-  startTime: string;
-  endTime: string;
-} {
+// 资讯接口接收毫秒时间戳，日期筛选覆盖北京时间当天的首尾毫秒。
+export function buildNewsDayRange(dateValue: string) {
   const [year, month, day] = dateValue.split("-").map(Number);
-  const offsetMs = CHINA_UTC_OFFSET_HOURS * 60 * 60 * 1000;
-  const start = new Date(Date.UTC(year, month - 1, day, 0, 0, 0) - offsetMs);
-  const end = new Date(Date.UTC(year, month - 1, day, 23, 59, 59) - offsetMs);
-  const format = (date: Date) =>
-    `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(
-      date.getUTCDate(),
-    ).padStart(2, "0")} ${String(date.getUTCHours()).padStart(2, "0")}:${String(
-      date.getUTCMinutes(),
-    ).padStart(2, "0")}:${String(date.getUTCSeconds()).padStart(2, "0")}`;
-  return { startTime: format(start), endTime: format(end) };
+  const startTime = Date.UTC(year, month - 1, day, -CHINA_UTC_OFFSET_HOURS);
+  return { startTime, endTime: startTime + 24 * 60 * 60 * 1000 - 1 };
 }
 
 export function buildNewsListParams(

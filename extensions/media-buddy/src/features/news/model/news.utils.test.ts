@@ -59,12 +59,12 @@ describe("news model utils", () => {
 
   it("converts a Beijing day to the UTC range expected by the gateway", () => {
     expect(buildNewsDayRange("2026-12-15")).toEqual({
-      startTime: "2026-12-14 16:00:00",
-      endTime: "2026-12-15 15:59:59",
+      startTime: Date.parse("2026-12-15T00:00:00.000+08:00"),
+      endTime: Date.parse("2026-12-15T23:59:59.999+08:00"),
     });
     expect(buildNewsDayRange("2026-12-14")).toEqual({
-      startTime: "2026-12-13 16:00:00",
-      endTime: "2026-12-14 15:59:59",
+      startTime: Date.parse("2026-12-14T00:00:00.000+08:00"),
+      endTime: Date.parse("2026-12-14T23:59:59.999+08:00"),
     });
   });
 
@@ -87,8 +87,8 @@ describe("news model utils", () => {
       keyword: "AI",
       hasDoubt: "true",
       sourceName: "sztv",
-      startTime: "2026-12-13 16:00:00",
-      endTime: "2026-12-14 15:59:59",
+      startTime: Date.parse("2026-12-14T00:00:00.000+08:00"),
+      endTime: Date.parse("2026-12-14T23:59:59.999+08:00"),
       orderBy: "aiScore",
       orderDirection: "desc",
     });
