@@ -10152,6 +10152,7 @@
     "emptyGroup": "No child menus. Edit a menu and select this group to move it here."
   },
   "sharedCategories": {
+    "all": "All categories",
     "title": "Categories",
     "hint": "Configure primary and secondary categories before importing or publishing. Drag a handle to reorder within a level. Categories in use cannot be deleted.",
     "addPrimary": "Add primary category",

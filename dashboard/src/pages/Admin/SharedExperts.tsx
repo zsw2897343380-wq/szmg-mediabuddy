@@ -28,6 +28,7 @@ import { userCan } from "../../utils/permissions";
 import { apiErrorMessage } from "../../utils/apiError";
 import PageShell from "../../layouts/PageShell";
 import SharedCategoryFields from "../CapabilityCenter/SharedCategoryFields";
+import { useSharedCategoryFilter } from "./useSharedCategoryFilter";
 import SharedCategoryManager from "./SharedCategoryManager";
 import { ResourceAvatarPicker } from "../../components/AvatarPicker";
 import { ExpertIcon } from "../Experts/components/iconForName";
@@ -65,6 +66,8 @@ export default function SharedExpertsPage() {
   const [builtins, setBuiltins] = useState<BuiltinExpertCandidate[]>([]);
   const [categories, setCategories] = useState<SharedCategory[]>([]);
   const [tab, setTab] = useState(sourceAgent ? "mine" : "shared");
+  const { categoryFilter, matchesCategory, clearCategory } =
+    useSharedCategoryFilter(categories);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -148,11 +151,13 @@ export default function SharedExpertsPage() {
               published: listing?.published ?? false,
             };
           });
-  const visible = rows.filter((row) =>
-    [row.name, row.description, row.primary_category, row.category].some(
-      (value) => value.toLowerCase().includes(query.trim().toLowerCase()),
-    ),
-  );
+  const visible = rows
+    .filter(matchesCategory)
+    .filter((row) =>
+      [row.name, row.description, row.primary_category, row.category].some(
+        (value) => value.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+    );
   const edit = async (row: Row) => {
     if (saving) return;
     setSaving(true);
@@ -210,6 +215,7 @@ export default function SharedExpertsPage() {
           archive,
         );
         setQuery("");
+        clearCategory();
         setTab("shared");
         setNotice(
           t("sharedExperts.created", {
@@ -384,6 +390,7 @@ export default function SharedExpertsPage() {
                 onCreated={() => {
                   setSource(null);
                   setQuery("");
+                  clearCategory();
                   setTab("shared");
                   reload();
                 }}
@@ -392,7 +399,10 @@ export default function SharedExpertsPage() {
           )}
           <Tabs
             activeKey={tab}
-            onChange={setTab}
+            onChange={(key) => {
+              clearCategory();
+              setTab(key);
+            }}
             items={[
               { key: "shared", label: t("sharedExperts.catalog") },
               { key: "mine", label: t("sharedExperts.mine") },
@@ -408,14 +418,24 @@ export default function SharedExpertsPage() {
             />
           ) : (
             <>
-              <Input.Search
-                aria-label={t("sharedExperts.search")}
-                placeholder={t("sharedExperts.search")}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                allowClear
-                style={{ maxWidth: 360, marginBottom: 16 }}
-              />
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 12,
+                  marginBottom: 16,
+                }}
+              >
+                <Input.Search
+                  aria-label={t("sharedExperts.search")}
+                  placeholder={t("sharedExperts.search")}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  allowClear
+                  style={{ maxWidth: 360 }}
+                />
+                {categoryFilter}
+              </div>
               <Table<Row>
                 rowKey="key"
                 dataSource={visible}

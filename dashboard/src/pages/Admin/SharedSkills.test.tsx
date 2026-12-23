@@ -274,3 +274,37 @@ it("uploads the selected skill icon only when saving", async () => {
     expect(screen.getByLabelText("Icon file")).not.toBeVisible(),
   );
 });
+
+it("narrows skills to a secondary category and resets on tab change", async () => {
+  mocks.management.mockResolvedValue([
+    shared,
+    { ...shared, slug: "draft", name: "Draft", category: "" },
+  ]);
+  render(<SharedSkillsPage />);
+  await screen.findByText("Draft");
+  fireEvent.mouseDown(
+    screen.getByRole("combobox", { name: "sharedCategories.all" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("menuitemcheckbox", { name: /推荐工具/ }),
+  );
+  expect(screen.getByText("Draft")).toBeInTheDocument();
+  fireEvent.click(
+    await screen.findByRole("menuitemcheckbox", { name: /写作/ }),
+  );
+  expect(screen.queryByText("Draft")).not.toBeInTheDocument();
+  expect(screen.getByText("News")).toBeInTheDocument();
+  fireEvent.mouseDown(
+    screen.getByRole("combobox", { name: "sharedCategories.all" }),
+  );
+  const submenu = (
+    await screen.findByRole("menuitemcheckbox", { name: /写作/ })
+  ).closest("ul")!;
+  fireEvent.click(within(submenu).getByText("capabilityCenter.uncategorized"));
+  expect(screen.getByText("Draft")).toBeInTheDocument();
+  expect(screen.queryByText("News")).not.toBeInTheDocument();
+  fireEvent.click(
+    screen.getByRole("tab", { name: "capabilityCenter.systemSkills" }),
+  );
+  expect(await screen.findByText("System")).toBeInTheDocument();
+});

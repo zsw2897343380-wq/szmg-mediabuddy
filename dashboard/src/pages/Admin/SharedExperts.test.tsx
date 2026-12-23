@@ -333,3 +333,39 @@ it("keeps the expert editor open after an icon upload failure and supports retry
     expect(screen.queryByLabelText("Icon file")).not.toBeInTheDocument(),
   );
 });
+
+it("filters by category key while showing category names and combines with search", async () => {
+  mocks.management.mockResolvedValue([
+    listed,
+    {
+      ...listed,
+      id: "two",
+      name: "Other expert",
+      primary_category: "Industry",
+      category: "Reporting",
+    },
+  ]);
+  show();
+  await screen.findByText("Other expert");
+  fireEvent.mouseDown(
+    screen.getByRole("combobox", { name: "sharedCategories.all" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("menuitemcheckbox", { name: /媒体专家/ }),
+  );
+  expect(screen.queryByText("Other expert")).not.toBeInTheDocument();
+  expect(screen.getByText("Shared expert")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("sharedExperts.search"), {
+    target: { value: "Other" },
+  });
+  expect(screen.queryByText("Other expert")).not.toBeInTheDocument();
+  expect(screen.queryByText("Shared expert")).not.toBeInTheDocument();
+  fireEvent.mouseDown(
+    screen
+      .getByRole("combobox", { name: "sharedCategories.all" })
+      .closest(".ant-select")!
+      .querySelector(".ant-select-clear")!,
+  );
+  expect(screen.getByText("Other expert")).toBeInTheDocument();
+  expect(screen.queryByText("Shared expert")).not.toBeInTheDocument();
+});

@@ -31,6 +31,7 @@ import { userCan } from "../../utils/permissions";
 import { apiErrorMessage } from "../../utils/apiError";
 import CatalogImport from "../CapabilityCenter/CatalogImport";
 import SharedCategoryFields from "../CapabilityCenter/SharedCategoryFields";
+import { useSharedCategoryFilter } from "./useSharedCategoryFilter";
 import SharedCategoryManager from "./SharedCategoryManager";
 
 export default function SharedSkillsPage() {
@@ -41,6 +42,8 @@ export default function SharedSkillsPage() {
   const [categories, setCategories] = useState<SharedCategory[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const { categoryFilter, matchesCategory, clearCategory } =
+    useSharedCategoryFilter(categories);
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState("shared");
   const [refresh, setRefresh] = useState(0);
@@ -166,15 +169,19 @@ export default function SharedSkillsPage() {
       setSaving(false);
     }
   };
-  const rows = (tab === "builtin" ? builtins : entries).filter((row) =>
-    [
-      row.name,
-      row.slug,
-      row.description,
-      row.category,
-      row.primary_category,
-    ].some((value) => value.toLowerCase().includes(query.trim().toLowerCase())),
-  );
+  const rows = (tab === "builtin" ? builtins : entries)
+    .filter(matchesCategory)
+    .filter((row) =>
+      [
+        row.name,
+        row.slug,
+        row.description,
+        row.category,
+        row.primary_category,
+      ].some((value) =>
+        value.toLowerCase().includes(query.trim().toLowerCase()),
+      ),
+    );
 
   return (
     <PageShell
@@ -213,7 +220,10 @@ export default function SharedSkillsPage() {
           )}
           <Tabs
             activeKey={tab}
-            onChange={setTab}
+            onChange={(key) => {
+              clearCategory();
+              setTab(key);
+            }}
             items={[
               { key: "shared", label: t("sharedSkills.catalog") },
               { key: "builtin", label: t("capabilityCenter.systemSkills") },
@@ -228,14 +238,24 @@ export default function SharedSkillsPage() {
             />
           ) : (
             <>
-              <Input.Search
-                aria-label={t("capabilityCenter.searchSkills")}
-                placeholder={t("capabilityCenter.searchSkills")}
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                allowClear
-                style={{ maxWidth: 360, marginBottom: 16 }}
-              />
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 12,
+                  marginBottom: 16,
+                }}
+              >
+                <Input.Search
+                  aria-label={t("capabilityCenter.searchSkills")}
+                  placeholder={t("capabilityCenter.searchSkills")}
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  allowClear
+                  style={{ maxWidth: 360 }}
+                />
+                {categoryFilter}
+              </div>
               <Table<SharedSkill>
                 rowKey="slug"
                 dataSource={rows}
