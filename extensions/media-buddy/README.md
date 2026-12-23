@@ -17,7 +17,13 @@ npm --prefix extensions/media-buddy run dev
 OCTOP_MEDIA_BUDDY_GATEWAY=https://teaistudioapi.sztv.com.cn
 ```
 
-未设置或留空时使用上面的默认地址。请仅配置可信的 HTTPS 服务，不要包含账号、密码、查询参数或片段。业务请求和自动登录共用此地址。若上游需要路径前缀，可配置为 `https://media.example.com/ns-api`，自动登录将请求 `https://media.example.com/ns-api/auth/login`。
+未设置或留空时使用上面的默认地址。业务请求和自动登录共用此地址。HTTPS 地址不要包含账号、密码、查询参数或片段。若上游需要路径前缀，可配置为 `https://media.example.com/ns-api`，自动登录将请求 `https://media.example.com/ns-api/auth/login`。
+
+在可信的 Kubernetes 集群内可使用以下 Service 地址。这是唯一允许的 HTTP 网关，使用默认端口 80，不附加 `/ns-api`。HTTP 本身不加密业务令牌和响应，请确保集群内部传输受保护。浏览器仍通过原有同源代理访问。
+
+```env
+OCTOP_MEDIA_BUDDY_GATEWAY=http://smart-production-platform-boot.szmg-project
+```
 
 Octop 从进程环境或数据目录下的 `env` 文件读取配置。更新后重启服务，Docker Compose 需重新创建容器，Kubernetes 需更新 Deployment 环境变量并滚动发布。已部署支持该变量的版本后，切换地址无需重新构建。独立运行 Vite 时，在启动环境或扩展目录的 `.env` 中设置同名变量后重启开发服务。
 

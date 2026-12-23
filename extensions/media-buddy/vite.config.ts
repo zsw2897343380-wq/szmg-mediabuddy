@@ -2,13 +2,17 @@ import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv } from "vite";
 
+const clusterGateway = "http://smart-production-platform-boot.szmg-project";
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
   const gateway =
-    env.OCTOP_MEDIA_BUDDY_GATEWAY?.trim() || "https://teaistudioapi.sztv.com.cn";
+    env.OCTOP_MEDIA_BUDDY_GATEWAY?.trim() ||
+    "https://teaistudioapi.sztv.com.cn";
   const url = new URL(gateway);
   if (
-    url.protocol !== "https:" ||
+    (url.protocol !== "https:" &&
+      gateway.replace(/\/+$/, "") !== clusterGateway) ||
     url.username ||
     url.password ||
     /[?#]/.test(gateway)

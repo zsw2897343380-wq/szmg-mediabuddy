@@ -6,7 +6,7 @@ from typing import Any
 import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pytest import MonkeyPatch
+from pytest import MonkeyPatch, mark
 
 from octop.extensions import media_buddy
 from octop.extensions.media_buddy import gateway, session
@@ -61,16 +61,22 @@ def test_gateway_default(monkeypatch: MonkeyPatch) -> None:
     assert gateway.gateway_url() == gateway.DEFAULT_GATEWAY
 
 
-async def test_gateway_login_uses_env_file(monkeypatch: MonkeyPatch, tmp_path: Path) -> None:
+@mark.parametrize(
+    "base",
+    ["https://media.example.com/ns-api", "http://smart-production-platform-boot.szmg-project"],
+)
+async def test_gateway_login_uses_env_file(
+    monkeypatch: MonkeyPatch, tmp_path: Path, base: str
+) -> None:
     from octop.infra.utils.env_file import apply_env_file
 
     monkeypatch.setenv("OCTOP_MEDIA_BUDDY_GATEWAY", "")
     config = tmp_path / "env"
-    config.write_text("OCTOP_MEDIA_BUDDY_GATEWAY=https://media.example.com/ns-api/\n")
+    config.write_text(f"OCTOP_MEDIA_BUDDY_GATEWAY={base}/\n")
     apply_env_file(config)
 
     async def post(client: httpx.AsyncClient, url: str, **kwargs: Any) -> httpx.Response:
-        assert url == "https://media.example.com/ns-api/auth/login"
+        assert url == f"{base}/auth/login"
         return httpx.Response(
             200,
             request=httpx.Request("POST", url),
@@ -82,11 +88,17 @@ async def test_gateway_login_uses_env_file(monkeypatch: MonkeyPatch, tmp_path: P
     assert result["access_token"] == "ok"
 
 
-def test_gateway_forwards_only_supported_media_requests(monkeypatch: MonkeyPatch) -> None:
-    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_GATEWAY", " https://media.example.com/ns-api/ ")
+@mark.parametrize(
+    "base",
+    ["https://media.example.com/ns-api", "http://smart-production-platform-boot.szmg-project"],
+)
+def test_gateway_forwards_only_supported_media_requests(
+    monkeypatch: MonkeyPatch, base: str
+) -> None:
+    monkeypatch.setenv("OCTOP_MEDIA_BUDDY_GATEWAY", f" {base}/ ")
 
     def respond(request: httpx.Request) -> httpx.Response:
-        assert str(request.url) == "https://media.example.com/ns-api/admin/ns/news/list?pageNum=2"
+        assert str(request.url) == f"{base}/admin/ns/news/list?pageNum=2"
         assert request.headers["authorization"] == "Bearer media-token"
         assert "cookie" not in request.headers
         return httpx.Response(200, json={"rows": [], "total": 0})
@@ -108,7 +120,13 @@ def test_gateway_forwards_only_supported_media_requests(monkeypatch: MonkeyPatch
         assert result.json() == {"rows": [], "total": 0}
         assert browser.get("/gateway/admin/system/users").status_code == 404
         assert browser.post("/gateway/admin/ns/news/list").status_code == 404
-        for invalid in ("http://insecure.example", "https://user@test.example", "invalid"):
+        for invalid in (
+            "http://insecure.example",
+            "http://smart-production-platform-boot.szmg-project.example",
+            "http://mediabuddy.szmg-project",
+            "https://user@test.example",
+            "invalid",
+        ):
             monkeypatch.setenv("OCTOP_MEDIA_BUDDY_GATEWAY", invalid)
             assert browser.get("/gateway/admin/ns/news/list").status_code == 503
 

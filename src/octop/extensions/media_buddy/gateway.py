@@ -7,11 +7,14 @@ import httpx
 from fastapi import HTTPException, Request, Response
 
 DEFAULT_GATEWAY = "https://teaistudioapi.sztv.com.cn"
+_CLUSTER_GATEWAY = "http://smart-production-platform-boot.szmg-project"
 
 
 def gateway_url() -> str:
     # Octop loads its env file after importing the extension.
     value = os.getenv("OCTOP_MEDIA_BUDDY_GATEWAY", "").strip() or DEFAULT_GATEWAY
+    if value.rstrip("/") == _CLUSTER_GATEWAY:
+        return _CLUSTER_GATEWAY
     try:
         url = httpx.URL(value)
     except httpx.InvalidURL as exc:
