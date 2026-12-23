@@ -36,7 +36,7 @@ describe("explicit chat scene selection", () => {
     await waitFor(() => expect(result.current.capsule).toBeUndefined());
     expect(result.current.capsuleId).toBe("");
   });
-  it("selects the first mode but never its configured default capsule on load", async () => {
+  it("keeps an existing thread free of new defaults", async () => {
     const { result } = await setup();
     expect(result.current.mode?.id).toBe("media");
     expect(result.current.displayMode?.id).toBe("media");
@@ -74,7 +74,7 @@ describe("explicit chat scene selection", () => {
     expect(result.current.mode).toBeUndefined();
   });
 
-  it("restores the first mode without a capsule for a new chat, including on the same empty route", async () => {
+  it("resets an existing conversation without overriding its scene", async () => {
     const { result } = await setup();
     act(() => result.current.selectMode("news"));
     act(() => result.current.selectCapsule("writing"));
@@ -146,4 +146,22 @@ it("discards late H5 data and resets selection across identities", async () => {
   await waitFor(() => expect(result.current.config?.modes).toEqual([]));
   await act(async () => finish(starterFixture));
   expect(result.current.config?.modes).toEqual([]);
+});
+
+it("uses published defaults for fresh desktop chats and leaves follow-ups alone", async () => {
+  const { result, rerender } = renderHook(
+    ({ thread }) => useChatStarters(thread, undefined, !thread),
+    { initialProps: { thread: "" } },
+  );
+  await waitFor(() => expect(result.current.capsule?.id).toBe("apec"));
+  expect(result.current.capsuleId).toBe("apec");
+  act(() => result.current.selectCapsule(""));
+  expect(result.current.capsuleId).toBe("");
+  act(() => result.current.selectMode("news"));
+  expect(result.current.capsule?.id).toBe("writing");
+  act(() => result.current.reset());
+  expect(result.current.capsuleId).toBe("apec");
+  rerender({ thread: "thread-1" });
+  expect(result.current.capsule).toBeUndefined();
+  expect(result.current.capsuleId).toBeUndefined();
 });

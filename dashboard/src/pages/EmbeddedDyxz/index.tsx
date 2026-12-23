@@ -175,6 +175,7 @@ export default function EmbeddedDyxz() {
   const starters = useChatStarters(
     `${agentId ?? ""}/${threadId ?? ""}`,
     user?.username ?? null,
+    !threadId,
   );
   const { config, label } = starters;
   const selected = starters.capsule;

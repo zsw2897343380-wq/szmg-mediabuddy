@@ -7,7 +7,11 @@ import {
 import { apiErrorMessage } from "../utils/apiError";
 
 // undefined selects desktop. H5 waits for a verified identity.
-export function useChatStarters(key = "", h5Username?: string | null) {
+export function useChatStarters(
+  key = "",
+  h5Username?: string | null,
+  isNewChat = false,
+) {
   const conversationKey = JSON.stringify([key, h5Username]);
   const { t, i18n } = useTranslation();
   const translator = useRef(t);
@@ -65,14 +69,17 @@ export function useChatStarters(key = "", h5Username?: string | null) {
       ? config?.modes[0]
       : config?.modes.find((m) => m.id === selection.modeId);
   const displayMode = mode ?? config?.modes[0];
+  // Defaults apply only to new chats. An explicit empty choice stays empty.
+  const selectedId =
+    selection.capsuleId ?? (isNewChat ? mode?.default_capsule_id : undefined);
   const capsule = displayMode?.capsules.find(
-    (c) => c.id === selection.capsuleId && !c.h5_url,
+    (c) => c.enabled && c.id === selectedId && !c.h5_url,
   );
   const selectMode = (id: string) => {
     setSelection({
       conversationKey,
       modeId: mode?.id === id ? "" : id,
-      capsuleId: "",
+      capsuleId: isNewChat && mode?.id !== id ? null : "",
     });
   };
   const selectCapsule = (id: string) => {
@@ -93,7 +100,7 @@ export function useChatStarters(key = "", h5Username?: string | null) {
     capsule,
     selectMode,
     selectCapsule,
-    capsuleId: selection.capsuleId === null ? undefined : capsule?.id ?? "",
+    capsuleId: selectedId == null ? undefined : capsule?.id ?? "",
     reset,
     label,
     error,

@@ -205,6 +205,7 @@ function ChatPageInner() {
   const starters = useChatStarters(
     `${routeAgentId ?? ""}/${threadId ?? location.key}`,
     isDyxzEmbedded() ? user?.username ?? null : undefined,
+    !threadId,
   );
   const resetStarters = starters.reset;
 

@@ -441,7 +441,9 @@ describe("embedded chat login gate", () => {
   it("does not send the previous account's capsule after switching", async () => {
     mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
     render(<EmbeddedDyxz />);
-    fireEvent.click(await screen.findByRole("button", { name: /APEC专题/ }));
+    expect(
+      await screen.findByRole("button", { name: /APEC专题/ }),
+    ).toHaveAttribute("aria-pressed", "true");
     mocks.native.mockResolvedValueOnce({ uid: "member-2", token: "native-2" });
     mocks.session.mockResolvedValueOnce({ id: 2, username: "other" });
     vi.mocked(chatStartersApi.h5).mockResolvedValueOnce({
@@ -474,7 +476,7 @@ describe("embedded chat login gate", () => {
     expect(mocks.send).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: /APEC专题/ })).toHaveAttribute(
       "aria-pressed",
-      "false",
+      "true",
     );
   });
   it("uses an explicitly supplied local development session without the native SDK", async () => {
@@ -603,7 +605,9 @@ describe("embedded chat login gate", () => {
   it("uses allowed templates and sends the capsule ID after login", async () => {
     mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
     render(<EmbeddedDyxz />);
-    fireEvent.click(await screen.findByRole("button", { name: /APEC专题/ }));
+    expect(
+      await screen.findByRole("button", { name: /APEC专题/ }),
+    ).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(await screen.findByRole("button", { name: "会议日报" }));
     expect(
       (screen.getByRole("textbox", { name: "消息内容" }) as HTMLTextAreaElement)
@@ -614,12 +618,13 @@ describe("embedded chat login gate", () => {
     await waitFor(() => expect(mocks.send).toHaveBeenCalled());
     expect(mocks.send.mock.calls[0][15]).toBe("apec");
   });
-  it("selects the first mode while sending ordinary chat without a capsule", async () => {
+  it("allows clearing the default capsule to send ordinary chat", async () => {
     mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
     render(<EmbeddedDyxz />);
     const mode = await screen.findByRole("button", { name: /媒体助理/ });
     expect(mode).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(zh.embedded.try)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /APEC专题/ }));
     expect(screen.getByRole("button", { name: /APEC专题/ })).toHaveAttribute(
       "aria-pressed",
       "false",
@@ -648,7 +653,47 @@ describe("embedded chat login gate", () => {
     expect(mocks.send.mock.calls[1][15]).toBeUndefined();
     expect(screen.queryByRole("button", { name: "退出场景" })).toBeNull();
   });
-  it("restores the first mode and clears the capsule when starting another chat", async () => {
+  it("uses the selected H5 mode default and respects manual choices", async () => {
+    mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
+    render(<EmbeddedDyxz />);
+    fireEvent.click(await screen.findByRole("button", { name: /深圳动态/ }));
+    expect(screen.getByRole("button", { name: /深圳动态/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: /新闻采编/ }));
+    expect(screen.getByRole("button", { name: /稿件写作/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "撰写新闻稿" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /新闻采编/ }));
+    expect(screen.getByRole("button", { name: /APEC专题/ })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+  it.each(["", "missing", "shenzhen"])(
+    "does not substitute another capsule for unavailable default '%s'",
+    async (id) => {
+      mocks.silent.mockResolvedValueOnce({
+        uid: "member-1",
+        token: "native-1",
+      });
+      const config = structuredClone(starterFixture);
+      config.modes[0].default_capsule_id = id;
+      config.modes[0].capsules[0].h5_url = "https://example.com/business";
+      vi.mocked(chatStartersApi.h5).mockResolvedValueOnce(config);
+      render(<EmbeddedDyxz />);
+      expect(
+        await screen.findByRole("button", { name: /APEC专题/ }),
+      ).toHaveAttribute("aria-pressed", "false");
+      expect(
+        screen.getByRole("button", { name: "开始一项任务" }),
+      ).toBeVisible();
+    },
+  );
+  it("restores the first mode and its default capsule when starting another chat", async () => {
     mocks.silent.mockResolvedValueOnce({ uid: "member-1", token: "native-1" });
     render(<EmbeddedDyxz />);
     fireEvent.click(await screen.findByRole("button", { name: /媒体助理/ }));
@@ -664,12 +709,12 @@ describe("embedded chat login gate", () => {
     );
     expect(screen.getByRole("button", { name: /APEC专题/ })).toHaveAttribute(
       "aria-pressed",
-      "false",
+      "true",
     );
     compose();
     send();
     await waitFor(() => expect(mocks.send).toHaveBeenCalledTimes(2));
-    expect(mocks.send.mock.calls[1][15]).toBe("");
+    expect(mocks.send.mock.calls[1][15]).toBe("apec");
   });
   it("keeps a verified business session across internal page navigation", async () => {
     mocks.silent.mockResolvedValueOnce({
