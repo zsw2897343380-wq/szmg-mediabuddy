@@ -10169,6 +10169,15 @@
     "dragCancelled": "Cancelled reordering {{name}}",
     "deleteConfirm": "Delete “{{name}}”?"
   },
+  "sharedConnectors": {
+    "title": "Shared connector management",
+    "subtitle": "Connectors added here are available to everyone. Personal connectors stay in the personal workspace.",
+    "tab": "Company connectors",
+    "badge": "Company",
+    "notice": "Everyone can use the permissions of this account through the connector. Use an approved company account.",
+    "empty": "No company connectors yet",
+    "emptyHint": "Configure a built-in service or add a custom MCP server to make it available to everyone."
+  },
   "sharedExperts": {
     "create": "Add shared expert",
     "standalone": "Standalone",

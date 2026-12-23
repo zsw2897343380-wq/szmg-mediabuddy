@@ -395,6 +395,7 @@ function isHostCliConnector(kind: string): boolean {
 }
 
 function ConnectorConfigDrawer({
+  company = false,
   open,
   entry,
   instance,
@@ -403,6 +404,7 @@ function ConnectorConfigDrawer({
   onSaved,
 }: {
   open: boolean;
+  company?: boolean;
   entry: ConnectorCatalogEntry | null;
   instance: ConnectorInstance | null;
   existingDisplayNames?: Set<string>;
@@ -476,6 +478,8 @@ function ConnectorConfigDrawer({
   const draftScope = entry
     ? instance
       ? `connector:${instance.instance_id}`
+      : company
+      ? `connector:company:new:${entry.kind}`
       : `connector:new:${entry.kind}`
     : "";
   const restoringDraftRef = useRef(false);
@@ -1229,7 +1233,9 @@ function ConnectorConfigDrawer({
           message.error(t("resourceVisibility.needGroup"));
           return;
         }
-        const share = visibilityFields(connectorVisibility, connectorGroupIds);
+        const share = company
+          ? visibilityFields("all", [])
+          : visibilityFields(connectorVisibility, connectorGroupIds);
         if (instance) {
           await connectorsApi.patchInstance(instance.instance_id, {
             display_name: String(values.display_name || entry.name),
@@ -1240,6 +1246,7 @@ function ConnectorConfigDrawer({
           });
         } else {
           await connectorsApi.createInstance({
+            ...(company && { company: true }),
             kind: entry.kind,
             display_name: String(values.display_name || entry.name),
             description: String(values.description || entry.description),
@@ -1292,7 +1299,7 @@ function ConnectorConfigDrawer({
     try {
       const { authorize_url, state_id } = await connectorsApi.oauthStart(
         { type: "catalog", kind: entry.kind },
-        "/connectors",
+        company ? "/admin/shared-connectors" : "/connectors",
       );
       stateId = state_id;
       window.addEventListener("message", onMessage);
@@ -1485,7 +1492,9 @@ function ConnectorConfigDrawer({
     setSaving(true);
     try {
       const payload = buildCredentialsWithBrowserLogin(entry, values);
-      const share = visibilityFields(connectorVisibility, connectorGroupIds);
+      const share = company
+        ? visibilityFields("all", [])
+        : visibilityFields(connectorVisibility, connectorGroupIds);
       if (instance) {
         await connectorsApi.patchInstance(instance.instance_id, {
           display_name: values.display_name as string,
@@ -1496,6 +1505,7 @@ function ConnectorConfigDrawer({
         });
       } else {
         const created = await connectorsApi.createInstance({
+          ...(company && { company: true }),
           kind: entry.kind,
           display_name: values.display_name as string,
           description: values.description as string,
@@ -2651,29 +2661,40 @@ function ConnectorConfigDrawer({
                 <Switch size="small" />
               </Form.Item>
             </div>
-            <ResourceVisibilityGate allowOwner visibility={connectorVisibility}>
-              <div className={styles.formOptionRowVisibility}>
-                <div className={styles.formOptionCopy}>
-                  <span className={styles.switchLabel}>
-                    {t("resourceVisibility.label")}
-                  </span>
-                  <span className={styles.formOptionHint}>
-                    {t("connectors.visibilityHint")}
-                  </span>
+            {company ? (
+              <Alert
+                type="info"
+                showIcon
+                message={t("sharedConnectors.notice")}
+              />
+            ) : (
+              <ResourceVisibilityGate
+                allowOwner
+                visibility={connectorVisibility}
+              >
+                <div className={styles.formOptionRowVisibility}>
+                  <div className={styles.formOptionCopy}>
+                    <span className={styles.switchLabel}>
+                      {t("resourceVisibility.label")}
+                    </span>
+                    <span className={styles.formOptionHint}>
+                      {t("connectors.visibilityHint")}
+                    </span>
+                  </div>
+                  <ResourceVisibilityFields
+                    allowOwner
+                    visibility={connectorVisibility}
+                    groupIds={connectorGroupIds}
+                    onChange={(next) => {
+                      setConnectorVisibility(next.visibility);
+                      setConnectorGroupIds(
+                        next.visibility === "groups" ? next.groupIds : [],
+                      );
+                    }}
+                  />
                 </div>
-                <ResourceVisibilityFields
-                  allowOwner
-                  visibility={connectorVisibility}
-                  groupIds={connectorGroupIds}
-                  onChange={(next) => {
-                    setConnectorVisibility(next.visibility);
-                    setConnectorGroupIds(
-                      next.visibility === "groups" ? next.groupIds : [],
-                    );
-                  }}
-                />
-              </div>
-            </ResourceVisibilityGate>
+              </ResourceVisibilityGate>
+            )}
           </div>
           {defaultOpen ? (
             <Alert
@@ -2746,8 +2767,10 @@ const CONNECTOR_TABS: TabBarItem<ConnectorTab>[] = [
 
 export default function ConnectorsPage({
   embedded = false,
+  company = false,
 }: {
   embedded?: boolean;
+  company?: boolean;
 }) {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -2769,32 +2792,51 @@ export default function ConnectorsPage({
   const h5 = embedded && isDyxzEmbedded();
   const canConnect = userCan(user, CONNECTOR_TAB_PERMISSIONS.builtin);
   const canSeeInstances = userCan(user, CONNECTOR_TAB_PERMISSIONS.enabled);
-  const { catalog, instances, loading, refresh } = useConnectorInstances(
-    !h5 || canSeeInstances,
+  const {
+    catalog,
+    instances: allInstances,
+    loading,
+    refresh,
+  } = useConnectorInstances(!h5 || canSeeInstances);
+  const instances = useMemo(
+    () =>
+      company ? allInstances.filter((item) => item.company) : allInstances,
+    [company, allInstances],
   );
   const canAddCustom = userCan(user, "connector_custom");
   const visibleConnectorTabs = useMemo(
     () =>
       CONNECTOR_TABS.filter((tab) =>
         userCan(user, CONNECTOR_TAB_PERMISSIONS[tab.key]),
+      ).map((tab) =>
+        company && tab.key === "enabled"
+          ? { ...tab, labelKey: "sharedConnectors.tab" }
+          : tab,
       ),
-    [user],
+    [user, company],
   );
   const resolvedConnectorTab = visibleConnectorTabs.some(
     (tab) => tab.key === activeTab,
   )
     ? activeTab
     : visibleConnectorTabs[0]?.key ?? "enabled";
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
   const [audience, setAudience] = useState<ResourceAudience>("all");
   const visibleInstances = useMemo(
     () =>
-      instances.filter((instance) =>
-        matchesResourceAudience(audience, {
-          owned: user != null && instance.owner_user_id === user.id,
-          shared: instance.shared,
-        }),
+      instances.filter(
+        (instance) =>
+          (!needle ||
+            [instance.display_name, instance.kind, instance.description].some(
+              (text) => text?.toLowerCase().includes(needle),
+            )) &&
+          matchesResourceAudience(audience, {
+            owned: user != null && instance.owner_user_id === user.id,
+            shared: instance.shared,
+          }),
       ),
-    [audience, instances, user],
+    [audience, instances, user, needle],
   );
 
   const configuredCount = useMemo(() => {
@@ -2829,10 +2871,15 @@ export default function ConnectorsPage({
 
   const visibleCatalog = useMemo(
     () =>
-      catalog.filter((entry) =>
-        matchesConnectorCategory(entry.category, activeCategory),
+      catalog.filter(
+        (entry) =>
+          matchesConnectorCategory(entry.category, activeCategory) &&
+          (!needle ||
+            [entry.name, entry.kind, entry.description].some((text) =>
+              text.toLowerCase().includes(needle),
+            )),
       ),
-    [activeCategory, catalog],
+    [activeCategory, catalog, needle],
   );
   const categoryInstances = useMemo(
     () =>
@@ -2879,13 +2926,23 @@ export default function ConnectorsPage({
 
   const existingDisplayNames = useMemo(() => {
     const names = new Set<string>();
-    for (const item of instances) {
+    for (const item of allInstances) {
       const normalized = item.display_name.trim().toLowerCase();
       if (normalized) names.add(normalized);
     }
     return names;
-  }, [instances]);
+  }, [allInstances]);
 
+  const search = company && (
+    <Input.Search
+      allowClear
+      aria-label={t("capabilityCenter.searchConnectors")}
+      placeholder={t("capabilityCenter.searchConnectors")}
+      value={query}
+      onChange={(event) => setQuery(event.target.value)}
+      style={{ maxWidth: 320 }}
+    />
+  );
   const categoryPills = showCategoryPills ? (
     <PillScroller
       className={styles.categoryScroller}
@@ -2923,6 +2980,7 @@ export default function ConnectorsPage({
         if (tokens.openid) credentials.openid = tokens.openid;
 
         await connectorsApi.createInstance({
+          ...(company && { company: true }),
           kind: entry.kind,
           display_name: entry.name,
           description: entry.description,
@@ -2938,7 +2996,16 @@ export default function ConnectorsPage({
       searchParams.delete("oauth_state");
       setSearchParams(searchParams, { replace: true });
     })();
-  }, [searchParams, setSearchParams, catalog, refresh, t, h5, canConnect]);
+  }, [
+    searchParams,
+    setSearchParams,
+    catalog,
+    refresh,
+    t,
+    h5,
+    canConnect,
+    company,
+  ]);
 
   const handleConfigure = useCallback(
     (entry: ConnectorCatalogEntry, instance: ConnectorInstance | null) => {
@@ -2961,15 +3028,22 @@ export default function ConnectorsPage({
   return (
     <PageShell.Tabbed
       embedded={embedded}
-      title={t("pageShell.connectors.title")}
-      subtitle={t("pageShell.connectors.subtitle")}
+      title={t(
+        company ? "sharedConnectors.title" : "pageShell.connectors.title",
+      )}
+      subtitle={t(
+        company ? "sharedConnectors.subtitle" : "pageShell.connectors.subtitle",
+      )}
       tabBar={
         embedded ? null : (
           <TabBar
             plain
             tabs={visibleConnectorTabs}
             activeKey={resolvedConnectorTab}
-            onChange={setActiveTab}
+            onChange={(tab) => {
+              setQuery("");
+              setActiveTab(tab);
+            }}
           />
         )
       }
@@ -3010,22 +3084,34 @@ export default function ConnectorsPage({
                   wide
                   plain
                   icon={<OctopEmptyMascot />}
-                  title={t("connectors.emptyGuideTitle")}
-                  description={t("connectors.emptyGuideDesc")}
-                  steps={[
-                    {
-                      label: t("connectors.emptyGuideStepWhat"),
-                      detail: t("connectors.emptyGuideStepWhatDetail"),
-                    },
-                    {
-                      label: t("connectors.emptyGuideStepHow"),
-                      detail: t("connectors.emptyGuideStepHowDetail"),
-                    },
-                    {
-                      label: t("connectors.emptyGuideStepShare"),
-                      detail: t("connectors.emptyGuideStepShareDetail"),
-                    },
-                  ]}
+                  title={t(
+                    company
+                      ? "sharedConnectors.empty"
+                      : "connectors.emptyGuideTitle",
+                  )}
+                  description={t(
+                    company
+                      ? "sharedConnectors.emptyHint"
+                      : "connectors.emptyGuideDesc",
+                  )}
+                  steps={
+                    company
+                      ? []
+                      : [
+                          {
+                            label: t("connectors.emptyGuideStepWhat"),
+                            detail: t("connectors.emptyGuideStepWhatDetail"),
+                          },
+                          {
+                            label: t("connectors.emptyGuideStepHow"),
+                            detail: t("connectors.emptyGuideStepHowDetail"),
+                          },
+                          {
+                            label: t("connectors.emptyGuideStepShare"),
+                            detail: t("connectors.emptyGuideStepShareDetail"),
+                          },
+                        ]
+                  }
                   primaryAction={{
                     label: t("connectors.emptyGuideBrowseBuiltin"),
                     onClick: () => setActiveTab("builtin"),
@@ -3058,12 +3144,15 @@ export default function ConnectorsPage({
                         defaultValue: "已启用 {{count}} 个连接器实例",
                       })}
                     </span>
-                    <ResourceAudienceFilter
-                      value={audience}
-                      onChange={(value) =>
-                        setAudience(value as ResourceAudience)
-                      }
-                    />
+                    {search}
+                    {!company && (
+                      <ResourceAudienceFilter
+                        value={audience}
+                        onChange={(value) =>
+                          setAudience(value as ResourceAudience)
+                        }
+                      />
+                    )}
                   </div>
                   <div className={styles.listToolbarActions}>
                     {canAddCustom ? (
@@ -3150,12 +3239,13 @@ export default function ConnectorsPage({
               {t("common.refresh")}
             </Button>
           </div>
+          {search}
           {categoryPills}
           {loading ? (
             <div className={styles.loadingState}>
               <Spin />
             </div>
-          ) : activeCategory && visibleCatalog.length === 0 ? (
+          ) : (activeCategory || needle) && visibleCatalog.length === 0 ? (
             <div className={styles.filterEmpty}>
               {t("connectors.categoryEmpty")}
             </div>
@@ -3179,6 +3269,7 @@ export default function ConnectorsPage({
       )}
 
       <ConnectorConfigDrawer
+        company={company}
         open={drawerEntry !== null}
         entry={drawerEntry}
         instance={drawerInstance}
@@ -3190,6 +3281,7 @@ export default function ConnectorsPage({
         }}
       />
       <CustomMcpDrawer
+        company={company}
         open={customDrawer.open}
         serverName={customDrawer.serverName}
         avatarUrl={customDrawer.avatarUrl}

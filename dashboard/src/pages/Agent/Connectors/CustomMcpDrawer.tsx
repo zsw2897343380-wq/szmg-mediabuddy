@@ -31,6 +31,7 @@ import {
 import styles from "./index.module.less";
 
 interface CustomMcpDrawerProps {
+  company?: boolean;
   open: boolean;
   /** Saved server id. Empty creates a new connector. */
   serverName: string | null;
@@ -42,6 +43,7 @@ interface CustomMcpDrawerProps {
 const SERVER_ID = /^[A-Za-z0-9_-]+$/;
 
 export function CustomMcpDrawer({
+  company = false,
   open,
   serverName,
   avatarUrl,
@@ -71,6 +73,7 @@ export function CustomMcpDrawer({
   const [jsonDraft, setJsonDraft] = useState<string | null>(null);
   const [jsonError, setJsonError] = useState<string | null>(null);
   const jsonFocused = useRef(false);
+  const savedName = useRef<string | null>(null);
 
   const resetJson = useCallback(() => {
     setJsonOpen(false);
@@ -92,6 +95,7 @@ export function CustomMcpDrawer({
 
   useEffect(() => {
     if (!open) return;
+    savedName.current = serverName;
     setProbeTools(undefined);
     setOauthAvailable(false);
     setOauthClientRequired(false);
@@ -106,7 +110,7 @@ export function CustomMcpDrawer({
     let cancelled = false;
     setLoading(true);
     void connectorsApi
-      .getCustomMcp()
+      .getCustomMcp(company)
       .then(({ servers }) => {
         if (cancelled) return;
         const spec = servers[serverName];
@@ -136,7 +140,7 @@ export function CustomMcpDrawer({
     return () => {
       cancelled = true;
     };
-  }, [open, serverName, avatarUrl, resetBlank, resetJson, t]);
+  }, [open, serverName, avatarUrl, resetBlank, resetJson, t, company]);
 
   const jsonMessage = useCallback(
     (error: unknown): string => {
@@ -282,13 +286,18 @@ export function CustomMcpDrawer({
     if (!validateCard(current)) return false;
     const name = current.name.trim();
     const spec = cardsToServers([current])[name];
-    const { servers } = await connectorsApi.getCustomMcp();
+    const { servers } = await connectorsApi.getCustomMcp(company);
+    if (savedName.current !== name && Object.hasOwn(servers, name)) {
+      message.warning(t("connectors.customMcp.duplicateName"));
+      return false;
+    }
     const next: CustomMcpServers = { ...servers };
     if (serverName && serverName !== name) {
       delete next[serverName];
     }
     next[name] = spec;
-    await connectorsApi.putCustomMcp(next);
+    await connectorsApi.putCustomMcp(next, company);
+    savedName.current = name;
     if (pendingFile) {
       try {
         const uploaded = await connectorsApi.uploadCustomMcpAvatar(
@@ -425,7 +434,7 @@ export function CustomMcpDrawer({
       }
       setAuthorizing(false);
       try {
-        const { servers } = await connectorsApi.getCustomMcp();
+        const { servers } = await connectorsApi.getCustomMcp(company);
         const spec = servers[name];
         if (spec) {
           const [loaded] = serversToCards({ [name]: spec });
@@ -573,6 +582,7 @@ export function CustomMcpDrawer({
         </div>
       ) : (
         <CustomMcpServerCard
+          company={company}
           card={card}
           probing={probing}
           authorizing={authorizing}

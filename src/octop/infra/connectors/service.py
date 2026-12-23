@@ -50,6 +50,7 @@ from octop.infra.connectors.custom_mcp import (
     redact_servers_for_api,
     server_display_name,
     server_enabled,
+    servers_in_scope,
     set_oauth_required_in_spec,
     shared_mcp_server_name,
     shared_server_visible,
@@ -443,8 +444,23 @@ class ConnectorService:
             return {}
         return extract_servers(self.decrypt(row.instance_id))
 
-    def get_custom_servers_for_api(self, user_id: int) -> dict[str, Any]:
-        return redact_servers_for_api(self.get_custom_servers(user_id))
+    def get_custom_servers_for_api(self, user_id: int, *, company: bool = False) -> dict[str, Any]:
+        return redact_servers_for_api(
+            servers_in_scope(self.get_custom_servers(user_id), company=company)
+        )
+
+    def replace_custom_scope(
+        self, user_id: int, servers: dict[str, Any], *, company: bool
+    ) -> dict[str, Any]:
+        """Replace one collection without overwriting the other in the same encrypted map."""
+        other = servers_in_scope(self.get_custom_servers(user_id), company=not company)
+        for name, spec in servers.items():
+            if name in other:
+                raise ConnectorNameTakenError(name)
+            if not isinstance(spec, dict):
+                raise ValueError(f"server {name!r} must be an object")
+            other[name] = {**spec, "company": company}
+        return self.put_custom_servers(user_id, other)
 
     def put_custom_servers(self, user_id: int, servers: dict[str, Any]) -> dict[str, Any]:
         existing = self.get_custom_servers(user_id)
@@ -792,6 +808,7 @@ class ConnectorService:
                     "mcp_server_name": inst.mcp_server_name,
                     "has_credentials": inst.has_credentials,
                     "default_open": read_default_open(config),
+                    "company": config.get("company") is True,
                     "shared": inst.shared,
                     "owner_user_id": inst.user_id,
                     "created_at": inst.created_at,

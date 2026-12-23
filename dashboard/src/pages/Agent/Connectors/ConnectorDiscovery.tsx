@@ -95,6 +95,7 @@ export default function ConnectorDiscovery({
           {visibleInstances.map((instance) => {
             const entry = catalog.find((item) => item.kind === instance.kind);
             const editable =
+              !instance.company &&
               instance.can_manage &&
               (entry != null ||
                 (canCustom &&
@@ -133,6 +134,9 @@ export default function ConnectorDiscovery({
                     </span>
                   </span>
                   <span className={styles.status}>
+                    {instance.company && (
+                      <span>{t("sharedConnectors.badge")}</span>
+                    )}
                     {instance.status === "active"
                       ? t("common.enabled")
                       : t("common.disabled")}

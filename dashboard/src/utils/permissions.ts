@@ -124,6 +124,7 @@ export const NAV_PERMISSIONS = {
   acp: "admin",
   "admin-users": PERM.usersPage,
   "admin-shared-skills": ["shared_skills_manage"],
+  "admin-shared-connectors": "admin",
   "admin-shared-experts": ["shared_experts_manage"],
   "admin-chat-starters": ["chat_starters_manage"],
   "admin-client-config": ["client_menus_manage", "chat_starters_manage"],
@@ -225,6 +226,7 @@ export function pathPermissionKeys(pathname: string): PermissionKeys | null {
     return ["client_menus_manage", "chat_starters_manage"];
   if (pathname.startsWith("/admin/chat-starters"))
     return ["chat_starters_manage"];
+  if (pathname.startsWith("/admin/shared-connectors")) return "admin";
   if (pathname.startsWith("/admin/shared-experts"))
     return ["shared_experts_manage"];
   if (pathname === "/skills") {

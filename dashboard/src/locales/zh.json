@@ -10169,6 +10169,15 @@
     "dragCancelled": "已取消调整“{{name}}”的顺序",
     "deleteConfirm": "确定删除“{{name}}”吗？"
   },
+  "sharedConnectors": {
+    "title": "共享连接器管理",
+    "subtitle": "管理员在这里录入的连接器供所有用户使用。个人添加的连接器仍在个人页面管理。",
+    "tab": "公司连接器",
+    "badge": "公司共享",
+    "notice": "保存后，所有用户都可以通过此连接器使用公司账号的权限。请使用公司授权的账号。",
+    "empty": "还没有公司连接器",
+    "emptyHint": "选择内置服务或添加自定义 MCP，配置完成后即可供所有用户使用。"
+  },
   "sharedExperts": {
     "create": "新增共享专家",
     "standalone": "直接创建",

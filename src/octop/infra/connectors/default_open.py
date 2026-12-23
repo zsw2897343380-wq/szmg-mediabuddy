@@ -16,12 +16,15 @@ def read_default_open(config: dict[str, Any] | None) -> bool:
 def build_instance_config_json(
     *,
     kind: str,
+    company: bool = False,
     default_open: bool = False,
     email: Any = None,
     description: str | None = None,
 ) -> str | None:
     """Build ``connectors.config_json`` payload; None when empty."""
     config: dict[str, Any] = {}
+    if company:
+        config["company"] = True
     if kind == "qq-mail" and email:
         config["email"] = email
     if description:

@@ -31,6 +31,7 @@ import {
 import styles from "./index.module.less";
 
 interface CustomMcpServerCardProps {
+  company?: boolean;
   card: ServerCardState;
   probing: boolean;
   authorizing?: boolean;
@@ -56,6 +57,7 @@ interface CustomMcpServerCardProps {
 }
 
 export function CustomMcpServerCard({
+  company = false,
   card,
   probing,
   authorizing = false,
@@ -540,31 +542,39 @@ export function CustomMcpServerCard({
                 }}
               />
             </div>
-            <ResourceVisibilityGate allowOwner visibility={card.visibility}>
-              <div className={styles.formOptionRowVisibility}>
-                <div className={styles.formOptionCopy}>
-                  <span className={styles.switchLabel}>
-                    {t("resourceVisibility.label", "谁可以使用")}
-                  </span>
-                  <span className={styles.formOptionHint}>
-                    {t("connectors.visibilityHint")}
-                  </span>
+            {company ? (
+              <Alert
+                type="info"
+                showIcon
+                message={t("sharedConnectors.notice")}
+              />
+            ) : (
+              <ResourceVisibilityGate allowOwner visibility={card.visibility}>
+                <div className={styles.formOptionRowVisibility}>
+                  <div className={styles.formOptionCopy}>
+                    <span className={styles.switchLabel}>
+                      {t("resourceVisibility.label", "谁可以使用")}
+                    </span>
+                    <span className={styles.formOptionHint}>
+                      {t("connectors.visibilityHint")}
+                    </span>
+                  </div>
+                  <ResourceVisibilityFields
+                    allowOwner
+                    visibility={card.visibility}
+                    groupIds={card.groupIds}
+                    onChange={(next) =>
+                      onUpdate(card.key, {
+                        visibility: next.visibility,
+                        groupIds:
+                          next.visibility === "groups" ? next.groupIds : [],
+                        shared: next.visibility !== "owner",
+                      })
+                    }
+                  />
                 </div>
-                <ResourceVisibilityFields
-                  allowOwner
-                  visibility={card.visibility}
-                  groupIds={card.groupIds}
-                  onChange={(next) =>
-                    onUpdate(card.key, {
-                      visibility: next.visibility,
-                      groupIds:
-                        next.visibility === "groups" ? next.groupIds : [],
-                      shared: next.visibility !== "owner",
-                    })
-                  }
-                />
-              </div>
-            </ResourceVisibilityGate>
+              </ResourceVisibilityGate>
+            )}
           </div>
           {effectiveEnabled && card.defaultOpen ? (
             <Alert

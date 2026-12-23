@@ -9,6 +9,15 @@ import {
 import { isWorkbenchPath, resolveSelectedKey, routeConfigs } from "./index";
 
 describe("pathPermissionKeys", () => {
+  it("reserves company connector management for admins", () => {
+    const path = "/admin/shared-connectors";
+    expect(canAccessPath({ role: "admin" }, path)).toBe(true);
+    expect(
+      canAccessPath({ role: "user", permissions: [...PERM.connectors] }, path),
+    ).toBe(false);
+    expect(resolveSelectedKey(path)).toBe("admin-shared-connectors");
+    expect(routeConfigs.some((route) => route.path === path)).toBe(true);
+  });
   it("separates expert catalog management from skill management", () => {
     expect(
       canAccessPath(

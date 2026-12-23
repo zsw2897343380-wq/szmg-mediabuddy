@@ -40,6 +40,9 @@ const ClientConfigPage = lazy(() => import("../pages/Admin/ClientConfig"));
 const ClientWebPage = lazy(() => import("../pages/ClientWebPage"));
 const ChatStartersPage = lazy(() => import("../pages/Admin/ChatStarters"));
 const SharedExpertsPage = lazy(() => import("../pages/Admin/SharedExperts"));
+const SharedConnectorsPage = lazy(
+  () => import("../pages/Admin/SharedConnectors"),
+);
 
 // Misc
 const PluginAppPage = lazy(() => import("../pages/PluginAppPage"));
@@ -116,6 +119,7 @@ export const pathToKey: Record<string, string> = {
   "/admin/users": "admin-users",
   "/admin/shared-skills": "admin-shared-skills",
   "/admin/shared-experts": "admin-shared-experts",
+  "/admin/shared-connectors": "admin-shared-connectors",
   "/admin/chat-starters": "admin-client-config",
   "/admin/client-config": "admin-client-config",
   "/admin/memory": "personalization",
@@ -300,6 +304,7 @@ export const routeConfigs: RouteConfig[] = [
   { path: "/admin/users", element: <OctopAdminUsersPage /> },
   { path: "/admin/shared-skills", element: <SharedSkillsPage /> },
   { path: "/admin/shared-experts", element: <SharedExpertsPage /> },
+  { path: "/admin/shared-connectors", element: <SharedConnectorsPage /> },
   { path: "/admin/chat-starters", element: <ChatStartersPage /> },
   { path: "/admin/client-config", element: <ClientConfigPage /> },
   {

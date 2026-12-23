@@ -38,6 +38,7 @@ from octop.infra.connectors.custom_mcp import (
     oauth_configured,
     parse_synthetic_instance_id,
     redact_servers_for_api,
+    servers_in_scope,
 )
 from octop.infra.connectors.default_open import (
     build_instance_config_json,
@@ -104,6 +105,9 @@ class CreateInstanceBody(BaseModel):
     display_name: str
     description: str | None = Field(default=None, max_length=500)
     credentials: dict[str, Any] = Field(default_factory=dict)
+    company: bool = Field(
+        default=False, description="Admin only. Share this company connector with all users."
+    )
     shared: bool = False
     visibility: Literal["owner", "all", "groups"] | None = Field(
         default=None,
@@ -390,6 +394,7 @@ def _instance_to_dict(inst: Any, *, access: GroupAccess | None = None) -> dict[s
         "mcp_server_name": inst.mcp_server_name,
         "has_credentials": inst.has_credentials,
         "default_open": read_default_open(config),
+        "company": config.get("company") is True,
         "shared": shared,
         "owner_user_id": inst.user_id,
         "created_at": inst.created_at,
@@ -665,13 +670,21 @@ def _schedule_connector_reload(
     asyncio.create_task(_run())
 
 
+def _check_company_access(user: Any, company: bool) -> None:
+    if company and not user.is_admin:
+        raise OctopError(ErrorCode.FORBIDDEN, "admin required")
+
+
 def _can_manage_connector(inst: Any, user: Any) -> bool:
     """Only the owning user may view credentials or change the instance.
 
     Sharing lets other users (including admins) select the connector. It does
     not grant edit, delete, enable, or credential access.
     """
-    return bool(inst.user_id == user.id)
+    return bool(
+        inst.user_id == user.id
+        and (not ConnectorRepo.parse_config_json(inst).get("company") or user.is_admin)
+    )
 
 
 def _assert_can_manage_connector(inst: Any, user: Any) -> None:
@@ -761,7 +774,7 @@ async def list_instances(
         item["owner_display_name"] = (
             owner.display_name or owner.username if owner is not None else None
         )
-        item["can_manage"] = owner_id == user.id
+        item["can_manage"] = owner_id == user.id and (not item.get("company") or user.is_admin)
         instance_id = str(item.get("instance_id") or "")
         if instance_id and not instance_id.startswith("custom:"):
             item.update(
@@ -777,21 +790,25 @@ async def list_instances(
 
 @router.get("/connectors/custom-mcp", summary="Get custom MCP servers")
 async def get_custom_mcp(
+    company: bool = False,
     user: Any = Depends(require_permission("connector_custom")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Return the user's custom MCP server map (langchain-mcp-adapters shape)."""
-    servers = _connector_service(server).get_custom_servers_for_api(user.id)
+    _check_company_access(user, company)
+    servers = _connector_service(server).get_custom_servers_for_api(user.id, company=company)
     return {"servers": servers}
 
 
 @router.put("/connectors/custom-mcp", summary="Save custom MCP servers")
 async def put_custom_mcp(
     body: CustomMcpPutBody,
+    company: bool = False,
     user: Any = Depends(require_permission("connector_custom")),
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
-    """Replace the user's custom MCP servers document and reload agents."""
+    """Replace personal servers or, with company=true, the admin's company servers only."""
+    _check_company_access(user, company)
     svc = _connector_service(server)
     parent_id = _custom_parent_id(server, user.id)
     before_servers = svc.get_custom_servers(user.id)
@@ -803,7 +820,7 @@ async def put_custom_mcp(
     )
     _validate_custom_server_map(server, body.servers)
     try:
-        servers = svc.put_custom_servers(user.id, body.servers)
+        servers = svc.replace_custom_scope(user.id, body.servers, company=company)
     except ConnectorNameTakenError as exc:
         _raise_name_taken(str(exc))
     except ValueError as exc:
@@ -826,7 +843,7 @@ async def put_custom_mcp(
             for spec in servers.values()
         ),
     )
-    return {"servers": redact_servers_for_api(servers)}
+    return {"servers": redact_servers_for_api(servers_in_scope(servers, company=company))}
 
 
 @router.patch(
@@ -856,6 +873,8 @@ async def patch_custom_mcp_server(
         )
     svc = _connector_service(server)
     before_spec = svc.get_custom_servers(user.id).get(server_name)
+    company = bool(before_spec and before_spec.get("company"))
+    _check_company_access(user, company)
     was_shared = isinstance(before_spec, dict) and (
         before_spec.get("shared") is True or before_spec.get("visibility") in ("all", "groups")
     )
@@ -893,7 +912,7 @@ async def patch_custom_mcp_server(
         )
     )
     _schedule_connector_reload(server, user.id, all_users=reload_all_users)
-    return {"servers": redact_servers_for_api(servers)}
+    return {"servers": redact_servers_for_api(servers_in_scope(servers, company=company))}
 
 
 @router.post("/connectors/custom-mcp/test", summary="Probe a custom MCP server")
@@ -1056,6 +1075,7 @@ async def create_instance(
     server: Any = Depends(get_server),
 ) -> dict[str, Any]:
     """Connect a third-party account as a new named instance."""
+    _check_company_access(user, body.company)
     if is_custom_mcp_kind(body.kind):
         raise OctopError(
             ErrorCode.CONNECTOR_KIND_UNSUPPORTED,
@@ -1096,7 +1116,7 @@ async def create_instance(
 
     instance_id = new_ulid()
     shared, visibility, group_ids = _shared_and_visibility(
-        visibility=body.visibility,
+        visibility="all" if body.company else body.visibility,
         group_ids=body.group_ids,
         shared=body.shared,
     )
@@ -1111,6 +1131,7 @@ async def create_instance(
         config_json=build_instance_config_json(
             kind=body.kind,
             default_open=bool(body.default_open),
+            company=body.company,
             email=cred_payload.get("email"),
             description=description,
         ),
@@ -1146,6 +1167,10 @@ async def patch_instance(
     if custom_target is not None:
         custom_user_id, synthetic_name = custom_target
         svc = _connector_service(server)
+        _check_company_access(
+            user,
+            bool(svc.get_custom_servers(custom_user_id).get(synthetic_name, {}).get("company")),
+        )
         if body.status is None and body.default_open is None and body.shared is None:
             raise OctopError(
                 ErrorCode.CONNECTOR_INVALID_CREDENTIALS,
@@ -1215,7 +1240,9 @@ async def patch_instance(
         repo.update_metadata(instance_id, display_name=display_name)
     if body.visibility is not None or body.shared is not None:
         shared, visibility, group_ids = _shared_and_visibility(
-            visibility=body.visibility,
+            visibility="all"
+            if ConnectorRepo.parse_config_json(inst).get("company")
+            else body.visibility,
             group_ids=body.group_ids,
             shared=body.shared,
             default_shared=bool(inst.shared),
@@ -1294,6 +1321,7 @@ async def delete_instance(
         if synthetic_name not in servers:
             raise OctopError(ErrorCode.CONNECTOR_NOT_FOUND, f"instance {instance_id!r} not found")
         parent_id = _custom_parent_id(server, custom_user_id)
+        _check_company_access(user, bool(servers[synthetic_name].get("company")))
         del servers[synthetic_name]
         try:
             svc.put_custom_servers(custom_user_id, servers)

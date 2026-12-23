@@ -256,6 +256,58 @@ async def test_custom_name_cannot_duplicate_builtin_connector(env):
     assert custom.json()["error"]["code"] == "CONNECTOR_NAME_TAKEN"
 
 
+async def test_company_connector_is_admin_created_and_available_to_everyone(env):
+    c, _, admin, _ = env
+    user = await create_user(c, admin, username="company_reader")
+    url = "/api/connector-instances"
+    body = {
+        "kind": "tencent-docs",
+        "display_name": "Company Docs",
+        "credentials": {"token": "test-token"},
+        "company": True,
+    }
+    assert (await c.post(url, headers=user, json=body)).status_code == 403
+    created = await c.post(url, headers=admin, json=body)
+    assert created.status_code == 201
+    instance = created.json()
+    assert instance["company"] and instance["visibility"] == "all"
+    path = f"{url}/{instance['instance_id']}"
+    assert (await c.patch(path, headers=user, json={"status": "disabled"})).status_code == 403
+    changed = await c.patch(path, headers=admin, json={"visibility": "owner"})
+    assert changed.json()["visibility"] == "all"
+    personal = await c.post(url, headers=user, json={**body, "company": False, "shared": True})
+    assert personal.status_code == 201
+    assert not personal.json()["company"]
+    rows = (await c.get(url, headers=user)).json()
+    assert [r["instance_id"] for r in rows if r["company"]] == [instance["instance_id"]]
+    assert not next(r for r in rows if r["company"])["can_manage"]
+
+
+async def test_company_custom_servers_are_separate_from_personal_servers(env):
+    c, _, admin, _ = env
+    user = await create_user(c, admin, username="company_mcp_reader")
+    url = "/api/connectors/custom-mcp"
+    company = url + "?company=true"
+    spec = {"transport": "streamable_http", "url": "https://mcp.linear.app/mcp"}
+    body = {"servers": {"team": spec}}
+    assert (await c.put(company, headers=user, json=body)).status_code == 403
+    assert (await c.put(company, headers=admin, json=body)).status_code == 200
+    personal = {"servers": {"mine": {**spec, "company": True}}}
+    saved = await c.put(url, headers=admin, json=personal)
+    assert list(saved.json()["servers"]) == ["mine"]
+    assert not saved.json()["servers"]["mine"].get("company")
+    assert (await c.put(url, headers=admin, json=body)).status_code >= 400
+    rows = (await c.get("/api/connector-instances", headers=user)).json()
+    team = next(row for row in rows if row["company"])
+    assert team["visibility"] == "all" and not team["can_manage"]
+    assert list((await c.get(company, headers=admin)).json()["servers"]) == ["team"]
+    assert (await c.put(company, headers=admin, json={"servers": {}})).status_code == 200
+    assert list((await c.get(url, headers=admin)).json()["servers"]) == ["mine"]
+    assert not any(
+        r["company"] for r in (await c.get("/api/connector-instances", headers=user)).json()
+    )
+
+
 async def test_shared_connector_is_visible_but_not_manageable_by_other_user(env):
     c, _, admin_auth, _ = env
     created = await c.post(

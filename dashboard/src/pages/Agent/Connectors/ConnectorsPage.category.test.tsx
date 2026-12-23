@@ -119,6 +119,36 @@ function renderPage() {
 }
 
 describe("ConnectorsPage category pills", () => {
+  it("isolates company connectors from personal shares and filters by name", async () => {
+    const user = userEvent.setup();
+    const original = instances[0];
+    instances[0] = { ...original, shared: true };
+    instances.push({
+      ...original,
+      instance_id: "company",
+      display_name: "Team docs",
+      company: true,
+      shared: true,
+    });
+    try {
+      render(
+        <MemoryRouter>
+          <ConnectorsPage company />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText("Team docs")).toBeInTheDocument();
+      expect(screen.queryByText("My Notion")).toBeNull();
+      expect(screen.queryByText("My Maps")).toBeNull();
+      await user.type(
+        screen.getByLabelText("capabilityCenter.searchConnectors"),
+        "missing",
+      );
+      expect(screen.queryByText("Team docs")).toBeNull();
+    } finally {
+      instances.pop();
+      instances[0] = original;
+    }
+  });
   it("filters enabled instances and the built-in catalog", async () => {
     const user = userEvent.setup();
     renderPage();

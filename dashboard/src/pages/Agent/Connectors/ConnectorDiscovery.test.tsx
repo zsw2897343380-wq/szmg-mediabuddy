@@ -45,6 +45,16 @@ const props = () => ({
 });
 
 describe("connector discovery", () => {
+  it("shows company accounts as read-only even for their creator", () => {
+    render(
+      <ConnectorDiscovery
+        {...props()}
+        instances={[instance({ company: true })]}
+      />,
+    );
+    expect(screen.getByText("sharedConnectors.badge")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /My server/ })).toBeDisabled();
+  });
   it("allows managing an owned instance without exposing the catalog tab", () => {
     const p = props();
     const own = instance({ kind: "docs", display_name: "Owned docs" });

@@ -59,6 +59,7 @@ export interface ConnectorInstance {
   has_credentials: boolean;
   /** When true, chat composer pre-selects this connector. */
   default_open?: boolean;
+  company?: boolean;
   shared: boolean;
   visibility?: "owner" | "all" | "groups";
   group_ids?: string[];
@@ -276,6 +277,7 @@ export const connectorsApi = {
     ),
 
   createInstance: (body: {
+    company?: boolean;
     kind: string;
     display_name: string;
     description?: string;
@@ -462,14 +464,23 @@ export const connectorsApi = {
       },
     ),
 
-  getCustomMcp: () =>
-    request<{ servers: CustomMcpServers }>("/connectors/custom-mcp"),
+  getCustomMcp: (company = false) =>
+    request<{ servers: CustomMcpServers }>(
+      company
+        ? "/connectors/custom-mcp?company=true"
+        : "/connectors/custom-mcp",
+    ),
 
-  putCustomMcp: (servers: CustomMcpServers) =>
-    request<{ servers: CustomMcpServers }>("/connectors/custom-mcp", {
-      method: "PUT",
-      body: JSON.stringify({ servers }),
-    }),
+  putCustomMcp: (servers: CustomMcpServers, company = false) =>
+    request<{ servers: CustomMcpServers }>(
+      company
+        ? "/connectors/custom-mcp?company=true"
+        : "/connectors/custom-mcp",
+      {
+        method: "PUT",
+        body: JSON.stringify({ servers }),
+      },
+    ),
 
   uploadCustomMcpAvatar: (name: string, file: File) => {
     const body = new FormData();

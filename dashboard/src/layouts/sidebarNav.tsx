@@ -200,6 +200,7 @@ export const SIDEBAR_NAV_KEYS = [
   "admin-users",
   "admin-shared-skills",
   "admin-shared-experts",
+  "admin-shared-connectors",
   "admin-chat-starters",
   "admin-client-config",
   "models",
@@ -265,6 +266,7 @@ export const SIDEBAR_GROUPED_NAV_KEYS = [
   "admin-users",
   "admin-shared-skills",
   "admin-shared-experts",
+  "admin-shared-connectors",
   "admin-chat-starters",
   "admin-client-config",
   "models",
@@ -475,6 +477,14 @@ export function buildNavSections(
       path: "/admin/shared-experts",
       icon: <Share2 size={iconSize} strokeWidth={iconStroke} />,
       labelKey: "sharedExperts.title",
+    });
+  }
+  if (navAllowed(user, "admin-shared-connectors")) {
+    adminItems.push({
+      key: "admin-shared-connectors",
+      path: "/admin/shared-connectors",
+      icon: <Share2 size={iconSize} strokeWidth={iconStroke} />,
+      labelKey: "sharedConnectors.title",
     });
   }
   if (navAllowed(user, "admin-users")) {

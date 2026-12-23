@@ -26,6 +26,7 @@ _META_KEYS = frozenset(
         "display_name",
         "default_open",
         "shared",
+        "company",
         "visibility",
         "group_ids",
         "avatar_icon",
@@ -277,7 +278,10 @@ def normalize_server_spec(name: str, raw: Any) -> dict[str, Any]:
     spec: dict[str, Any] = {"transport": transport, "enabled": enabled}
     if raw.get("default_open") is True:
         spec["default_open"] = True
-    _apply_audience(spec, raw, name)
+    if raw.get("company") is True:
+        spec.update(company=True, shared=True, visibility="all")
+    else:
+        _apply_audience(spec, raw, name)
     _apply_avatar(spec, raw, name)
 
     display_name = str(raw.get("display_name") or "").strip()
@@ -536,6 +540,12 @@ def redact_server_for_api(spec: dict[str, Any]) -> dict[str, Any]:
     elif oauth_required(spec):
         out[_OAUTH_KEY] = {"configured": False, "required": True}
     return out
+
+
+def servers_in_scope(servers: dict[str, Any], *, company: bool) -> dict[str, Any]:
+    return {
+        name: spec for name, spec in servers.items() if (spec.get("company") is True) == company
+    }
 
 
 def redact_servers_for_api(servers: dict[str, Any]) -> dict[str, Any]:
@@ -866,6 +876,7 @@ def expand_custom_instances(
                 ),
                 "has_credentials": True,
                 "default_open": spec.get("default_open") is True,
+                "company": spec.get("company") is True,
                 "shared": spec.get("shared") is True,
                 "visibility": visibility,
                 "group_ids": group_ids,

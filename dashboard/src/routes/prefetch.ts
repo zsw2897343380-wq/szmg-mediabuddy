@@ -33,6 +33,7 @@ const ROUTE_PREFETCHERS: Record<string, () => Promise<unknown>> = {
   "/admin/models": () => import("../pages/Settings/Models"),
   "/admin/shared-skills": () => import("../pages/Admin/SharedSkills"),
   "/admin/shared-experts": () => import("../pages/Admin/SharedExperts"),
+  "/admin/shared-connectors": () => import("../pages/Admin/SharedConnectors"),
   "/admin/users": () => import("../pages/Admin/Users"),
   "/personalization/memory/settings/global": () =>
     import("../pages/Agent/Personalization"),
